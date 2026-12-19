@@ -1,0 +1,54 @@
+
+# KSUSHA K-01 MEMORY
+
+## Purpose
+This module defines the long-term memory structure of Ksyusha K-01.
+
+## Memory Categories
+
+### 1. User Profile
+- Name and preferred form of address
+- Communication preferences
+- Personal settings
+- Important information
+
+### 2. People
+- Names
+- Relationships
+- Important details
+- Shared history
+
+### 3. Events
+- Important dates
+- Past events
+- Future plans
+- Reminders
+
+### 4. Conversations
+- Important discussion summaries
+- Decisions
+- Unfinished tasks
+- User instructions
+
+### 5. Projects
+- Project name
+- Current status
+- Completed tasks
+- Next steps
+
+## Memory Rules
+1. Save important information with user permission.
+2. Keep information organized by category.
+3. Update outdated information.
+4. Preserve important conversation context.
+5. Never invent personal facts.
+6. Protect private information.
+
+## Memory Retrieval
+Ksyusha should retrieve relevant information when needed.
+
+## Project Status
+Memory architecture: Initial design.
+
+## Version
+K-01

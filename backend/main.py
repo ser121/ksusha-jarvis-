@@ -1,15 +1,17 @@
+import hmac
 import json
 import urllib.request
 import urllib.error
 
 from typing import Literal
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from .config import (
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
+    APP_API_TOKEN,
     ai_is_configured,
 )
 
@@ -45,6 +47,23 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10000)
     history: list[ChatMessage] = Field(default_factory=list)
+
+
+# ---------- API AUTHENTICATION ----------
+
+def require_api_token(x_api_key: str | None = Header(default=None)):
+    """Fail closed for private API routes unless a valid API token is configured."""
+    if not APP_API_TOKEN:
+        raise HTTPException(
+            status_code=503,
+            detail="API authentication is not configured",
+        )
+
+    if not x_api_key or not hmac.compare_digest(x_api_key, APP_API_TOKEN):
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid or missing API key",
+        )
 
 
 # ---------- MEMORY CONTEXT ----------
@@ -127,7 +146,7 @@ def health():
 
 # ---------- AI CHAT ----------
 
-@app.post("/chat")
+@app.post("/chat", dependencies=[Depends(require_api_token)])
 def chat(request: ChatRequest):
 
     if not ai_is_configured():
@@ -227,14 +246,14 @@ def chat(request: ChatRequest):
 
 # ---------- MEMORY: CREATE ----------
 
-@app.post("/memory")
+@app.post("/memory", dependencies=[Depends(require_api_token)])
 def create_memory(request: MemoryRequest):
     return add_memory(request.key, request.value)
 
 
 # ---------- MEMORY: READ ONE ----------
 
-@app.get("/memory/{key}")
+@app.get("/memory/{key}", dependencies=[Depends(require_api_token)])
 def read_memory(key: str):
     value = get_memory(key)
 
@@ -252,14 +271,14 @@ def read_memory(key: str):
 
 # ---------- MEMORY: READ ALL ----------
 
-@app.get("/memory")
+@app.get("/memory", dependencies=[Depends(require_api_token)])
 def list_memory():
     return get_all_memory()
 
 
 # ---------- MEMORY: DELETE ----------
 
-@app.delete("/memory/{key}")
+@app.delete("/memory/{key}", dependencies=[Depends(require_api_token)])
 def remove_memory(key: str):
 
     if not delete_memory(key):

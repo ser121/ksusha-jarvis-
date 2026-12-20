@@ -252,6 +252,44 @@ class MemoryStore:
             rows = connection.execute(sql, params).fetchall()
         return [self._item_from_row(row) for row in rows]
 
+    def search_items(
+        self,
+        profile_id: str,
+        query: str,
+        *,
+        include_shared: bool = False,
+        limit: int = 20,
+    ) -> list[dict]:
+        """Search active memory by all query terms across key, title and JSON content."""
+        terms = [term.casefold() for term in query.split() if term.strip()]
+        if not terms:
+            return []
+        if limit < 1 or limit > 100:
+            raise ValueError("Search limit must be between 1 and 100")
+        profiles = [profile_id]
+        if include_shared and profile_id != "shared":
+            profiles.append("shared")
+        placeholders = ",".join("?" for _ in profiles)
+        conditions = []
+        params: list[Any] = [*profiles]
+        for term in terms:
+            conditions.append(
+                "(lower(coalesce(item_key, '')) LIKE ? OR "
+                "lower(title) LIKE ? OR lower(content_json) LIKE ?)"
+            )
+            pattern = f"%{term}%"
+            params.extend([pattern, pattern, pattern])
+        params.append(limit)
+        sql = (
+            "SELECT * FROM memory_items WHERE profile_id IN ("
+            + placeholders + ") AND status = 'active' AND "
+            + " AND ".join(conditions)
+            + " ORDER BY importance DESC, updated_at DESC LIMIT ?"
+        )
+        with _database(self.db_path) as connection:
+            rows = connection.execute(sql, params).fetchall()
+        return [self._item_from_row(row) for row in rows]
+
     @staticmethod
     def _item_from_row(row: sqlite3.Row) -> dict:
         item = dict(row)

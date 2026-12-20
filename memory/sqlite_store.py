@@ -357,7 +357,7 @@ class MemoryStore:
             raise ValueError("Suggestion title must not be empty")
         suggestion_id = str(uuid.uuid4())
         now = utc_now()
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             if not connection.execute(
                 "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
             ).fetchone():
@@ -379,7 +379,7 @@ class MemoryStore:
     def list_suggestions(self, profile_id: str, status: str = "pending") -> list[dict]:
         if status not in SUGGESTION_STATUSES:
             raise ValueError("Unsupported suggestion status")
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             rows = connection.execute(
                 """
                 SELECT * FROM memory_suggestions
@@ -399,7 +399,7 @@ class MemoryStore:
         self, suggestion_id: str, *, approve: bool, decided_by: str
     ) -> str | None:
         now = utc_now()
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             row = connection.execute(
                 "SELECT * FROM memory_suggestions WHERE id = ?",
                 (suggestion_id,),
@@ -472,7 +472,7 @@ class MemoryStore:
 
         now = utc_now()
         imported = 0
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             existing = connection.execute(
                 """
                 SELECT status, details_json FROM migration_runs

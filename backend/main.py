@@ -3,15 +3,19 @@ import json
 import urllib.request
 import urllib.error
 
-from typing import Literal
+from pathlib import Path
+from typing import Any, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+
+from memory.sqlite_store import MemoryStore
 
 from .config import (
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
     APP_API_TOKEN,
+    MEMORY_DB_PATH,
     ai_is_configured,
 )
 
@@ -30,6 +34,15 @@ app = FastAPI(
 )
 
 MAX_MEMORY_CONTEXT_CHARS = 6000
+MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
+_memory_store: MemoryStore | None = None
+
+
+def get_memory_store() -> MemoryStore:
+    global _memory_store
+    if _memory_store is None:
+        _memory_store = MemoryStore(MEMORY_DB_PATH)
+    return _memory_store
 
 
 # ---------- MODELS ----------
@@ -47,6 +60,31 @@ class ChatMessage(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=10000)
     history: list[ChatMessage] = Field(default_factory=list)
+
+
+class MemoryV2CreateRequest(BaseModel):
+    item_type: Literal["fact", "event", "preference", "decision", "task", "project", "conversation_note"]
+    title: str = Field(min_length=1, max_length=500)
+    content: Any
+    key: str | None = Field(default=None, max_length=200)
+    source_type: str = Field(default="user_confirmed", max_length=100)
+    source_ref: str | None = Field(default=None, max_length=500)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+    importance: float | None = Field(default=None, ge=0, le=1)
+
+
+class MemorySuggestionRequest(BaseModel):
+    item_type: Literal["fact", "event", "preference", "decision", "task", "project", "conversation_note"]
+    title: str = Field(min_length=1, max_length=500)
+    content: Any
+    key: str | None = Field(default=None, max_length=200)
+    source_type: str = Field(default="conversation", max_length=100)
+    source_ref: str | None = Field(default=None, max_length=500)
+    confidence: float | None = Field(default=None, ge=0, le=1)
+
+
+class MemorySuggestionDecision(BaseModel):
+    approve: bool
 
 
 # ---------- API AUTHENTICATION ----------
@@ -290,4 +328,62 @@ def remove_memory(key: str):
     return {
         "status": "deleted",
         "key": key,
+    }
+
+
+# ---------- MEMORY ENGINE 2.0 API (Sergio profile only) ----------
+
+@app.post("/v2/memory", dependencies=[Depends(require_api_token)])
+def create_memory_v2(request: MemoryV2CreateRequest):
+    try:
+        item_id = get_memory_store().add_item(
+            MEMORY_PROFILE_ID, request.item_type, request.title, request.content,
+            key=request.key, source_type=request.source_type,
+            source_ref=request.source_ref, confidence=request.confidence,
+            importance=request.importance,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"status": "saved", "id": item_id, "profile": MEMORY_PROFILE_ID}
+
+
+@app.get("/v2/memory", dependencies=[Depends(require_api_token)])
+def list_memory_v2(include_archived: bool = False):
+    return get_memory_store().list_items(
+        MEMORY_PROFILE_ID, include_shared=False,
+        status="archived" if include_archived else "active",
+    )
+
+
+@app.post("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
+def create_memory_suggestion(request: MemorySuggestionRequest):
+    try:
+        suggestion_id = get_memory_store().create_suggestion(
+            MEMORY_PROFILE_ID, request.item_type, request.title, request.content,
+            key=request.key, source_type=request.source_type,
+            source_ref=request.source_ref, confidence=request.confidence,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"status": "pending_approval", "id": suggestion_id}
+
+
+@app.get("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
+def list_memory_suggestions(status: Literal["pending", "approved", "rejected"] = "pending"):
+    return get_memory_store().list_suggestions(MEMORY_PROFILE_ID, status=status)
+
+
+@app.post("/v2/memory/suggestions/{suggestion_id}/decision", dependencies=[Depends(require_api_token)])
+def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecision):
+    try:
+        item_id = get_memory_store().decide_suggestion(
+            suggestion_id, approve=decision.approve, decided_by=MEMORY_PROFILE_ID,
+        )
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="Memory suggestion not found") from error
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    return {
+        "status": "approved" if decision.approve else "rejected",
+        "memory_item_id": item_id,
     }

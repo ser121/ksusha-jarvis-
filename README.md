@@ -2,6 +2,8 @@
 
 Персональный AI-ассистент. Проект содержит базовый HTTP API, подключение к OpenAI-совместимому провайдеру и JSON-хранилище долговременной памяти.
 
+**Единая архитектура и дорожная карта:** [docs/MASTER_PLAN.md](docs/MASTER_PLAN.md).
+
 ## Текущее состояние
 
 - [x] FastAPI API: `/`, `/health`, `/chat`
@@ -78,3 +80,4 @@ python -m compileall backend memory tests
 - `memory/` — долговременная память
 - `tests/` — автоматические тесты
 - `.github/workflows/ci.yml` — CI-проверки
+- `docs/MASTER_PLAN.md` — единая концепция, архитектура и дорожная карта

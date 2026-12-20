@@ -244,7 +244,7 @@ class MemoryStore:
             sql += " AND item_type = ?"
             params.append(item_type)
         sql += " ORDER BY importance DESC, updated_at DESC"
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             rows = connection.execute(sql, params).fetchall()
         return [self._item_from_row(row) for row in rows]
 
@@ -254,6 +254,90 @@ class MemoryStore:
         item["content"] = json.loads(item.pop("content_json"))
         item["metadata"] = json.loads(item.pop("metadata_json"))
         return item
+
+    def create_profile(self, profile_id: str, display_name: str, profile_type: str = "person") -> None:
+        """Create a profile; IDs are assigned by trusted application code."""
+        if not profile_id.strip() or not display_name.strip():
+            raise ValueError("Profile ID and display name must not be empty")
+        if profile_type not in PROFILE_TYPES:
+            raise ValueError("Unsupported profile type")
+        now = utc_now()
+        with _database(self.db_path) as connection:
+            connection.execute(
+                """
+                INSERT INTO profiles (id, display_name, profile_type, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (profile_id.strip(), display_name.strip(), profile_type, now, now),
+            )
+
+    def update_item(
+        self, item_id: str, *, changed_by: str, title: str | None = None,
+        content: Any = None, change_reason: str | None = None,
+        importance: float | None = None,
+    ) -> int:
+        """Update an active item, preserving its previous state as a version."""
+        now = utc_now()
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                "SELECT * FROM memory_items WHERE id = ? AND status = 'active'",
+                (item_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Active memory item not found")
+            snapshot = self._item_from_row(row)
+            version = connection.execute(
+                "SELECT COALESCE(MAX(version_number), 0) + 1 FROM memory_item_versions WHERE memory_item_id = ?",
+                (item_id,),
+            ).fetchone()[0]
+            connection.execute(
+                """
+                INSERT INTO memory_item_versions
+                    (id, memory_item_id, version_number, snapshot_json, changed_at, changed_by, change_reason)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                (str(uuid.uuid4()), item_id, version, _json_dump(snapshot), now, changed_by, change_reason),
+            )
+            new_title = title.strip() if title is not None else row["title"]
+            if not new_title:
+                raise ValueError("Memory title must not be empty")
+            new_content = _json_dump(content) if content is not None else row["content_json"]
+            new_importance = importance if importance is not None else row["importance"]
+            connection.execute(
+                """
+                UPDATE memory_items SET title = ?, content_json = ?, importance = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (new_title, new_content, new_importance, now, item_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id, details_json, created_at)
+                VALUES (?, ?, 'update', 'memory_item', ?, ?, ?)
+                """,
+                (str(uuid.uuid4()), changed_by, item_id, _json_dump({"version": version, "reason": change_reason}), now),
+            )
+            return version
+
+    def archive_item(self, item_id: str, *, changed_by: str, reason: str | None = None) -> None:
+        """Archive an active item without deleting its history."""
+        now = utc_now()
+        with _database(self.db_path) as connection:
+            cursor = connection.execute(
+                "UPDATE memory_items SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'",
+                (now, item_id),
+            )
+            if cursor.rowcount == 0:
+                raise KeyError("Active memory item not found")
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id, details_json, created_at)
+                VALUES (?, ?, 'archive', 'memory_item', ?, ?, ?)
+                """,
+                (str(uuid.uuid4()), changed_by, item_id, _json_dump({"reason": reason}), now),
+            )
 
     def create_suggestion(
         self,

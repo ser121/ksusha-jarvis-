@@ -3,7 +3,6 @@ import json
 import urllib.request
 import urllib.error
 
-from pathlib import Path
 from typing import Any, Literal
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field

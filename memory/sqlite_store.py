@@ -1,0 +1,443 @@
+"""SQLite-backed foundation for K-01 Memory Engine 2.0.
+
+This module is deliberately separate from the legacy JSON manager until the
+new store and migration have been verified in production-like tests.
+"""
+import hashlib
+import json
+import sqlite3
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+DEFAULT_DB_PATH = Path(__file__).with_name("memory.sqlite3")
+LEGACY_JSON_PATH = Path(__file__).with_name("data.json")
+PROFILE_TYPES = {"person", "shared"}
+ITEM_TYPES = {
+    "fact", "event", "preference", "decision",
+    "task", "project", "conversation_note",
+}
+ITEM_STATUSES = {"active", "archived"}
+SUGGESTION_STATUSES = {"pending", "approved", "rejected"}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _json_dump(value: Any) -> str:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def _connect(db_path: Path | str) -> sqlite3.Connection:
+    connection = sqlite3.connect(str(db_path), timeout=5)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 5000")
+    return connection
+
+
+def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
+    """Create the schema and default profile without modifying legacy JSON."""
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _connect(path) as connection:
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS profiles (
+                id TEXT PRIMARY KEY,
+                display_name TEXT NOT NULL,
+                profile_type TEXT NOT NULL CHECK(profile_type IN ('person', 'shared')),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS memory_items (
+                id TEXT PRIMARY KEY,
+                profile_id TEXT NOT NULL REFERENCES profiles(id),
+                item_type TEXT NOT NULL CHECK(item_type IN (
+                    'fact','event','preference','decision','task','project','conversation_note'
+                )),
+                item_key TEXT,
+                title TEXT NOT NULL,
+                content_json TEXT NOT NULL,
+                source_type TEXT NOT NULL,
+                source_ref TEXT,
+                confidence REAL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+                importance REAL CHECK(importance IS NULL OR (importance >= 0 AND importance <= 1)),
+                status TEXT NOT NULL CHECK(status IN ('active','archived')),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                valid_until TEXT,
+                metadata_json TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_memory_profile_status
+                ON memory_items(profile_id, status, updated_at);
+            CREATE INDEX IF NOT EXISTS idx_memory_type
+                ON memory_items(item_type);
+            CREATE INDEX IF NOT EXISTS idx_memory_key
+                ON memory_items(profile_id, item_key);
+
+            CREATE TABLE IF NOT EXISTS memory_suggestions (
+                id TEXT PRIMARY KEY,
+                profile_id TEXT NOT NULL REFERENCES profiles(id),
+                item_type TEXT NOT NULL CHECK(item_type IN (
+                    'fact','event','preference','decision','task','project','conversation_note'
+                )),
+                item_key TEXT,
+                title TEXT NOT NULL,
+                content_json TEXT NOT NULL,
+                source_type TEXT NOT NULL,
+                source_ref TEXT,
+                confidence REAL CHECK(confidence IS NULL OR (confidence >= 0 AND confidence <= 1)),
+                status TEXT NOT NULL CHECK(status IN ('pending','approved','rejected')),
+                created_at TEXT NOT NULL,
+                decided_at TEXT,
+                decided_by TEXT,
+                result_memory_item_id TEXT REFERENCES memory_items(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_suggestions_profile_status
+                ON memory_suggestions(profile_id, status, created_at);
+
+            CREATE TABLE IF NOT EXISTS memory_item_versions (
+                id TEXT PRIMARY KEY,
+                memory_item_id TEXT NOT NULL REFERENCES memory_items(id),
+                version_number INTEGER NOT NULL,
+                snapshot_json TEXT NOT NULL,
+                changed_at TEXT NOT NULL,
+                changed_by TEXT,
+                change_reason TEXT,
+                UNIQUE(memory_item_id, version_number)
+            );
+
+            CREATE TABLE IF NOT EXISTS audit_log (
+                id TEXT PRIMARY KEY,
+                actor_profile_id TEXT,
+                action TEXT NOT NULL,
+                entity_type TEXT NOT NULL,
+                entity_id TEXT,
+                details_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS migration_runs (
+                id TEXT PRIMARY KEY,
+                source_name TEXT NOT NULL,
+                source_checksum TEXT NOT NULL,
+                status TEXT NOT NULL,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                details_json TEXT NOT NULL,
+                UNIQUE(source_name, source_checksum)
+            );
+            """
+        )
+        now = utc_now()
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO profiles
+                (id, display_name, profile_type, created_at, updated_at)
+            VALUES ('sergio', 'Серджо', 'person', ?, ?)
+            """,
+            (now, now),
+        )
+        connection.execute(
+            "PRAGMA user_version = 1"
+        )
+
+
+class MemoryStore:
+    """Small repository layer. Callers must supply the authorized profile ID."""
+
+    def __init__(self, db_path: Path | str = DEFAULT_DB_PATH):
+        self.db_path = Path(db_path)
+        initialize_database(self.db_path)
+
+    def add_item(
+        self,
+        profile_id: str,
+        item_type: str,
+        title: str,
+        content: Any,
+        *,
+        key: str | None = None,
+        source_type: str = "user_confirmed",
+        source_ref: str | None = None,
+        confidence: float | None = None,
+        importance: float | None = None,
+        valid_until: str | None = None,
+        metadata: dict | None = None,
+    ) -> str:
+        if item_type not in ITEM_TYPES:
+            raise ValueError("Unsupported memory item type")
+        if not title.strip():
+            raise ValueError("Memory title must not be empty")
+        item_id = str(uuid.uuid4())
+        now = utc_now()
+        with _connect(self.db_path) as connection:
+            if not connection.execute(
+                "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
+            ).fetchone():
+                raise ValueError("Unknown memory profile")
+            connection.execute(
+                """
+                INSERT INTO memory_items (
+                    id, profile_id, item_type, item_key, title, content_json,
+                    source_type, source_ref, confidence, importance, status,
+                    created_at, updated_at, valid_until, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+                """,
+                (
+                    item_id, profile_id, item_type, key, title.strip(),
+                    _json_dump(content), source_type, source_ref, confidence,
+                    importance, now, now, valid_until, _json_dump(metadata or {}),
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id, details_json, created_at)
+                VALUES (?, ?, 'create', 'memory_item', ?, '{}', ?)
+                """,
+                (str(uuid.uuid4()), profile_id, item_id, now),
+            )
+        return item_id
+
+    def list_items(
+        self,
+        profile_id: str,
+        *,
+        include_shared: bool = False,
+        item_type: str | None = None,
+        status: str = "active",
+    ) -> list[dict]:
+        if status not in ITEM_STATUSES:
+            raise ValueError("Unsupported memory status")
+        profiles = [profile_id]
+        if include_shared and profile_id != "shared":
+            profiles.append("shared")
+        placeholders = ",".join("?" for _ in profiles)
+        sql = (
+            "SELECT * FROM memory_items WHERE profile_id IN ("
+            + placeholders + ") AND status = ?"
+        )
+        params: list[Any] = [*profiles, status]
+        if item_type is not None:
+            if item_type not in ITEM_TYPES:
+                raise ValueError("Unsupported memory item type")
+            sql += " AND item_type = ?"
+            params.append(item_type)
+        sql += " ORDER BY importance DESC, updated_at DESC"
+        with _connect(self.db_path) as connection:
+            rows = connection.execute(sql, params).fetchall()
+        return [self._item_from_row(row) for row in rows]
+
+    @staticmethod
+    def _item_from_row(row: sqlite3.Row) -> dict:
+        item = dict(row)
+        item["content"] = json.loads(item.pop("content_json"))
+        item["metadata"] = json.loads(item.pop("metadata_json"))
+        return item
+
+    def create_suggestion(
+        self,
+        profile_id: str,
+        item_type: str,
+        title: str,
+        content: Any,
+        *,
+        key: str | None = None,
+        source_type: str = "conversation",
+        source_ref: str | None = None,
+        confidence: float | None = None,
+    ) -> str:
+        if item_type not in ITEM_TYPES:
+            raise ValueError("Unsupported memory item type")
+        if not title.strip():
+            raise ValueError("Suggestion title must not be empty")
+        suggestion_id = str(uuid.uuid4())
+        now = utc_now()
+        with _connect(self.db_path) as connection:
+            if not connection.execute(
+                "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
+            ).fetchone():
+                raise ValueError("Unknown memory profile")
+            connection.execute(
+                """
+                INSERT INTO memory_suggestions (
+                    id, profile_id, item_type, item_key, title, content_json,
+                    source_type, source_ref, confidence, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+                """,
+                (
+                    suggestion_id, profile_id, item_type, key, title.strip(),
+                    _json_dump(content), source_type, source_ref, confidence, now,
+                ),
+            )
+        return suggestion_id
+
+    def list_suggestions(self, profile_id: str, status: str = "pending") -> list[dict]:
+        if status not in SUGGESTION_STATUSES:
+            raise ValueError("Unsupported suggestion status")
+        with _connect(self.db_path) as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM memory_suggestions
+                WHERE profile_id = ? AND status = ?
+                ORDER BY created_at
+                """,
+                (profile_id, status),
+            ).fetchall()
+        results = []
+        for row in rows:
+            item = dict(row)
+            item["content"] = json.loads(item.pop("content_json"))
+            results.append(item)
+        return results
+
+    def decide_suggestion(
+        self, suggestion_id: str, *, approve: bool, decided_by: str
+    ) -> str | None:
+        now = utc_now()
+        with _connect(self.db_path) as connection:
+            row = connection.execute(
+                "SELECT * FROM memory_suggestions WHERE id = ?",
+                (suggestion_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError("Memory suggestion not found")
+            if row["status"] != "pending":
+                raise ValueError("Memory suggestion has already been decided")
+            if not approve:
+                connection.execute(
+                    """
+                    UPDATE memory_suggestions
+                    SET status = 'rejected', decided_at = ?, decided_by = ?
+                    WHERE id = ?
+                    """,
+                    (now, decided_by, suggestion_id),
+                )
+                return None
+
+            item_id = str(uuid.uuid4())
+            connection.execute(
+                """
+                INSERT INTO memory_items (
+                    id, profile_id, item_type, item_key, title, content_json,
+                    source_type, source_ref, confidence, importance, status,
+                    created_at, updated_at, valid_until, metadata_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 'active', ?, ?, NULL, '{}')
+                """,
+                (
+                    item_id, row["profile_id"], row["item_type"], row["item_key"],
+                    row["title"], row["content_json"], row["source_type"],
+                    row["source_ref"], row["confidence"], now, now,
+                ),
+            )
+            connection.execute(
+                """
+                UPDATE memory_suggestions
+                SET status = 'approved', decided_at = ?, decided_by = ?,
+                    result_memory_item_id = ?
+                WHERE id = ?
+                """,
+                (now, decided_by, item_id, suggestion_id),
+            )
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id, details_json, created_at)
+                VALUES (?, ?, 'approve', 'memory_suggestion', ?, '{}', ?)
+                """,
+                (str(uuid.uuid4()), decided_by, suggestion_id, now),
+            )
+            return item_id
+
+    def migrate_legacy_json(self, json_path: Path | str = LEGACY_JSON_PATH) -> dict:
+        """Import legacy key/value memory once per source checksum; never alters source."""
+        source = Path(json_path)
+        if not source.exists():
+            raw = b"{}"
+            source_name = str(source.resolve())
+        else:
+            raw = source.read_bytes()
+            source_name = str(source.resolve())
+        checksum = hashlib.sha256(raw).hexdigest()
+        try:
+            legacy_data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError("Legacy memory file is not valid UTF-8 JSON") from error
+        if not isinstance(legacy_data, dict):
+            raise ValueError("Legacy memory root must be a JSON object")
+
+        now = utc_now()
+        imported = 0
+        with _connect(self.db_path) as connection:
+            existing = connection.execute(
+                """
+                SELECT status, details_json FROM migration_runs
+                WHERE source_name = ? AND source_checksum = ?
+                """,
+                (source_name, checksum),
+            ).fetchone()
+            if existing and existing["status"] == "completed":
+                return {"status": "already_migrated", "imported": 0}
+            if existing:
+                raise RuntimeError("A previous migration with this checksum is incomplete")
+
+            run_id = str(uuid.uuid4())
+            connection.execute(
+                """
+                INSERT INTO migration_runs
+                    (id, source_name, source_checksum, status, started_at, details_json)
+                VALUES (?, ?, ?, 'running', ?, '{}')
+                """,
+                (run_id, source_name, checksum, now),
+            )
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO profiles
+                    (id, display_name, profile_type, created_at, updated_at)
+                VALUES ('sergio', 'Серджо', 'person', ?, ?)
+                """,
+                (now, now),
+            )
+            for key, value in legacy_data.items():
+                item_id = str(uuid.uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO memory_items (
+                        id, profile_id, item_type, item_key, title, content_json,
+                        source_type, source_ref, confidence, importance, status,
+                        created_at, updated_at, valid_until, metadata_json
+                    ) VALUES (?, 'sergio', 'fact', ?, ?, ?, 'legacy_json', ?, NULL, NULL,
+                              'active', ?, ?, NULL, '{}')
+                    """,
+                    (
+                        item_id, str(key), str(key), _json_dump(value),
+                        checksum, now, now,
+                    ),
+                )
+                imported += 1
+            connection.execute(
+                """
+                UPDATE migration_runs
+                SET status = 'completed', completed_at = ?, details_json = ?
+                WHERE id = ?
+                """,
+                (utc_now(), _json_dump({"imported": imported}), run_id),
+            )
+        return {"status": "completed", "imported": imported}
+
+    def backup_to(self, destination: Path | str) -> None:
+        """Create a consistent SQLite backup using the online backup API."""
+        target = Path(destination)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with _connect(self.db_path) as source:
+            with sqlite3.connect(str(target)) as backup:
+                source.backup(backup)

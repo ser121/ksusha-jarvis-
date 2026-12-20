@@ -381,6 +381,16 @@ def create_memory_suggestion(request: MemorySuggestionRequest):
     return {"status": "pending_approval", "id": suggestion_id}
 
 
+@app.get("/v2/memory/search", dependencies=[Depends(require_api_token)])
+def search_memory_v2(q: str, limit: int = 20):
+    try:
+        return get_memory_store().search_items(
+            MEMORY_PROFILE_ID, q, include_shared=False, limit=limit,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
 @app.get("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
 def list_memory_suggestions(status: Literal["pending", "approved", "rejected"] = "pending"):
     return get_memory_store().list_suggestions(MEMORY_PROFILE_ID, status=status)

@@ -40,8 +40,7 @@ class MemoryEngineV2ApiTests(unittest.TestCase):
         result = main.create_memory_v2(parsed)
         self.assertEqual(result["profile"], "sergio")
         self.assertEqual(self.store.list_items("sergio")[0]["content"], "Sergio only")
-        with self.assertRaises(ValueError):
-            self.store.list_items("yulia")
+        self.assertEqual(self.store.list_items("yulia"), [])
 
     def test_suggestion_requires_decision_before_becoming_memory(self):
         request = main.MemorySuggestionRequest(

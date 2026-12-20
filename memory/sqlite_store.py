@@ -188,6 +188,10 @@ class MemoryStore:
             raise ValueError("Unsupported memory item type")
         if not title.strip():
             raise ValueError("Memory title must not be empty")
+        if confidence is not None and not 0 <= confidence <= 1:
+            raise ValueError("Confidence must be between 0 and 1")
+        if importance is not None and not 0 <= importance <= 1:
+            raise ValueError("Importance must be between 0 and 1")
         item_id = str(uuid.uuid4())
         now = utc_now()
         with _database(self.db_path) as connection:
@@ -302,6 +306,8 @@ class MemoryStore:
             if not new_title:
                 raise ValueError("Memory title must not be empty")
             new_content = _json_dump(content) if content is not None else row["content_json"]
+            if importance is not None and not 0 <= importance <= 1:
+                raise ValueError("Importance must be between 0 and 1")
             new_importance = importance if importance is not None else row["importance"]
             connection.execute(
                 """
@@ -416,6 +422,14 @@ class MemoryStore:
                     WHERE id = ?
                     """,
                     (now, decided_by, suggestion_id),
+                )
+                connection.execute(
+                    """
+                    INSERT INTO audit_log
+                        (id, actor_profile_id, action, entity_type, entity_id, details_json, created_at)
+                    VALUES (?, ?, 'reject', 'memory_suggestion', ?, '{}', ?)
+                    """,
+                    (str(uuid.uuid4()), decided_by, suggestion_id, now),
                 )
                 return None
 

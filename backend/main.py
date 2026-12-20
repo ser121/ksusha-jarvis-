@@ -65,24 +65,31 @@ def build_memory_context(memory, max_chars=MAX_MEMORY_CONTEXT_CHARS):
             continue
 
         candidate = {**safe_memory, key: value}
-        candidate_json = json.dumps(
-            candidate,
-            ensure_ascii=False,
-            separators=(",", ":"),
-        )
+        candidate_json = json.dumps(candidate, ensure_ascii=False, separators=(",", ":"))
         if len(candidate_json) <= limit:
             safe_memory = candidate
-        else:
-            truncated = True
+            continue
+
+        truncated = True
+        if isinstance(value, str):
+            low, high = 0, len(value)
+            best = None
+            while low <= high:
+                middle = (low + high) // 2
+                shortened = {**safe_memory, key: value[:middle]}
+                encoded = json.dumps(shortened, ensure_ascii=False, separators=(",", ":"))
+                if len(encoded) <= limit:
+                    best = shortened
+                    low = middle + 1
+                else:
+                    high = middle - 1
+            if best is not None:
+                safe_memory = best
 
     if not safe_memory:
         return None
 
-    serialized = json.dumps(
-        safe_memory,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    )
+    serialized = json.dumps(safe_memory, ensure_ascii=False, separators=(",", ":"))
     if truncated:
         serialized += "… [часть памяти пропущена из-за ограничения размера]"
 

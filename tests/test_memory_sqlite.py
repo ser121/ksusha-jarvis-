@@ -180,6 +180,36 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 1)
 
+    def test_backup_can_restore_memory_into_a_new_database(self):
+        self.store.add_item("sergio", "fact", "Restore", {"safe": True})
+        backup_path = self.root / "backup.sqlite3"
+        self.store.backup_to(backup_path)
+        restored = MemoryStore(self.root / "restored.sqlite3")
+        with sqlite3.connect(backup_path) as source, sqlite3.connect(restored.db_path) as target:
+            source.backup(target)
+        self.assertEqual(restored.list_items("sergio")[0]["content"], {"safe": True})
+
+    def test_invalid_confidence_and_importance_are_rejected(self):
+        for field, value in (("confidence", 1.1), ("importance", -0.1)):
+            with self.subTest(field=field):
+                with self.assertRaises(ValueError):
+                    self.store.add_item("sergio", "fact", "Invalid", "x", **{field: value})
+
+    def test_update_rejects_out_of_range_importance_without_changing_item(self):
+        item_id = self.store.add_item("sergio", "fact", "Stable", "value", importance=0.5)
+        with self.assertRaises(ValueError):
+            self.store.update_item(item_id, changed_by="sergio", importance=2)
+        self.assertEqual(self.store.list_items("sergio")[0]["importance"], 0.5)
+
+    def test_rejected_suggestion_is_audited(self):
+        suggestion_id = self.store.create_suggestion("sergio", "fact", "No", "value")
+        self.store.decide_suggestion(suggestion_id, approve=False, decided_by="sergio")
+        with sqlite3.connect(self.db_path) as connection:
+            action = connection.execute(
+                "SELECT action FROM audit_log WHERE entity_id = ?", (suggestion_id,)
+            ).fetchone()[0]
+        self.assertEqual(action, "reject")
+
 
     def test_create_profile_validates_and_creates_profile(self):
         self.store.create_profile("yulia", "Юля")

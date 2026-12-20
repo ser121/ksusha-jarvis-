@@ -206,7 +206,19 @@ def chat(request: ChatRequest):
         }
     ]
 
-    memory_context = build_memory_context(get_all_memory())
+    sqlite_items = get_memory_store().list_items(MEMORY_PROFILE_ID, include_shared=False)
+    sqlite_memory = {
+        item["item_key"] or item["id"]: {
+            "type": item["item_type"],
+            "title": item["title"],
+            "content": item["content"],
+            "updated_at": item["updated_at"],
+        }
+        for item in sqlite_items
+    }
+    # SQLite Memory Engine 2 is authoritative for chat context. Legacy JSON
+    # remains available through the legacy CRUD routes until explicit migration.
+    memory_context = build_memory_context(sqlite_memory or get_all_memory())
     if memory_context:
         messages.append({
             "role": "system",

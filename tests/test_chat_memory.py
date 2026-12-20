@@ -18,7 +18,7 @@ class MemoryContextTests(unittest.TestCase):
         context = build_memory_context({"note": "x" * 1000}, max_chars=100)
         self.assertLess(len(context), 500)
         self.assertIn("[часть памяти пропущена", context)
-        json_text = context.split("Сохранённая память (JSON):\\n", 1)[1]
+        json_text = context.split("Сохранённая память (JSON):\n", 1)[1]
         json_text = json_text.split("… [часть памяти", 1)[0]
         import json
         self.assertIsInstance(json.loads(json_text), dict)

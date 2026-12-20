@@ -24,6 +24,29 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row, ("sergio", "person"))
 
+    def test_search_items_matches_all_terms_and_respects_profile_and_status(self):
+        target = self.store.add_item(
+            "sergio", "project", "K-01 voice assistant",
+            {"device": "iPhone", "stage": "prototype"}, importance=0.8,
+        )
+        self.store.add_item(
+            "sergio", "fact", "Unrelated note", {"text": "garden project"},
+        )
+        self.store.create_profile("yulia", "Юля")
+        self.store.add_item("yulia", "fact", "K-01 private note", {"text": "voice"})
+
+        results = self.store.search_items("sergio", "K-01 voice")
+        self.assertEqual([item["id"] for item in results], [target])
+        self.assertEqual(results[0]["content"]["device"], "iPhone")
+
+        self.store.archive_item(target, changed_by="sergio", reason="test")
+        self.assertEqual(self.store.search_items("sergio", "K-01 voice"), [])
+
+    def test_search_items_validates_limit_and_empty_query(self):
+        self.assertEqual(self.store.search_items("sergio", "   "), [])
+        with self.assertRaises(ValueError):
+            self.store.search_items("sergio", "memory", limit=101)
+
     def test_create_and_list_item_preserves_unicode_json(self):
         item_id = self.store.add_item(
             "sergio", "fact", "Язык", {"value": "Привет, Ксюша"},

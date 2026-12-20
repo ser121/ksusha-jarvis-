@@ -1,4 +1,4 @@
-from storage import load_memory, save_memory
+from .storage import load_memory, save_memory
 
 
 def add_memory(key, value):

@@ -181,5 +181,44 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
         self.assertEqual(count, 1)
 
 
+    def test_create_profile_validates_and_creates_profile(self):
+        self.store.create_profile("yulia", "Юля")
+        with sqlite3.connect(self.db_path) as connection:
+            row = connection.execute(
+                "SELECT display_name, profile_type FROM profiles WHERE id = 'yulia'"
+            ).fetchone()
+        self.assertEqual(row, ("Юля", "person"))
+        with self.assertRaises(ValueError):
+            self.store.create_profile("bad", "Bad", "admin")
+
+    def test_update_item_preserves_previous_version(self):
+        item_id = self.store.add_item("sergio", "fact", "Старое", {"v": 1})
+        version = self.store.update_item(
+            item_id, changed_by="sergio", title="Новое",
+            content={"v": 2}, change_reason="Проверенное уточнение",
+        )
+        self.assertEqual(version, 1)
+        item = self.store.list_items("sergio")[0]
+        self.assertEqual(item["title"], "Новое")
+        self.assertEqual(item["content"], {"v": 2})
+        with sqlite3.connect(self.db_path) as connection:
+            snapshot = connection.execute(
+                "SELECT snapshot_json FROM memory_item_versions WHERE memory_item_id = ?",
+                (item_id,),
+            ).fetchone()[0]
+        self.assertEqual(json.loads(snapshot)["content"], {"v": 1})
+        with self.assertRaises(KeyError):
+            self.store.update_item("missing", changed_by="sergio", title="Нет")
+
+    def test_archive_item_hides_from_active_list_but_keeps_archived(self):
+        item_id = self.store.add_item("sergio", "fact", "Архив", "value")
+        self.store.archive_item(item_id, changed_by="sergio", reason="Устарело")
+        self.assertEqual(self.store.list_items("sergio"), [])
+        archived = self.store.list_items("sergio", status="archived")
+        self.assertEqual(archived[0]["id"], item_id)
+        with self.assertRaises(KeyError):
+            self.store.archive_item(item_id, changed_by="sergio")
+
+
 if __name__ == "__main__":
     unittest.main()

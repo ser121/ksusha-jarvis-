@@ -17,7 +17,11 @@ class MemoryContextTests(unittest.TestCase):
     def test_memory_context_is_bounded(self):
         context = build_memory_context({"note": "x" * 1000}, max_chars=100)
         self.assertLess(len(context), 500)
-        self.assertIn("[память сокращена]", context)
+        self.assertIn("[часть памяти пропущена", context)
+        json_text = context.split("Сохранённая память (JSON):\\n", 1)[1]
+        json_text = json_text.split("… [часть памяти", 1)[0]
+        import json
+        self.assertIsInstance(json.loads(json_text), dict)
 
     def test_unsupported_values_are_skipped(self):
         context = build_memory_context({"valid": "yes", "invalid": object()})

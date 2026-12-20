@@ -42,6 +42,21 @@ class MemoryEngineV2ApiTests(unittest.TestCase):
         self.assertEqual(self.store.list_items("sergio")[0]["content"], "Sergio only")
         self.assertEqual(self.store.list_items("yulia"), [])
 
+    def test_search_endpoint_returns_only_matching_profile_items(self):
+        self.store.add_item(
+            "sergio", "project", "K-01 voice assistant", {"device": "iPhone"},
+        )
+        self.store.create_profile("yulia", "Юля")
+        self.store.add_item("yulia", "fact", "K-01 private note", "voice")
+        results = main.search_memory_v2("K-01 voice", limit=10)
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["title"], "K-01 voice assistant")
+
+    def test_search_endpoint_rejects_invalid_limit(self):
+        with self.assertRaises(HTTPException) as context:
+            main.search_memory_v2("memory", limit=101)
+        self.assertEqual(context.exception.status_code, 422)
+
     def test_suggestion_requires_decision_before_becoming_memory(self):
         request = main.MemorySuggestionRequest(
             item_type="preference", title="Язык", content="Русский",

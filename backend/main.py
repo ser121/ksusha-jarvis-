@@ -218,7 +218,9 @@ def chat(request: ChatRequest):
     }
     # SQLite Memory Engine 2 is authoritative for chat context. Legacy JSON
     # remains available through the legacy CRUD routes until explicit migration.
-    memory_context = build_memory_context(sqlite_memory or get_all_memory())
+    legacy_memory = get_all_memory()
+    combined_memory = {**legacy_memory, **sqlite_memory}
+    memory_context = build_memory_context(combined_memory)
     if memory_context:
         messages.append({
             "role": "system",

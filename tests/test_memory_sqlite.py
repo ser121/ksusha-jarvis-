@@ -1,0 +1,185 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from pathlib import Path
+
+from memory.sqlite_store import MemoryStore
+
+
+class SQLiteMemoryStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        self.db_path = self.root / "memory.sqlite3"
+        self.store = MemoryStore(self.db_path)
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_database_initializes_default_profile(self):
+        with sqlite3.connect(self.db_path) as connection:
+            row = connection.execute(
+                "SELECT id, profile_type FROM profiles WHERE id = 'sergio'"
+            ).fetchone()
+        self.assertEqual(row, ("sergio", "person"))
+
+    def test_create_and_list_item_preserves_unicode_json(self):
+        item_id = self.store.add_item(
+            "sergio", "fact", "Язык", {"value": "Привет, Ксюша"},
+            key="language", importance=0.8,
+        )
+        items = self.store.list_items("sergio")
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0]["id"], item_id)
+        self.assertEqual(items[0]["content"], {"value": "Привет, Ксюша"})
+        self.assertEqual(items[0]["metadata"], {})
+
+    def test_profiles_are_isolated_and_shared_is_opt_in(self):
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                """
+                INSERT INTO profiles (id, display_name, profile_type, created_at, updated_at)
+                VALUES ('yulia', 'Юля', 'person', 'now', 'now')
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO profiles (id, display_name, profile_type, created_at, updated_at)
+                VALUES ('shared', 'Общее', 'shared', 'now', 'now')
+                """
+            )
+        self.store.add_item("sergio", "fact", "Личное", "S")
+        self.store.add_item("yulia", "fact", "Личное", "Y")
+        self.store.add_item("shared", "fact", "Общее", "Both")
+        self.assertEqual(
+            [x["content"] for x in self.store.list_items("sergio")], ["S"]
+        )
+        self.assertEqual(
+            [x["content"] for x in self.store.list_items("yulia")], ["Y"]
+        )
+        self.assertEqual(
+            {x["content"] for x in self.store.list_items("sergio", include_shared=True)},
+            {"S", "Both"},
+        )
+
+    def test_unknown_profile_and_invalid_type_are_rejected(self):
+        with self.assertRaises(ValueError):
+            self.store.add_item("missing", "fact", "Title", "value")
+        with self.assertRaises(ValueError):
+            self.store.add_item("sergio", "secret", "Title", "value")
+
+    def test_pending_suggestion_is_not_in_memory_items(self):
+        suggestion_id = self.store.create_suggestion(
+            "sergio", "preference", "Предпочтение", "Русский язык"
+        )
+        self.assertEqual(len(self.store.list_suggestions("sergio")), 1)
+        self.assertEqual(self.store.list_items("sergio"), [])
+        self.assertIsNone(
+            self.store.decide_suggestion(
+                suggestion_id, approve=False, decided_by="sergio"
+            )
+        )
+        self.assertEqual(self.store.list_items("sergio"), [])
+        self.assertEqual(self.store.list_suggestions("sergio", "rejected")[0]["status"], "rejected")
+
+    def test_approved_suggestion_becomes_memory_item_atomically(self):
+        suggestion_id = self.store.create_suggestion(
+            "sergio", "preference", "Предпочтение", {"language": "ru"}
+        )
+        item_id = self.store.decide_suggestion(
+            suggestion_id, approve=True, decided_by="sergio"
+        )
+        self.assertTrue(item_id)
+        self.assertEqual(self.store.list_items("sergio")[0]["id"], item_id)
+        self.assertEqual(self.store.list_suggestions("sergio"), [])
+        self.assertEqual(self.store.list_suggestions("sergio", "approved")[0]["result_memory_item_id"], item_id)
+
+    def test_suggestion_cannot_be_decided_twice(self):
+        suggestion_id = self.store.create_suggestion(
+            "sergio", "fact", "Fact", "value"
+        )
+        self.store.decide_suggestion(
+            suggestion_id, approve=False, decided_by="sergio"
+        )
+        with self.assertRaises(ValueError):
+            self.store.decide_suggestion(
+                suggestion_id, approve=True, decided_by="sergio"
+            )
+        self.assertEqual(self.store.list_items("sergio"), [])
+
+    def test_migration_imports_unicode_and_is_idempotent(self):
+        legacy = self.root / "legacy.json"
+        original = {"project": "Ксюша — Джарвис", "count": 3}
+        legacy.write_text(
+            json.dumps(original, ensure_ascii=False), encoding="utf-8"
+        )
+        first = self.store.migrate_legacy_json(legacy)
+        second = self.store.migrate_legacy_json(legacy)
+        self.assertEqual(first, {"status": "completed", "imported": 2})
+        self.assertEqual(second, {"status": "already_migrated", "imported": 0})
+        self.assertEqual(len(self.store.list_items("sergio")), 2)
+        self.assertEqual(
+            legacy.read_text(encoding="utf-8"),
+            json.dumps(original, ensure_ascii=False),
+        )
+
+    def test_empty_legacy_file_imports_zero_items(self):
+        legacy = self.root / "empty.json"
+        legacy.write_text("{}", encoding="utf-8")
+        result = self.store.migrate_legacy_json(legacy)
+        self.assertEqual(result, {"status": "completed", "imported": 0})
+        self.assertEqual(self.store.list_items("sergio"), [])
+
+    def test_invalid_legacy_json_does_not_change_database(self):
+        legacy = self.root / "broken.json"
+        legacy.write_text("{broken", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.store.migrate_legacy_json(legacy)
+        self.assertEqual(self.store.list_items("sergio"), [])
+
+    def test_non_object_legacy_json_is_rejected(self):
+        legacy = self.root / "array.json"
+        legacy.write_text("[]", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.store.migrate_legacy_json(legacy)
+
+    def test_failed_migration_rolls_back_everything(self):
+        legacy = self.root / "legacy.json"
+        legacy.write_text('{"valid": "value"}', encoding="utf-8")
+        with sqlite3.connect(self.db_path) as connection:
+            connection.execute(
+                """
+                CREATE TRIGGER reject_legacy_insert
+                BEFORE INSERT ON memory_items
+                BEGIN
+                    SELECT RAISE(ABORT, 'forced test failure');
+                END;
+                """
+            )
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.migrate_legacy_json(legacy)
+        with sqlite3.connect(self.db_path) as connection:
+            profiles = connection.execute(
+                "SELECT COUNT(*) FROM profiles WHERE id = 'sergio'"
+            ).fetchone()[0]
+            runs = connection.execute(
+                "SELECT COUNT(*) FROM migration_runs"
+            ).fetchone()[0]
+        self.assertEqual(profiles, 1)
+        self.assertEqual(runs, 0)
+        self.assertEqual(legacy.read_text(encoding="utf-8"), '{"valid": "value"}')
+
+    def test_backup_can_be_opened_and_contains_memory(self):
+        self.store.add_item("sergio", "fact", "Backup", "works")
+        backup_path = self.root / "backup.sqlite3"
+        self.store.backup_to(backup_path)
+        with sqlite3.connect(backup_path) as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM memory_items"
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

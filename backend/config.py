@@ -13,3 +13,6 @@ def ai_is_configured():
         and AI_BASE_URL
         and AI_MODEL
     )
+
+# SQLite Memory Engine 2.0 database location. Keep outside the public repository in production.
+MEMORY_DB_PATH = os.getenv("MEMORY_DB_PATH", "memory/memory.sqlite3")

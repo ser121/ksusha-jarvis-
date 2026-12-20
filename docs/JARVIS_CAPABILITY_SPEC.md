@@ -202,6 +202,6 @@ The benchmark is dependable usefulness and safe initiative, not theatrical claim
 - Marvel Entertainment, "JARVIS - Iron Man 3 Second Screen Experience": voice interaction and companion interface concept: https://www.youtube.com/watch?v=6i5hho2aD-E
 - Iron Man screenplay (2007): examples of J.A.R.V.I.S. scanning, analysis and design assistance: https://www.screenwritersnetwork.co.uk/wp-content/uploads/2021/03/Iron-Man-Script.pdf
 - University of North Carolina at Greensboro dissertation, analysis of J.A.R.V.I.S. interfaces and augmented design workflows: https://libres.uncg.edu/ir/uncg/f/Skelley_uncg_0154D_11922.pdf
-- Imperial College London, "The Future of AI-mediated digital interactions", summary of J.A.R.V.I.S. as integrated assistant: https://www.imperial.ac.uk/media/imperial-college/staff/education-development-unit/public/AI-Enhanced-Storytelling-24-mars-%281%1)-%281%1).pdf
+- Imperial College London, "The Future of AI-mediated digital interactions", summary of J.A.R.V.I.S. as integrated assistant: https://www.imperial.ac.uk/media/imperial-college/staff/education-development-unit/public/AI-Enhanced-Storytelling-24-mars-%281%29-%281%29.pdf
 
 This document describes a target architecture. A capability is not considered implemented until code, tests, operational configuration and documentation verify it.

@@ -4,6 +4,7 @@ This module is deliberately separate from the legacy JSON manager until the
 new store and migration have been verified in production-like tests.
 """
 import hashlib
+from contextlib import contextmanager
 import json
 import sqlite3
 import uuid
@@ -39,11 +40,21 @@ def _connect(db_path: Path | str) -> sqlite3.Connection:
     return connection
 
 
+@contextmanager
+def _database(db_path: Path | str):
+    connection = _connect(db_path)
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
 def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     """Create the schema and default profile without modifying legacy JSON."""
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _connect(path) as connection:
+    with _database(path) as connection:
         connection.execute("PRAGMA journal_mode = WAL")
         connection.executescript(
             """
@@ -179,7 +190,7 @@ class MemoryStore:
             raise ValueError("Memory title must not be empty")
         item_id = str(uuid.uuid4())
         now = utc_now()
-        with _connect(self.db_path) as connection:
+        with _database(self.db_path) as connection:
             if not connection.execute(
                 "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
             ).fetchone():
@@ -438,6 +449,6 @@ class MemoryStore:
         """Create a consistent SQLite backup using the online backup API."""
         target = Path(destination)
         target.parent.mkdir(parents=True, exist_ok=True)
-        with _connect(self.db_path) as source:
+        with _database(self.db_path) as source:
             with sqlite3.connect(str(target)) as backup:
                 source.backup(backup)

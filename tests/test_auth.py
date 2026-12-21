@@ -78,5 +78,23 @@ class ApiAuthenticationTests(unittest.TestCase):
         self.assertIn("max-age=43200", cookie)
 
 
+    def test_logout_clears_session_cookie(self):
+        from fastapi import Response
+        response = Response()
+        from backend.main import delete_browser_session
+        result = delete_browser_session(response)
+        self.assertEqual(result["status"], "signed_out")
+        cookie = response.headers["set-cookie"].lower()
+        self.assertIn("max-age=0", cookie)
+        self.assertIn("httponly", cookie)
+        self.assertIn("secure", cookie)
+        self.assertIn("samesite=strict", cookie)
+
+    def test_malformed_session_tokens_are_rejected(self):
+        with patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            for token in ("", "not-a-token", "a.b.c", "%%%"):
+                self.assertFalse(verify_session_token(token, now=1001))
+
+
 if __name__ == "__main__":
     unittest.main()

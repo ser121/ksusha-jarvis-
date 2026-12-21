@@ -420,5 +420,24 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
             self.store.archive_item(item_id, changed_by="sergio")
 
 
+    def test_legacy_json_migration_status_blocks_unimported_nonempty_source(self):
+        legacy = self.root / "legacy.json"
+        legacy.write_text(json.dumps({"project": "K-01"}, ensure_ascii=False), encoding="utf-8")
+        status = self.store.legacy_json_migration_status(legacy)
+        self.assertTrue(status["required"])
+        self.assertEqual(status["entries"], 1)
+
+        self.store.migrate_legacy_json(legacy)
+        status = self.store.legacy_json_migration_status(legacy)
+        self.assertFalse(status["required"])
+        self.assertEqual(status["status"], "completed")
+
+    def test_empty_legacy_json_does_not_block_runtime(self):
+        legacy = self.root / "empty.json"
+        legacy.write_text("{}", encoding="utf-8")
+        status = self.store.legacy_json_migration_status(legacy)
+        self.assertFalse(status["required"])
+        self.assertEqual(status["entries"], 0)
+
 if __name__ == "__main__":
     unittest.main()

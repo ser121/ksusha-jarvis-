@@ -6,7 +6,9 @@ new store and migration have been verified in production-like tests.
 import hashlib
 from contextlib import contextmanager
 import json
+import os
 import sqlite3
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -589,10 +591,96 @@ class MemoryStore:
             )
         return {"status": "completed", "imported": imported}
 
+    @staticmethod
+    def verify_backup(backup_path: Path | str) -> dict:
+        """Validate a complete Memory Engine database backup without modifying it."""
+        path = Path(backup_path)
+        if not path.is_file():
+            raise ValueError("Backup file does not exist")
+        required_tables = {
+            "profiles", "memory_items", "memory_suggestions",
+            "memory_item_versions", "audit_log", "migration_runs",
+        }
+        try:
+            uri = path.resolve().as_uri() + "?mode=ro"
+            with sqlite3.connect(uri, uri=True) as connection:
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+                if integrity != "ok":
+                    raise ValueError(f"SQLite integrity check failed: {integrity}")
+                foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
+                if foreign_key_errors:
+                    raise ValueError("Backup contains foreign-key violations")
+                tables = {
+                    row[0] for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    )
+                }
+                missing = sorted(required_tables - tables)
+                if missing:
+                    raise ValueError(
+                        "Backup is missing required tables: " + ", ".join(missing)
+                    )
+                schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if schema_version != 1:
+                    raise ValueError(f"Unsupported Memory Engine schema version: {schema_version}")
+                counts = {
+                    table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    for table in sorted(required_tables)
+                }
+        except sqlite3.DatabaseError as error:
+            raise ValueError("Backup is not a readable SQLite database") from error
+        return {
+            "ok": True,
+            "integrity": integrity,
+            "foreign_key_errors": 0,
+            "schema_version": schema_version,
+            "row_counts": counts,
+        }
+
     def backup_to(self, destination: Path | str) -> None:
-        """Create a consistent SQLite backup using the online backup API."""
+        """Create and verify an atomic SQLite backup using the online backup API."""
         target = Path(destination)
+        if target.resolve() == self.db_path.resolve():
+            raise ValueError("Backup destination must differ from the live database")
         target.parent.mkdir(parents=True, exist_ok=True)
-        with _database(self.db_path) as source:
-            with sqlite3.connect(str(target)) as backup:
-                source.backup(backup)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+        )
+        os.close(fd)
+        temporary = Path(temporary_name)
+        try:
+            with _database(self.db_path) as source:
+                with sqlite3.connect(str(temporary)) as backup:
+                    source.backup(backup)
+            self.verify_backup(temporary)
+            os.replace(temporary, target)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    @staticmethod
+    def restore_from_backup(
+        backup_path: Path | str, destination: Path | str
+    ) -> dict:
+        """Restore a verified backup atomically; preserve destination on any failure."""
+        source_path = Path(backup_path)
+        target = Path(destination)
+        if source_path.resolve() == target.resolve():
+            raise ValueError("Restore destination must differ from backup source")
+        MemoryStore.verify_backup(source_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".restore", dir=str(target.parent)
+        )
+        os.close(fd)
+        temporary = Path(temporary_name)
+        try:
+            with sqlite3.connect(str(source_path)) as source:
+                with sqlite3.connect(str(temporary)) as restored:
+                    source.backup(restored)
+            result = MemoryStore.verify_backup(temporary)
+            os.replace(temporary, target)
+            return result
+        finally:
+            if temporary.exists():
+                temporary.unlink()

@@ -58,5 +58,25 @@ class ApiAuthenticationTests(unittest.TestCase):
         self.assertEqual(context.exception.status_code, 503)
 
 
+    def test_browser_login_rejects_wrong_password(self):
+        from fastapi import Response
+        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            with self.assertRaises(HTTPException) as context:
+                create_browser_session(SessionLoginRequest(password="wrong-password"), Response())
+        self.assertEqual(context.exception.status_code, 401)
+
+    def test_browser_login_sets_secure_http_only_cookie(self):
+        from fastapi import Response
+        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            response = Response()
+            result = create_browser_session(SessionLoginRequest(password="p" * 20), response)
+        self.assertEqual(result["status"], "authenticated")
+        cookie = response.headers["set-cookie"].lower()
+        self.assertIn("httponly", cookie)
+        self.assertIn("secure", cookie)
+        self.assertIn("samesite=strict", cookie)
+        self.assertIn("max-age=43200", cookie)
+
+
 if __name__ == "__main__":
     unittest.main()

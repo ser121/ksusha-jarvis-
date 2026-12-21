@@ -32,8 +32,6 @@ class LegacyMemoryApiSQLiteTests(unittest.TestCase):
         self.assertEqual(main.read_memory("project")["value"], "second")
         items = self.store.list_items("sergio")
         self.assertEqual(len(items), 1)
-        with self.store.db_path.open("rb") as _:
-            pass
         import sqlite3
         with sqlite3.connect(self.store.db_path) as connection:
             versions = connection.execute(

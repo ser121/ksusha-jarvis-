@@ -667,6 +667,8 @@ class MemoryStore:
         target = Path(destination)
         if source_path.resolve() == target.resolve():
             raise ValueError("Restore destination must differ from backup source")
+        if Path(str(target) + "-wal").exists() or Path(str(target) + "-shm").exists():
+            raise ValueError("Restore destination has SQLite sidecar files; stop all database users first")
         MemoryStore.verify_backup(source_path)
         target.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary_name = tempfile.mkstemp(

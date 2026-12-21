@@ -1,0 +1,25 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    MEMORY_DB_PATH=/data/k01.sqlite3
+
+WORKDIR /srv/k01
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt
+
+COPY backend/ ./backend/
+COPY memory/*.py ./memory/
+COPY app/ ./app/
+
+RUN useradd --system --uid 10001 --create-home k01 \
+    && mkdir -p /data \
+    && chown -R k01:k01 /srv/k01 /data
+
+USER k01
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000}"]

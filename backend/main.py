@@ -1,10 +1,18 @@
+import base64
+import hashlib
 import hmac
 import json
+import secrets
+import time
+import threading
+from pathlib import Path
+from collections import defaultdict, deque
 import urllib.request
 import urllib.error
 
 from typing import Any, Literal
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from memory.sqlite_store import MemoryStore
@@ -14,6 +22,8 @@ from .config import (
     AI_BASE_URL,
     AI_MODEL,
     APP_API_TOKEN,
+    APP_SESSION_SECRET,
+    K01_LOGIN_PASSWORD,
     MEMORY_DB_PATH,
     ai_is_configured,
 )
@@ -26,6 +36,12 @@ app = FastAPI(
 )
 
 MAX_MEMORY_CONTEXT_CHARS = 6000
+SESSION_COOKIE_NAME = "k01_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
+LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
+LOGIN_MAX_FAILURES = 5
+_login_attempts: dict[str, deque[float]] = defaultdict(deque)
+_login_attempts_lock = threading.Lock()
 MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
 _memory_store: MemoryStore | None = None
 
@@ -56,6 +72,10 @@ def get_memory_store() -> MemoryStore:
 
 
 # ---------- MODELS ----------
+
+class SessionLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
 
 class MemoryRequest(BaseModel):
     key: str = Field(min_length=1, max_length=200)
@@ -99,19 +119,146 @@ class MemorySuggestionDecision(BaseModel):
 
 # ---------- API AUTHENTICATION ----------
 
-def require_api_token(x_api_key: str | None = Header(default=None)):
-    """Fail closed for private API routes unless a valid API token is configured."""
-    if not APP_API_TOKEN:
+def _session_signature(payload: str) -> str:
+    return hmac.new(
+        APP_SESSION_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256
+    ).hexdigest()
+
+
+def create_session_token(now: int | None = None) -> str:
+    """Create a short-lived signed browser session for the single configured user."""
+    if len(APP_SESSION_SECRET) < 32:
+        raise RuntimeError("APP_SESSION_SECRET must contain at least 32 characters")
+    issued_at = int(time.time()) if now is None else int(now)
+    payload = json.dumps(
+        {"sub": MEMORY_PROFILE_ID, "iat": issued_at, "exp": issued_at + SESSION_TTL_SECONDS,
+         "nonce": secrets.token_urlsafe(16)},
+        separators=(",", ":"), sort_keys=True,
+    ).encode("utf-8")
+    encoded = base64.urlsafe_b64encode(payload).rstrip(b"=").decode("ascii")
+    return encoded + "." + _session_signature(encoded)
+
+
+def verify_session_token(token: str | None, now: int | None = None) -> bool:
+    if not isinstance(token, str) or not token or len(APP_SESSION_SECRET) < 32:
+        return False
+    try:
+        encoded, signature = token.split(".", 1)
+        if not hmac.compare_digest(signature, _session_signature(encoded)):
+            return False
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        current = int(time.time()) if now is None else int(now)
+        return (
+            payload.get("sub") == MEMORY_PROFILE_ID
+            and isinstance(payload.get("exp"), int)
+            and payload["exp"] > current
+            and isinstance(payload.get("iat"), int)
+            and payload["iat"] <= current + 60
+        )
+    except (ValueError, TypeError, json.JSONDecodeError, UnicodeError):
+        return False
+
+
+def require_api_token(
+    x_api_key: str | None = Header(default=None),
+    k01_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+):
+    """Accept the legacy server token or a valid signed browser session; fail closed."""
+    legacy_valid = bool(
+        APP_API_TOKEN and x_api_key
+        and hmac.compare_digest(x_api_key, APP_API_TOKEN)
+    )
+    if legacy_valid or verify_session_token(k01_session):
+        return
+    if not APP_API_TOKEN and (
+        not K01_LOGIN_PASSWORD or len(APP_SESSION_SECRET) < 32
+    ):
+        raise HTTPException(status_code=503, detail="API authentication is not configured")
+    raise HTTPException(status_code=401, detail="Invalid or missing API credentials")
+
+
+@app.get("/auth/session", dependencies=[Depends(require_api_token)])
+def read_browser_session():
+    """Confirm that the browser has a valid authenticated session."""
+    return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
+
+
+def _login_retry_after(client_key: str, now: float | None = None) -> int:
+    """Return remaining lockout seconds, or zero when another attempt is allowed."""
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        if len(attempts) >= LOGIN_MAX_FAILURES:
+            return max(1, int(LOGIN_ATTEMPT_WINDOW_SECONDS - (current - attempts[0])))
+        return 0
+
+
+def _record_login_failure(client_key: str, now: float | None = None) -> None:
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        attempts.append(current)
+        # Bound memory use if a large number of distinct clients hit the login route.
+        if len(_login_attempts) > 10000:
+            expired_before = current - LOGIN_ATTEMPT_WINDOW_SECONDS
+            for key in list(_login_attempts):
+                if not _login_attempts[key] or _login_attempts[key][-1] < expired_before:
+                    _login_attempts.pop(key, None)
+
+
+def _clear_login_failures(client_key: str) -> None:
+    with _login_attempts_lock:
+        _login_attempts.pop(client_key, None)
+
+
+@app.post("/auth/session")
+def create_browser_session(request: SessionLoginRequest, response: Response, http_request: Request):
+    """Exchange the configured single-user password for a short-lived HttpOnly cookie."""
+    if (
+        not K01_LOGIN_PASSWORD
+        or len(K01_LOGIN_PASSWORD) < 16
+        or len(APP_SESSION_SECRET) < 32
+    ):
         raise HTTPException(
             status_code=503,
-            detail="API authentication is not configured",
+            detail="Browser session authentication requires a password of at least 16 characters and a 32+ character session secret",
         )
-
-    if not x_api_key or not hmac.compare_digest(x_api_key, APP_API_TOKEN):
+    client_key = http_request.client.host if http_request.client else "unknown"
+    retry_after = _login_retry_after(client_key)
+    if retry_after:
         raise HTTPException(
-            status_code=401,
-            detail="Invalid or missing API key",
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
         )
+    if not hmac.compare_digest(request.password, K01_LOGIN_PASSWORD):
+        _record_login_failure(client_key)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    _clear_login_failures(client_key)
+    token = create_session_token()
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.delete("/auth/session")
+def delete_browser_session(response: Response):
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME, path="/", httponly=True, secure=True, samesite="strict"
+    )
+    return {"status": "signed_out"}
 
 
 # ---------- MEMORY CONTEXT ----------
@@ -418,3 +565,10 @@ def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecis
         "status": "approved" if decision.approve else "rejected",
         "memory_item_id": item_id,
     }
+
+
+# Serve the mobile PWA from the same origin so its HttpOnly session cookie
+# and relative API requests stay on one HTTPS origin.
+APP_STATIC_DIR = Path(__file__).resolve().parent.parent / "app"
+if APP_STATIC_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=APP_STATIC_DIR, html=True), name="app")

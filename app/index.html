@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="K-01">
+  <meta name="description" content="K-01 — личный цифровой ассистент">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>K-01 · Ксюша</title>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">K<span>·</span>01</div>
+        <div><div class="brand-name">КСЮША</div><div class="brand-subtitle">PERSONAL AI SYSTEM</div></div>
+      </div>
+      <button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button>
+    </header>
+
+    <section class="status-panel" aria-live="polite">
+      <span class="status-dot"></span>
+      <div><strong>Интерфейс готов</strong><small id="connectionText">Ядро ещё не подключено</small></div>
+      <span class="status-tag">LOCAL</span>
+    </section>
+
+    <section class="welcome">
+      <div class="orb" aria-hidden="true"><span>K</span></div>
+      <p class="eyebrow">ЛИЧНЫЙ ЦИФРОВОЙ АССИСТЕНТ</p>
+      <h1>На связи.<br><em>С чего начнём?</em></h1>
+      <p class="welcome-copy">Это первый экран собственного приложения K-01. История этого прототипа хранится только в браузере на устройстве.</p>
+    </section>
+
+    <section class="chat" aria-label="Диалог">
+      <div class="messages" id="messages" aria-live="polite">
+        <article class="message assistant">
+          <div class="message-label">K-01 <span>СИСТЕМА</span></div>
+          <p>Интерфейс запущен. Подключение к серверному ядру и модели будет добавлено после настройки безопасной авторизации.</p>
+        </article>
+      </div>
+      <form class="composer" id="chatForm">
+        <label class="sr-only" for="messageInput">Сообщение Ксюше</label>
+        <textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea>
+        <button class="send-button" type="submit" aria-label="Отправить сообщение">↑</button>
+      </form>
+      <p class="composer-note">ПРОТОТИП · СООБЩЕНИЯ ПОКА НЕ ОТПРАВЛЯЮТСЯ НА СЕРВЕР</p>
+    </section>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" type="button"><span>◉</span>Чат</button>
+      <button class="nav-item" type="button" id="memoryNav"><span>▤</span>Память</button>
+      <button class="nav-item" type="button" id="settingsNav"><span>⚙</span>Настройки</button>
+    </nav>
+  </main>
+  <script src="./app.js" defer></script>
+</body>
+</html>

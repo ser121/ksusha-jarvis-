@@ -175,9 +175,13 @@ def create_browser_session(request: SessionLoginRequest, response: Response):
     """Exchange the configured single-user password for a short-lived HttpOnly cookie."""
     if (
         not K01_LOGIN_PASSWORD
+        or len(K01_LOGIN_PASSWORD) < 16
         or len(APP_SESSION_SECRET) < 32
     ):
-        raise HTTPException(status_code=503, detail="Browser session authentication is not configured")
+        raise HTTPException(
+            status_code=503,
+            detail="Browser session authentication requires a password of at least 16 characters and a 32+ character session secret",
+        )
     if not hmac.compare_digest(request.password, K01_LOGIN_PASSWORD):
         raise HTTPException(status_code=401, detail="Invalid credentials")
     token = create_session_token()

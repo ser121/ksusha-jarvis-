@@ -203,6 +203,134 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
         self.assertEqual(runs, 0)
         self.assertEqual(legacy.read_text(encoding="utf-8"), '{"valid": "value"}')
 
+    def _populate_complete_backup_fixture(self):
+        self.store.create_profile("yulia", "Юля")
+        self.store.create_profile("shared", "Общее", "shared")
+        item_id = self.store.add_item(
+            "sergio", "project", "Ксюша — Джарвис",
+            {"описание": "Проверка экспорта", "emoji": "🧠"},
+            key="k01", source_ref="conversation:42", confidence=0.99,
+            importance=0.95, metadata={"language": "ru"},
+        )
+        self.store.update_item(
+            item_id, changed_by="sergio", title="Ксюша — Джарвис 2.0",
+            content={"описание": "Проверка восстановления", "emoji": "🧠"},
+            change_reason="Тест истории",
+        )
+        archived_id = self.store.add_item(
+            "sergio", "fact", "Архивная запись", {"old": True},
+        )
+        self.store.archive_item(
+            archived_id, changed_by="sergio", reason="Тест архива",
+        )
+        self.store.add_item("yulia", "preference", "Личное Юли", "не общее")
+        self.store.add_item("shared", "event", "Общее событие", "вместе")
+        pending_id = self.store.create_suggestion(
+            "sergio", "fact", "Ожидает решения", {"status": "pending"},
+        )
+        rejected_id = self.store.create_suggestion(
+            "sergio", "fact", "Отклонено", {"status": "rejected"},
+        )
+        self.store.decide_suggestion(
+            rejected_id, approve=False, decided_by="sergio",
+        )
+        approved_id = self.store.create_suggestion(
+            "sergio", "preference", "Одобрено", {"language": "русский"},
+        )
+        self.store.decide_suggestion(
+            approved_id, approve=True, decided_by="sergio",
+        )
+        legacy = self.root / "legacy-export.json"
+        legacy.write_text(
+            json.dumps({"старый_ключ": {"значение": "сохранить"}}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        self.store.migrate_legacy_json(legacy)
+        return pending_id
+
+    def _snapshot_all_tables(self, db_path):
+        tables = (
+            "profiles", "memory_items", "memory_suggestions",
+            "memory_item_versions", "audit_log", "migration_runs",
+        )
+        with sqlite3.connect(db_path) as connection:
+            return {
+                table: connection.execute(
+                    f"SELECT * FROM {table} ORDER BY rowid"
+                ).fetchall()
+                for table in tables
+            }
+
+    def test_verified_backup_contains_every_memory_engine_table(self):
+        pending_id = self._populate_complete_backup_fixture()
+        backup_path = self.root / "exports" / "complete.sqlite3"
+        self.store.backup_to(backup_path)
+        report = MemoryStore.verify_backup(backup_path)
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["integrity"], "ok")
+        self.assertEqual(report["foreign_key_errors"], 0)
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(
+            set(report["row_counts"]),
+            {"profiles", "memory_items", "memory_suggestions",
+             "memory_item_versions", "audit_log", "migration_runs"},
+        )
+        self.assertEqual(report["row_counts"]["profiles"], 3)
+        self.assertGreater(report["row_counts"]["memory_item_versions"], 0)
+        self.assertGreater(report["row_counts"]["audit_log"], 0)
+        with sqlite3.connect(backup_path) as connection:
+            pending = connection.execute(
+                "SELECT status FROM memory_suggestions WHERE id = ?", (pending_id,)
+            ).fetchone()
+        self.assertEqual(pending, ("pending",))
+
+    def test_restore_reproduces_every_table_and_row_exactly(self):
+        self._populate_complete_backup_fixture()
+        expected = self._snapshot_all_tables(self.db_path)
+        backup_path = self.root / "complete.sqlite3"
+        restored_path = self.root / "restored" / "memory.sqlite3"
+        self.store.backup_to(backup_path)
+        report = MemoryStore.restore_from_backup(backup_path, restored_path)
+        self.assertTrue(report["ok"])
+        self.assertEqual(self._snapshot_all_tables(restored_path), expected)
+        with sqlite3.connect(restored_path) as connection:
+            self.assertEqual(
+                connection.execute("PRAGMA integrity_check").fetchone()[0], "ok"
+            )
+            self.assertEqual(
+                connection.execute("PRAGMA foreign_key_check").fetchall(), []
+            )
+
+    def test_corrupt_backup_does_not_replace_existing_destination(self):
+        self.store.add_item("sergio", "fact", "Исходная запись", "сохранить")
+        destination = self.root / "existing.sqlite3"
+        existing = MemoryStore(destination)
+        existing.add_item("sergio", "fact", "Не трогать", "целое")
+        before = self._snapshot_all_tables(destination)
+        corrupt = self.root / "corrupt.sqlite3"
+        corrupt.write_bytes(b"not a sqlite database")
+        with self.assertRaises(ValueError):
+            MemoryStore.restore_from_backup(corrupt, destination)
+        self.assertEqual(self._snapshot_all_tables(destination), before)
+
+    def test_backup_and_restore_reject_same_source_and_destination(self):
+        with self.assertRaises(ValueError):
+            self.store.backup_to(self.db_path)
+        backup_path = self.root / "backup.sqlite3"
+        self.store.backup_to(backup_path)
+        with self.assertRaises(ValueError):
+            MemoryStore.restore_from_backup(backup_path, backup_path)
+
+    def test_backup_verification_rejects_missing_or_incomplete_database(self):
+        missing = self.root / "missing.sqlite3"
+        with self.assertRaises(ValueError):
+            MemoryStore.verify_backup(missing)
+        incomplete = self.root / "incomplete.sqlite3"
+        with sqlite3.connect(incomplete) as connection:
+            connection.execute("CREATE TABLE unrelated (id INTEGER)")
+        with self.assertRaises(ValueError):
+            MemoryStore.verify_backup(incomplete)
+
     def test_backup_can_be_opened_and_contains_memory(self):
         self.store.add_item("sergio", "fact", "Backup", "works")
         backup_path = self.root / "backup.sqlite3"

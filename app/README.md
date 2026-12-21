@@ -1,24 +1,35 @@
 # K-01 iPhone app prototype
 
-This directory contains the first mobile-first, installable web-app shell for K-01.
+This directory contains the mobile-first PWA client for K-01.
 
-## Current status
+## Current client behavior
 
 - Dark, JARVIS-inspired mobile interface with Home, Chat, Memory, Work, and Control sections.
-- Interactive demo memory map with expandable branches and local folder search.
-- Local chat placeholder that clearly states no AI request is sent.
-- PWA manifest and offline shell cache.
-- No provider API key or server credential is stored in browser code.
-- Memory folders and notes are demonstration data only; SQLite is not connected to this client.
+- Owner login form exchanges the configured password for a server-issued HttpOnly session cookie.
+- On page load, the client checks the session using `GET /auth/session`.
+- Logout calls `DELETE /auth/session`.
+- Chat sends messages to the protected `POST /chat` endpoint and keeps a bounded conversation history in memory for the current page session.
+- The memory map remains demonstration data; SQLite is not yet connected to the client.
+- No provider API key, application API token, login password, or session signing secret is stored in browser code.
 
-## Preview
+## Deployment requirements
 
-Open `index.html` through an HTTPS static host. Service workers and PWA installation require a secure context (HTTPS, or localhost during development).
+Serve the PWA and FastAPI backend on the same origin over HTTPS, for example by routing `/app/` to the static PWA files and `/auth/` plus `/chat` to FastAPI. Keep the cookie same-site and secure. Do not expose the login endpoint publicly until reverse-proxy rate limiting is configured.
 
-On iPhone, open the hosted page in Safari, use Share, then Add to Home Screen.
+Configure these values only in the server environment:
+- `K01_LOGIN_PASSWORD`: at least 16 characters.
+- `APP_SESSION_SECRET`: at least 32 characters.
+- AI provider settings and `APP_API_TOKEN`, if used.
 
-## Security boundary
+On iPhone, once hosted over HTTPS, open the PWA in Safari, use Share, then Add to Home Screen.
 
-Do not put `AI_API_KEY`, `APP_API_TOKEN`, or any provider credential in this directory. The browser client must authenticate to the K-01 backend using a short-lived user session. The backend alone reads provider secrets from its environment.
+## Not implemented yet
 
-The next implementation step is a proper session-authentication flow and a deployment target. Until those exist, this is an interface prototype and does not connect to Qwen or SQLite.
+- Production deployment and live HTTPS origin.
+- Face ID / Passkeys.
+- Server-side rate limiting and owner recovery.
+- Persistent client-side chat history.
+- Live SQLite memory browser and editing.
+- Voice input/output.
+
+The PWA is not a production service until deployment, environment configuration, rate limiting, and end-to-end checks are complete.

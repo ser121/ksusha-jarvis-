@@ -695,6 +695,37 @@ class MemoryStore:
             )
         return {"status": "completed", "imported": imported}
 
+    def legacy_json_migration_status(
+        self, json_path: Path | str = LEGACY_JSON_PATH
+    ) -> dict:
+        """Report whether a non-empty legacy JSON source has been imported."""
+        source = Path(json_path)
+        raw = source.read_bytes() if source.exists() else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError("Legacy memory file is not valid UTF-8 JSON") from error
+        if not isinstance(data, dict):
+            raise ValueError("Legacy memory root must be a JSON object")
+        checksum = hashlib.sha256(raw).hexdigest()
+        if not data:
+            return {"required": False, "entries": 0, "checksum": checksum}
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT status FROM migration_runs
+                WHERE source_name = ? AND source_checksum = ?
+                """,
+                (str(source.resolve()), checksum),
+            ).fetchone()
+        completed = row is not None and row["status"] == "completed"
+        return {
+            "required": not completed,
+            "entries": len(data),
+            "checksum": checksum,
+            "status": row["status"] if row is not None else "not_started",
+        }
+
     @staticmethod
     def verify_backup(backup_path: Path | str) -> dict:
         """Validate a complete Memory Engine database backup without modifying it."""

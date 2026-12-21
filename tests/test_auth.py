@@ -3,7 +3,10 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from backend.main import require_api_token, create_session_token, verify_session_token
+from backend.main import (
+    require_api_token, create_session_token, verify_session_token,
+    create_browser_session, SessionLoginRequest,
+)
 
 
 class ApiAuthenticationTests(unittest.TestCase):
@@ -46,6 +49,13 @@ class ApiAuthenticationTests(unittest.TestCase):
     def test_session_auth_fails_closed_without_strong_signing_secret(self):
         with patch("backend.main.APP_SESSION_SECRET", "short"):
             self.assertFalse(verify_session_token("anything"))
+
+    def test_browser_login_rejects_weak_configured_password(self):
+        with patch("backend.main.K01_LOGIN_PASSWORD", "short-password"), \
+             patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            with self.assertRaises(HTTPException) as context:
+                create_browser_session(SessionLoginRequest(password="short-password"), None)
+        self.assertEqual(context.exception.status_code, 503)
 
 
 if __name__ == "__main__":

@@ -321,6 +321,15 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MemoryStore.restore_from_backup(backup_path, backup_path)
 
+    def test_restore_refuses_destination_with_wal_sidecars(self):
+        backup_path = self.root / "backup.sqlite3"
+        self.store.backup_to(backup_path)
+        destination = self.root / "live.sqlite3"
+        Path(str(destination) + "-wal").write_bytes(b"active")
+        with self.assertRaises(ValueError):
+            MemoryStore.restore_from_backup(backup_path, destination)
+        self.assertFalse(destination.exists())
+
     def test_backup_verification_rejects_missing_or_incomplete_database(self):
         missing = self.root / "missing.sqlite3"
         with self.assertRaises(ValueError):

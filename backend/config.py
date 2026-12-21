@@ -16,3 +16,7 @@ def ai_is_configured():
 
 # SQLite Memory Engine 2.0 database location. Keep outside the public repository in production.
 MEMORY_DB_PATH = os.getenv("MEMORY_DB_PATH", "memory/memory.sqlite3")
+
+# Single-user browser session credentials. Configure only in the server environment.
+K01_LOGIN_PASSWORD = os.getenv("K01_LOGIN_PASSWORD", "")
+APP_SESSION_SECRET = os.getenv("APP_SESSION_SECRET", "")

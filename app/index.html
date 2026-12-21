@@ -13,7 +13,8 @@
   <title>K-01 · Ксюша</title>
 </head>
 <body>
-  <main class="app">
+  <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
+  <main class="app" id="mainApp" hidden>
     <header class="topbar">
       <a class="brand" href="#home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></a>
       <div class="top-actions"><span class="system-state"><i></i> LOCAL</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
@@ -84,6 +85,7 @@
       <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
       <div class="settings-list"><article><b>Подключение сервера</b><small>Не настроено · требуется HTTPS и авторизация</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>SQLite API пока не подключён к клиенту</small></article><article><b>Голос и устройства</b><small>Запланированный этап разработки</small></article><article><b>Журнал действий</b><small>Будет добавлен вместе с системой разрешений</small></article></div>
       <div class="notice"><b>Безопасность</b><p>Никогда не вводи AI_API_KEY или APP_API_TOKEN в приложение. Клиент будет работать через короткоживущую пользовательскую сессию.</p></div>
+      <button class="logout-button" id="logoutButton" type="button">Выйти из K-01</button>
     </section>
 
     <nav class="bottom-nav" aria-label="Основная навигация">

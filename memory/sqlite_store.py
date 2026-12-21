@@ -233,6 +233,110 @@ class MemoryStore:
             )
         return item_id
 
+    def get_active_item_by_key(self, profile_id: str, key: str) -> dict | None:
+        """Return the most recently updated active item for a legacy API key."""
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM memory_items
+                WHERE profile_id = ? AND item_key = ? AND status = 'active'
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 1
+                """,
+                (profile_id, key),
+            ).fetchone()
+        return self._item_from_row(row) if row is not None else None
+
+    def upsert_legacy_item(self, profile_id: str, key: str, value: Any) -> str:
+        """Create or update a legacy key/value item while preserving update history."""
+        if not key.strip():
+            raise ValueError("Memory key must not be empty")
+        now = utc_now()
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM memory_items
+                WHERE profile_id = ? AND item_key = ? AND status = 'active'
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 1
+                """,
+                (profile_id, key),
+            ).fetchone()
+            if row is None:
+                if not connection.execute(
+                    "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
+                ).fetchone():
+                    raise ValueError("Unknown memory profile")
+                item_id = str(uuid.uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO memory_items (
+                        id, profile_id, item_type, item_key, title, content_json,
+                        source_type, source_ref, confidence, importance, status,
+                        created_at, updated_at, valid_until, metadata_json
+                    ) VALUES (?, ?, 'fact', ?, ?, ?, 'legacy_api', NULL, NULL, NULL,
+                              'active', ?, ?, NULL, '{}')
+                    """,
+                    (item_id, profile_id, key, key, _json_dump(value), now, now),
+                )
+                action = "create"
+            else:
+                item_id = row["id"]
+                snapshot = self._item_from_row(row)
+                version = connection.execute(
+                    """
+                    SELECT COALESCE(MAX(version_number), 0) + 1
+                    FROM memory_item_versions WHERE memory_item_id = ?
+                    """,
+                    (item_id,),
+                ).fetchone()[0]
+                connection.execute(
+                    """
+                    INSERT INTO memory_item_versions
+                        (id, memory_item_id, version_number, snapshot_json,
+                         changed_at, changed_by, change_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()), item_id, version, _json_dump(snapshot),
+                        now, profile_id, "legacy /memory API update",
+                    ),
+                )
+                connection.execute(
+                    """
+                    UPDATE memory_items
+                    SET title = ?, content_json = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (key, _json_dump(value), now, item_id),
+                )
+                action = "update"
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id,
+                     details_json, created_at)
+                VALUES (?, ?, ?, 'memory_item', ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()), profile_id, action, item_id,
+                    _json_dump({"key": key}), now,
+                ),
+            )
+        return item_id
+
+    def archive_active_item_by_key(
+        self, profile_id: str, key: str, *, changed_by: str
+    ) -> bool:
+        """Archive the active legacy key without physically deleting its history."""
+        item = self.get_active_item_by_key(profile_id, key)
+        if item is None:
+            return False
+        self.archive_item(
+            item["id"], changed_by=changed_by, reason="legacy /memory API delete"
+        )
+        return True
+
     def list_items(
         self,
         profile_id: str,

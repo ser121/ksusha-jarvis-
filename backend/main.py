@@ -132,7 +132,7 @@ def create_session_token(now: int | None = None) -> str:
 
 
 def verify_session_token(token: str | None, now: int | None = None) -> bool:
-    if not token or len(APP_SESSION_SECRET) < 32:
+    if not isinstance(token, str) or not token or len(APP_SESSION_SECRET) < 32:
         return False
     try:
         encoded, signature = token.split(".", 1)

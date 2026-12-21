@@ -6,10 +6,10 @@ const loginError=document.querySelector("#loginError");
 const logoutButton=document.querySelector("#logoutButton");
 const chatHistory=[];
 function showLogin(message=""){mainApp.hidden=true;loginScreen.hidden=false;loginError.textContent=message;loginError.hidden=!message;}
-function showAuthenticated(){loginScreen.hidden=true;mainApp.hidden=false;document.querySelector("#connectionText").textContent="Защищённая сессия активна";document.querySelector(".status-right").textContent="SECURE";}
+function showAuthenticated(){loginScreen.hidden=true;mainApp.hidden=false;document.querySelector("#connectionText").textContent="Защищённая сессия активна";document.querySelector(".status-right").textContent="SECURE";document.querySelector(".chat-status span").textContent="Защищённый канал";document.querySelector(".fine-print").textContent="ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ";}
 async function checkSession(){try{const response=await fetch("/auth/session",{credentials:"same-origin",headers:{Accept:"application/json"}});if(response.ok){showAuthenticated();return;}}catch(error){}showLogin();}
 loginForm.addEventListener("submit",async event=>{event.preventDefault();loginError.hidden=true;const button=loginForm.querySelector("button");button.disabled=true;button.textContent="Проверка…";try{const response=await fetch("/auth/session",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({password:loginPassword.value})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(response.status===401?"Неверный пароль.":(data.detail||"Не удалось войти."));}loginPassword.value="";showAuthenticated();}catch(error){showLogin(error.message||"Сервер недоступен.");}finally{button.disabled=false;button.textContent="Войти в K-01";}});
-logoutButton.addEventListener("click",async()=>{try{await fetch("/auth/session",{method:"DELETE",credentials:"same-origin"});}finally{showLogin("Сессия завершена.");}});
+logoutButton.addEventListener("click",async()=>{logoutButton.disabled=true;try{const response=await fetch("/auth/session",{method:"DELETE",credentials:"same-origin"});if(!response.ok)throw new Error("Сервер не подтвердил выход.");showLogin("Сессия завершена.");}catch(error){document.querySelector("#connectionText").textContent="Не удалось завершить сессию";}finally{logoutButton.disabled=false;}});
 const views=["home","chat","memory","work","more"];
 const navButtons=[...document.querySelectorAll("[data-view]")];
 function showView(name){

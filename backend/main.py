@@ -4,11 +4,13 @@ import hmac
 import json
 import secrets
 import time
+import threading
+from collections import defaultdict, deque
 import urllib.request
 import urllib.error
 
 from typing import Any, Literal
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Response
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from memory.sqlite_store import MemoryStore
@@ -34,6 +36,10 @@ app = FastAPI(
 MAX_MEMORY_CONTEXT_CHARS = 6000
 SESSION_COOKIE_NAME = "k01_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
+LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
+LOGIN_MAX_FAILURES = 5
+_login_attempts: dict[str, deque[float]] = defaultdict(deque)
+_login_attempts_lock = threading.Lock()
 MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
 _memory_store: MemoryStore | None = None
 
@@ -176,8 +182,40 @@ def read_browser_session():
     return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
 
 
+def _login_retry_after(client_key: str, now: float | None = None) -> int:
+    """Return remaining lockout seconds, or zero when another attempt is allowed."""
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        if len(attempts) >= LOGIN_MAX_FAILURES:
+            return max(1, int(LOGIN_ATTEMPT_WINDOW_SECONDS - (current - attempts[0])))
+        return 0
+
+
+def _record_login_failure(client_key: str, now: float | None = None) -> None:
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        attempts.append(current)
+        # Bound memory use if a large number of distinct clients hit the login route.
+        if len(_login_attempts) > 10000:
+            expired_before = current - LOGIN_ATTEMPT_WINDOW_SECONDS
+            for key in list(_login_attempts):
+                if not _login_attempts[key] or _login_attempts[key][-1] < expired_before:
+                    _login_attempts.pop(key, None)
+
+
+def _clear_login_failures(client_key: str) -> None:
+    with _login_attempts_lock:
+        _login_attempts.pop(client_key, None)
+
+
 @app.post("/auth/session")
-def create_browser_session(request: SessionLoginRequest, response: Response):
+def create_browser_session(request: SessionLoginRequest, response: Response, http_request: Request):
     """Exchange the configured single-user password for a short-lived HttpOnly cookie."""
     if (
         not K01_LOGIN_PASSWORD
@@ -188,8 +226,18 @@ def create_browser_session(request: SessionLoginRequest, response: Response):
             status_code=503,
             detail="Browser session authentication requires a password of at least 16 characters and a 32+ character session secret",
         )
+    client_key = http_request.client.host if http_request.client else "unknown"
+    retry_after = _login_retry_after(client_key)
+    if retry_after:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
     if not hmac.compare_digest(request.password, K01_LOGIN_PASSWORD):
+        _record_login_failure(client_key)
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    _clear_login_failures(client_key)
     token = create_session_token()
     response.set_cookie(
         key=SESSION_COOKIE_NAME,

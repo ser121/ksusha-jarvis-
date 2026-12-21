@@ -170,6 +170,12 @@ def require_api_token(
     raise HTTPException(status_code=401, detail="Invalid or missing API credentials")
 
 
+@app.get("/auth/session", dependencies=[Depends(require_api_token)])
+def read_browser_session():
+    """Confirm that the browser has a valid authenticated session."""
+    return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
+
+
 @app.post("/auth/session")
 def create_browser_session(request: SessionLoginRequest, response: Response):
     """Exchange the configured single-user password for a short-lived HttpOnly cookie."""

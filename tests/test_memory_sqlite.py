@@ -42,6 +42,16 @@ class SQLiteMemoryStoreTests(unittest.TestCase):
         self.store.archive_item(target, changed_by="sergio", reason="test")
         self.assertEqual(self.store.search_items("sergio", "K-01 voice"), [])
 
+    def test_search_items_is_case_insensitive_for_cyrillic(self):
+        item_id = self.store.add_item(
+            "sergio", "fact", "Любимая КСЮША",
+            {"greeting": "ПРИВЕТ МИР"}, key="Привет",
+        )
+        results = self.store.search_items("sergio", "ксюша привет")
+        self.assertEqual([item["id"] for item in results], [item_id])
+        results = self.store.search_items("sergio", "ПРИВЕТ МИР")
+        self.assertEqual([item["id"] for item in results], [item_id])
+
     def test_search_items_validates_limit_and_empty_query(self):
         self.assertEqual(self.store.search_items("sergio", "   "), [])
         with self.assertRaises(ValueError):

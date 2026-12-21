@@ -23,3 +23,14 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 @media(min-width:600px){.app{padding-left:28px;padding-right:28px}.hero{min-height:220px}.avatar-orb{width:170px;height:170px;flex-basis:170px}.status-card{padding:15px}.quick-card{padding:15px}}
 @media(max-width:370px){.app{padding-left:12px;padding-right:12px}.avatar-orb{width:112px;height:112px;flex-basis:112px}.status-card{padding:9px 7px}.status-card small{font-size:8px}.nav-item{font-size:8px}}
 @media(prefers-reduced-motion:no-preference){.avatar-orb,.memory-web{animation:corePulse 7s ease-in-out infinite}@keyframes corePulse{50%{filter:drop-shadow(0 0 15px #38bfff55)}}}
+
+.login-screen{min-height:100dvh;display:grid;place-items:center;padding:24px 18px;background:radial-gradient(ellipse at 50% 30%,#173b57 0,#070c16 65%)}
+.login-screen[hidden],.app[hidden]{display:none}
+.login-card{width:min(100%,390px);padding:30px 24px;border:1px solid #31516b;border-radius:20px;background:linear-gradient(145deg,#132338,#0b1421);box-shadow:0 20px 70px #0008;text-align:center}
+.login-mark{width:72px;height:72px;margin:0 auto 24px;display:grid;place-items:center;border:1px solid #78dfff;border-radius:19px;color:#edfaff;font-size:23px;font-weight:850;box-shadow:0 0 25px #35bfff44}
+.login-card h1{font-size:30px;margin:0 0 8px}.login-card h1 em{font-style:normal;color:var(--cyan)}
+.login-form{display:grid;gap:10px;margin-top:26px;text-align:left}.login-form label{font-size:10px;color:#b9cde0}
+.login-form input{height:48px;width:100%;padding:0 13px;border:1px solid #34516b;border-radius:11px;background:#091523;color:var(--text);outline:none}
+.login-submit,.logout-button{height:46px;border:0;border-radius:11px;background:linear-gradient(145deg,#8be5f5,#4c9fce);color:#07111d;font-weight:750}
+.login-submit:disabled{opacity:.6}.login-error{margin:2px 0;color:#ff9c9c;font-size:11px;line-height:1.45}.login-footnote{margin:22px 0 0;color:#71849b;font-size:8px;letter-spacing:1.3px}
+.logout-button{width:100%;margin:16px 0 4px;background:#17283a;border:1px solid #38516b;color:#d9eaff}

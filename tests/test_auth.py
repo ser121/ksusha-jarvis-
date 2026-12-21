@@ -123,7 +123,7 @@ class ApiAuthenticationTests(unittest.TestCase):
         _clear_login_failures(client)
         for attempt in range(5):
             _record_login_failure(client, now=2000 + attempt)
-        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48), patch("backend.main.time.monotonic", return_value=2005):
             with self.assertRaises(HTTPException) as context:
                 create_browser_session(SessionLoginRequest(password="wrong-password"), Response(), Mock(client=Mock(host=client)))
         self.assertEqual(context.exception.status_code, 429)

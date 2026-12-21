@@ -34,6 +34,24 @@ def get_memory_store() -> MemoryStore:
     global _memory_store
     if _memory_store is None:
         _memory_store = MemoryStore(MEMORY_DB_PATH)
+        try:
+            migration = _memory_store.legacy_json_migration_status()
+        except (OSError, ValueError) as error:
+            _memory_store = None
+            raise HTTPException(
+                status_code=503,
+                detail=f"Legacy JSON memory cannot be validated: {error}",
+            ) from error
+        if migration["required"]:
+            _memory_store = None
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Legacy JSON memory has not been migrated. Run "
+                    "'python -m memory.migrate_legacy --apply --backup "
+                    "<protected-backup-path>' after reviewing the dry run."
+                ),
+            )
     return _memory_store
 
 
@@ -209,8 +227,7 @@ def chat(request: ChatRequest):
         }
         for item in sqlite_items
     }
-    # SQLite Memory Engine 2 is authoritative for chat context. Legacy JSON
-    # remains available through the legacy CRUD routes until explicit migration.
+    # SQLite is the sole runtime memory store. Legacy JSON is import-only.
     memory_context = build_memory_context(sqlite_memory)
     if memory_context:
         messages.append({

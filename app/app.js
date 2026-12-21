@@ -1,3 +1,15 @@
+const loginScreen=document.querySelector("#loginScreen");
+const mainApp=document.querySelector("#mainApp");
+const loginForm=document.querySelector("#loginForm");
+const loginPassword=document.querySelector("#loginPassword");
+const loginError=document.querySelector("#loginError");
+const logoutButton=document.querySelector("#logoutButton");
+const chatHistory=[];
+function showLogin(message=""){mainApp.hidden=true;loginScreen.hidden=false;loginError.textContent=message;loginError.hidden=!message;}
+function showAuthenticated(){loginScreen.hidden=true;mainApp.hidden=false;document.querySelector("#connectionText").textContent="Защищённая сессия активна";document.querySelector(".status-right").textContent="SECURE";}
+async function checkSession(){try{const response=await fetch("/auth/session",{credentials:"same-origin",headers:{Accept:"application/json"}});if(response.ok){showAuthenticated();return;}}catch(error){}showLogin();}
+loginForm.addEventListener("submit",async event=>{event.preventDefault();loginError.hidden=true;const button=loginForm.querySelector("button");button.disabled=true;button.textContent="Проверка…";try{const response=await fetch("/auth/session",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({password:loginPassword.value})});if(!response.ok){const data=await response.json().catch(()=>({}));throw new Error(response.status===401?"Неверный пароль.":(data.detail||"Не удалось войти."));}loginPassword.value="";showAuthenticated();}catch(error){showLogin(error.message||"Сервер недоступен.");}finally{button.disabled=false;button.textContent="Войти в K-01";}});
+logoutButton.addEventListener("click",async()=>{try{await fetch("/auth/session",{method:"DELETE",credentials:"same-origin"});}finally{showLogin("Сессия завершена.");}});
 const views=["home","chat","memory","work","more"];
 const navButtons=[...document.querySelectorAll("[data-view]")];
 function showView(name){
@@ -14,10 +26,14 @@ function addMessage(text,kind){
   const body=document.createElement("p");body.textContent=text;article.append(label,body);messages.append(article);
   article.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
-form.addEventListener("submit",event=>{
+form.addEventListener("submit",async event=>{
   event.preventDefault();const value=input.value.trim();if(!value)return;
-  addMessage(value,"user");input.value="";
-  addMessage("Это локальный макет. Серверная модель ещё не подключена, поэтому сообщение не отправлено и не обработано ИИ.","assistant");
+  addMessage(value,"user");input.value="";const send=form.querySelector("button");send.disabled=true;
+  try{const response=await fetch("/chat",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify({message:value,history:chatHistory})});const data=await response.json().catch(()=>({}));
+    if(response.status===401){showLogin("Сессия истекла. Войди снова.");return;}
+    if(!response.ok)throw new Error(data.detail||"Сервер не смог обработать сообщение.");
+    const answer=data.answer||"Сервер вернул пустой ответ.";chatHistory.push({role:"user",content:value},{role:"assistant",content:answer});while(chatHistory.length>20)chatHistory.shift();addMessage(answer,"assistant");
+  }catch(error){addMessage("Не удалось получить ответ: "+error.message,"assistant");}finally{send.disabled=false;}
 });
 input.addEventListener("input",()=>{input.style.height="auto";input.style.height=Math.min(input.scrollHeight,120)+"px"});
 const demoFolders={
@@ -47,3 +63,4 @@ const installButton=document.querySelector("#installButton");let deferredInstall
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstall=event;installButton.hidden=false});
 installButton.addEventListener("click",async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;installButton.hidden=true});
 if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+window.addEventListener("load",checkSession);

@@ -6,7 +6,9 @@ new store and migration have been verified in production-like tests.
 import hashlib
 from contextlib import contextmanager
 import json
+import os
 import sqlite3
+import tempfile
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,6 +37,14 @@ def _json_dump(value: Any) -> str:
 def _connect(db_path: Path | str) -> sqlite3.Connection:
     connection = sqlite3.connect(str(db_path), timeout=5)
     connection.row_factory = sqlite3.Row
+    # SQLite's built-in lower() is ASCII-only. Register Unicode-aware casefold
+    # so Russian and other non-ASCII memory can be searched case-insensitively.
+    connection.create_function(
+        "k01_casefold",
+        1,
+        lambda value: value.casefold() if isinstance(value, str) else "",
+        deterministic=True,
+    )
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 5000")
     return connection
@@ -223,6 +233,110 @@ class MemoryStore:
             )
         return item_id
 
+    def get_active_item_by_key(self, profile_id: str, key: str) -> dict | None:
+        """Return the most recently updated active item for a legacy API key."""
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM memory_items
+                WHERE profile_id = ? AND item_key = ? AND status = 'active'
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 1
+                """,
+                (profile_id, key),
+            ).fetchone()
+        return self._item_from_row(row) if row is not None else None
+
+    def upsert_legacy_item(self, profile_id: str, key: str, value: Any) -> str:
+        """Create or update a legacy key/value item while preserving update history."""
+        if not key.strip():
+            raise ValueError("Memory key must not be empty")
+        now = utc_now()
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT * FROM memory_items
+                WHERE profile_id = ? AND item_key = ? AND status = 'active'
+                ORDER BY updated_at DESC, created_at DESC
+                LIMIT 1
+                """,
+                (profile_id, key),
+            ).fetchone()
+            if row is None:
+                if not connection.execute(
+                    "SELECT 1 FROM profiles WHERE id = ?", (profile_id,)
+                ).fetchone():
+                    raise ValueError("Unknown memory profile")
+                item_id = str(uuid.uuid4())
+                connection.execute(
+                    """
+                    INSERT INTO memory_items (
+                        id, profile_id, item_type, item_key, title, content_json,
+                        source_type, source_ref, confidence, importance, status,
+                        created_at, updated_at, valid_until, metadata_json
+                    ) VALUES (?, ?, 'fact', ?, ?, ?, 'legacy_api', NULL, NULL, NULL,
+                              'active', ?, ?, NULL, '{}')
+                    """,
+                    (item_id, profile_id, key, key, _json_dump(value), now, now),
+                )
+                action = "create"
+            else:
+                item_id = row["id"]
+                snapshot = self._item_from_row(row)
+                version = connection.execute(
+                    """
+                    SELECT COALESCE(MAX(version_number), 0) + 1
+                    FROM memory_item_versions WHERE memory_item_id = ?
+                    """,
+                    (item_id,),
+                ).fetchone()[0]
+                connection.execute(
+                    """
+                    INSERT INTO memory_item_versions
+                        (id, memory_item_id, version_number, snapshot_json,
+                         changed_at, changed_by, change_reason)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        str(uuid.uuid4()), item_id, version, _json_dump(snapshot),
+                        now, profile_id, "legacy /memory API update",
+                    ),
+                )
+                connection.execute(
+                    """
+                    UPDATE memory_items
+                    SET title = ?, content_json = ?, updated_at = ?
+                    WHERE id = ?
+                    """,
+                    (key, _json_dump(value), now, item_id),
+                )
+                action = "update"
+            connection.execute(
+                """
+                INSERT INTO audit_log
+                    (id, actor_profile_id, action, entity_type, entity_id,
+                     details_json, created_at)
+                VALUES (?, ?, ?, 'memory_item', ?, ?, ?)
+                """,
+                (
+                    str(uuid.uuid4()), profile_id, action, item_id,
+                    _json_dump({"key": key}), now,
+                ),
+            )
+        return item_id
+
+    def archive_active_item_by_key(
+        self, profile_id: str, key: str, *, changed_by: str
+    ) -> bool:
+        """Archive the active legacy key without physically deleting its history."""
+        item = self.get_active_item_by_key(profile_id, key)
+        if item is None:
+            return False
+        self.archive_item(
+            item["id"], changed_by=changed_by, reason="legacy /memory API delete"
+        )
+        return True
+
     def list_items(
         self,
         profile_id: str,
@@ -274,8 +388,8 @@ class MemoryStore:
         params: list[Any] = [*profiles]
         for term in terms:
             conditions.append(
-                "(lower(coalesce(item_key, '')) LIKE ? OR "
-                "lower(title) LIKE ? OR lower(content_json) LIKE ?)"
+                "(k01_casefold(coalesce(item_key, '')) LIKE ? OR "
+                "k01_casefold(title) LIKE ? OR k01_casefold(content_json) LIKE ?)"
             )
             pattern = f"%{term}%"
             params.extend([pattern, pattern, pattern])
@@ -581,10 +695,129 @@ class MemoryStore:
             )
         return {"status": "completed", "imported": imported}
 
+    def legacy_json_migration_status(
+        self, json_path: Path | str = LEGACY_JSON_PATH
+    ) -> dict:
+        """Report whether a non-empty legacy JSON source has been imported."""
+        source = Path(json_path)
+        raw = source.read_bytes() if source.exists() else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError("Legacy memory file is not valid UTF-8 JSON") from error
+        if not isinstance(data, dict):
+            raise ValueError("Legacy memory root must be a JSON object")
+        checksum = hashlib.sha256(raw).hexdigest()
+        if not data:
+            return {"required": False, "entries": 0, "checksum": checksum}
+        with _database(self.db_path) as connection:
+            row = connection.execute(
+                """
+                SELECT status FROM migration_runs
+                WHERE source_name = ? AND source_checksum = ?
+                """,
+                (str(source.resolve()), checksum),
+            ).fetchone()
+        completed = row is not None and row["status"] == "completed"
+        return {
+            "required": not completed,
+            "entries": len(data),
+            "checksum": checksum,
+            "status": row["status"] if row is not None else "not_started",
+        }
+
+    @staticmethod
+    def verify_backup(backup_path: Path | str) -> dict:
+        """Validate a complete Memory Engine database backup without modifying it."""
+        path = Path(backup_path)
+        if not path.is_file():
+            raise ValueError("Backup file does not exist")
+        required_tables = {
+            "profiles", "memory_items", "memory_suggestions",
+            "memory_item_versions", "audit_log", "migration_runs",
+        }
+        try:
+            uri = path.resolve().as_uri() + "?mode=ro"
+            with sqlite3.connect(uri, uri=True) as connection:
+                integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
+                if integrity != "ok":
+                    raise ValueError(f"SQLite integrity check failed: {integrity}")
+                foreign_key_errors = connection.execute("PRAGMA foreign_key_check").fetchall()
+                if foreign_key_errors:
+                    raise ValueError("Backup contains foreign-key violations")
+                tables = {
+                    row[0] for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type = 'table'"
+                    )
+                }
+                missing = sorted(required_tables - tables)
+                if missing:
+                    raise ValueError(
+                        "Backup is missing required tables: " + ", ".join(missing)
+                    )
+                schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if schema_version != 1:
+                    raise ValueError(f"Unsupported Memory Engine schema version: {schema_version}")
+                counts = {
+                    table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+                    for table in sorted(required_tables)
+                }
+        except sqlite3.DatabaseError as error:
+            raise ValueError("Backup is not a readable SQLite database") from error
+        return {
+            "ok": True,
+            "integrity": integrity,
+            "foreign_key_errors": 0,
+            "schema_version": schema_version,
+            "row_counts": counts,
+        }
+
     def backup_to(self, destination: Path | str) -> None:
-        """Create a consistent SQLite backup using the online backup API."""
+        """Create and verify an atomic SQLite backup using the online backup API."""
         target = Path(destination)
+        if target.resolve() == self.db_path.resolve():
+            raise ValueError("Backup destination must differ from the live database")
         target.parent.mkdir(parents=True, exist_ok=True)
-        with _database(self.db_path) as source:
-            with sqlite3.connect(str(target)) as backup:
-                source.backup(backup)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".tmp", dir=str(target.parent)
+        )
+        os.close(fd)
+        temporary = Path(temporary_name)
+        try:
+            with _database(self.db_path) as source:
+                with sqlite3.connect(str(temporary)) as backup:
+                    source.backup(backup)
+            self.verify_backup(temporary)
+            os.replace(temporary, target)
+        finally:
+            if temporary.exists():
+                temporary.unlink()
+
+    @staticmethod
+    def restore_from_backup(
+        backup_path: Path | str, destination: Path | str
+    ) -> dict:
+        """Restore a verified backup atomically; preserve destination on any failure."""
+        source_path = Path(backup_path)
+        target = Path(destination)
+        if source_path.resolve() == target.resolve():
+            raise ValueError("Restore destination must differ from backup source")
+        if Path(str(target) + "-wal").exists() or Path(str(target) + "-shm").exists():
+            raise ValueError("Restore destination has SQLite sidecar files; stop all database users first")
+        MemoryStore.verify_backup(source_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".restore", dir=str(target.parent)
+        )
+        os.close(fd)
+        temporary = Path(temporary_name)
+        try:
+            with sqlite3.connect(str(source_path)) as source:
+                with sqlite3.connect(str(temporary)) as restored:
+                    source.backup(restored)
+            result = MemoryStore.verify_backup(temporary)
+            os.replace(temporary, target)
+            return result
+        finally:
+            if temporary.exists():
+                temporary.unlink()

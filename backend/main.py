@@ -5,12 +5,14 @@ import json
 import secrets
 import time
 import threading
+from pathlib import Path
 from collections import defaultdict, deque
 import urllib.request
 import urllib.error
 
 from typing import Any, Literal
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from memory.sqlite_store import MemoryStore
@@ -563,3 +565,10 @@ def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecis
         "status": "approved" if decision.approve else "rejected",
         "memory_item_id": item_id,
     }
+
+
+# Serve the mobile PWA from the same origin so its HttpOnly session cookie
+# and relative API requests stay on one HTTPS origin.
+APP_STATIC_DIR = Path(__file__).resolve().parent.parent / "app"
+if APP_STATIC_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=APP_STATIC_DIR, html=True), name="app")

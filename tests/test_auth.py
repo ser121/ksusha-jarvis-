@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException
 
-from backend.main import require_api_token
+from backend.main import require_api_token, create_session_token, verify_session_token
 
 
 class ApiAuthenticationTests(unittest.TestCase):
@@ -28,6 +28,24 @@ class ApiAuthenticationTests(unittest.TestCase):
     def test_valid_token_is_accepted(self):
         with patch("backend.main.APP_API_TOKEN", "test-secret"):
             self.assertIsNone(require_api_token("test-secret"))
+
+
+    def test_signed_session_is_accepted_and_expires(self):
+        with patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            token = create_session_token(now=1000)
+            self.assertTrue(verify_session_token(token, now=1001))
+            self.assertFalse(verify_session_token(token, now=1000 + 12 * 60 * 60))
+            self.assertFalse(verify_session_token(token + "tampered", now=1001))
+
+    def test_cookie_session_authenticates_private_api(self):
+        with patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            token = create_session_token(now=1000)
+            with patch("backend.main.time.time", return_value=1001):
+                self.assertIsNone(require_api_token(None, token))
+
+    def test_session_auth_fails_closed_without_strong_signing_secret(self):
+        with patch("backend.main.APP_SESSION_SECRET", "short"):
+            self.assertFalse(verify_session_token("anything"))
 
 
 if __name__ == "__main__":

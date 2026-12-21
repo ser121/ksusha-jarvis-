@@ -17,11 +17,11 @@
   <main class="app" id="mainApp" hidden>
     <header class="topbar">
       <a class="brand" href="#home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></a>
-      <div class="top-actions"><span class="system-state"><i></i> LOCAL</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
+      <div class="top-actions"><span class="system-state"><i></i> SERVER</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
     </header>
 
     <section class="status-strip" aria-live="polite">
-      <span class="status-light"></span><span><b>Интерфейс активен</b><small id="connectionText">Серверное ядро не подключено</small></span><span class="status-right">ПРОТОТИП</span>
+      <span class="status-light"></span><span><b>Интерфейс активен</b><small id="connectionText">Проверка защищённой сессии</small></span><span class="status-right">AUTH</span>
     </section>
 
     <section class="view active" id="homeView" aria-labelledby="homeTitle">
@@ -47,10 +47,10 @@
 
     <section class="view" id="chatView" aria-labelledby="chatTitle" hidden>
       <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle">Диалог</h1><p class="muted">Канал общения K-01</p></div>
-      <div class="chat-status"><i></i><span>Локальный режим</span><small>AI backend offline</small></div>
-      <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Интерфейс запущен. Я пока не подключена к серверной модели, поэтому сообщения здесь остаются локальным демонстрационным примером.</p></article></div>
+      <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
+      <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
       <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
-      <p class="fine-print">СООБЩЕНИЯ НЕ ОТПРАВЛЯЮТСЯ НА СЕРВЕР</p>
+      <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
     </section>
 
     <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>

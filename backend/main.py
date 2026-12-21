@@ -18,13 +18,6 @@ from .config import (
     ai_is_configured,
 )
 
-from memory.manager import (
-    add_memory,
-    get_memory,
-    get_all_memory,
-    delete_memory,
-)
-
 
 app = FastAPI(
     title="Ksyusha K-01",
@@ -218,9 +211,7 @@ def chat(request: ChatRequest):
     }
     # SQLite Memory Engine 2 is authoritative for chat context. Legacy JSON
     # remains available through the legacy CRUD routes until explicit migration.
-    legacy_memory = get_all_memory()
-    combined_memory = {**legacy_memory, **sqlite_memory}
-    memory_context = build_memory_context(combined_memory)
+    memory_context = build_memory_context(sqlite_memory)
     if memory_context:
         messages.append({
             "role": "system",
@@ -299,49 +290,49 @@ def chat(request: ChatRequest):
 
 @app.post("/memory", dependencies=[Depends(require_api_token)])
 def create_memory(request: MemoryRequest):
-    return add_memory(request.key, request.value)
+    try:
+        item_id = get_memory_store().upsert_legacy_item(
+            MEMORY_PROFILE_ID, request.key, request.value
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"status": "saved", "key": request.key, "id": item_id}
 
 
 # ---------- MEMORY: READ ONE ----------
 
 @app.get("/memory/{key}", dependencies=[Depends(require_api_token)])
 def read_memory(key: str):
-    value = get_memory(key)
-
-    if value is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Memory not found"
-        )
-
-    return {
-        "key": key,
-        "value": value,
-    }
+    item = get_memory_store().get_active_item_by_key(MEMORY_PROFILE_ID, key)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"key": key, "value": item["content"]}
 
 
 # ---------- MEMORY: READ ALL ----------
 
 @app.get("/memory", dependencies=[Depends(require_api_token)])
 def list_memory():
-    return get_all_memory()
+    items = get_memory_store().list_items(
+        MEMORY_PROFILE_ID, include_shared=False, status="active"
+    )
+    return {
+        item["item_key"]: item["content"]
+        for item in items
+        if item["item_key"] is not None
+    }
 
 
 # ---------- MEMORY: DELETE ----------
 
 @app.delete("/memory/{key}", dependencies=[Depends(require_api_token)])
 def remove_memory(key: str):
-
-    if not delete_memory(key):
-        raise HTTPException(
-            status_code=404,
-            detail="Memory not found"
-        )
-
-    return {
-        "status": "deleted",
-        "key": key,
-    }
+    archived = get_memory_store().archive_active_item_by_key(
+        MEMORY_PROFILE_ID, key, changed_by=MEMORY_PROFILE_ID
+    )
+    if not archived:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"status": "deleted", "key": key}
 
 
 # ---------- MEMORY ENGINE 2.0 API (Sergio profile only) ----------

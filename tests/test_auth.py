@@ -5,7 +5,7 @@ from fastapi import HTTPException
 
 from backend.main import (
     require_api_token, create_session_token, verify_session_token,
-    create_browser_session, SessionLoginRequest,
+    create_browser_session, SessionLoginRequest, read_browser_session,
 )
 
 
@@ -49,6 +49,9 @@ class ApiAuthenticationTests(unittest.TestCase):
     def test_session_auth_fails_closed_without_strong_signing_secret(self):
         with patch("backend.main.APP_SESSION_SECRET", "short"):
             self.assertFalse(verify_session_token("anything"))
+
+    def test_authenticated_session_status_endpoint(self):
+        self.assertEqual(read_browser_session(), {"status": "authenticated", "expires_in": 12 * 60 * 60})
 
     def test_browser_login_rejects_weak_configured_password(self):
         with patch("backend.main.K01_LOGIN_PASSWORD", "short-password"), \

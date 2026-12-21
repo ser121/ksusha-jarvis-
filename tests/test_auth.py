@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import Mock
 from unittest.mock import patch
 
 from fastapi import HTTPException
@@ -6,6 +7,7 @@ from fastapi import HTTPException
 from backend.main import (
     require_api_token, create_session_token, verify_session_token,
     create_browser_session, SessionLoginRequest, read_browser_session,
+    _login_retry_after, _record_login_failure, _clear_login_failures,
 )
 
 
@@ -57,7 +59,7 @@ class ApiAuthenticationTests(unittest.TestCase):
         with patch("backend.main.K01_LOGIN_PASSWORD", "short-password"), \
              patch("backend.main.APP_SESSION_SECRET", "s" * 48):
             with self.assertRaises(HTTPException) as context:
-                create_browser_session(SessionLoginRequest(password="short-password"), None)
+                create_browser_session(SessionLoginRequest(password="short-password"), None, Mock(client=Mock(host="test-client")) )
         self.assertEqual(context.exception.status_code, 503)
 
 
@@ -65,14 +67,14 @@ class ApiAuthenticationTests(unittest.TestCase):
         from fastapi import Response
         with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
             with self.assertRaises(HTTPException) as context:
-                create_browser_session(SessionLoginRequest(password="wrong-password"), Response())
+                create_browser_session(SessionLoginRequest(password="wrong-password"), Response(), Mock(client=Mock(host="test-client")) )
         self.assertEqual(context.exception.status_code, 401)
 
     def test_browser_login_sets_secure_http_only_cookie(self):
         from fastapi import Response
         with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
             response = Response()
-            result = create_browser_session(SessionLoginRequest(password="p" * 20), response)
+            result = create_browser_session(SessionLoginRequest(password="p" * 20), response, Mock(client=Mock(host="test-client")) )
         self.assertEqual(result["status"], "authenticated")
         cookie = response.headers["set-cookie"].lower()
         self.assertIn("httponly", cookie)
@@ -92,6 +94,41 @@ class ApiAuthenticationTests(unittest.TestCase):
         self.assertIn("httponly", cookie)
         self.assertIn("secure", cookie)
         self.assertIn("samesite=strict", cookie)
+
+
+    def test_login_throttle_blocks_after_five_failures(self):
+        client = "throttle-test"
+        _clear_login_failures(client)
+        for attempt in range(5):
+            _record_login_failure(client, now=1000 + attempt)
+        self.assertGreater(_login_retry_after(client, now=1005), 0)
+        self.assertEqual(_login_retry_after(client, now=1000 + 15 * 60), 0)
+        _clear_login_failures(client)
+
+    def test_login_success_clears_previous_failures(self):
+        from fastapi import Response
+        client = "successful-login-test"
+        _clear_login_failures(client)
+        _record_login_failure(client, now=1000)
+        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48), patch("backend.main.time.time", return_value=1001):
+            response = Response()
+            result = create_browser_session(SessionLoginRequest(password="p" * 20), response, Mock(client=Mock(host=client)))
+        self.assertEqual(result["status"], "authenticated")
+        self.assertEqual(_login_retry_after(client, now=1002), 0)
+        _clear_login_failures(client)
+
+    def test_login_endpoint_returns_429_after_limit(self):
+        from fastapi import Response
+        client = "blocked-login-test"
+        _clear_login_failures(client)
+        for attempt in range(5):
+            _record_login_failure(client, now=2000 + attempt)
+        with patch("backend.main.K01_LOGIN_PASSWORD", "p" * 20), patch("backend.main.APP_SESSION_SECRET", "s" * 48):
+            with self.assertRaises(HTTPException) as context:
+                create_browser_session(SessionLoginRequest(password="wrong-password"), Response(), Mock(client=Mock(host=client)))
+        self.assertEqual(context.exception.status_code, 429)
+        self.assertIn("Retry-After", context.exception.headers)
+        _clear_login_failures(client)
 
     def test_malformed_session_tokens_are_rejected(self):
         with patch("backend.main.APP_SESSION_SECRET", "s" * 48):

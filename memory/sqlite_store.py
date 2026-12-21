@@ -35,6 +35,14 @@ def _json_dump(value: Any) -> str:
 def _connect(db_path: Path | str) -> sqlite3.Connection:
     connection = sqlite3.connect(str(db_path), timeout=5)
     connection.row_factory = sqlite3.Row
+    # SQLite's built-in lower() is ASCII-only. Register Unicode-aware casefold
+    # so Russian and other non-ASCII memory can be searched case-insensitively.
+    connection.create_function(
+        "k01_casefold",
+        1,
+        lambda value: value.casefold() if isinstance(value, str) else "",
+        deterministic=True,
+    )
     connection.execute("PRAGMA foreign_keys = ON")
     connection.execute("PRAGMA busy_timeout = 5000")
     return connection
@@ -274,8 +282,8 @@ class MemoryStore:
         params: list[Any] = [*profiles]
         for term in terms:
             conditions.append(
-                "(lower(coalesce(item_key, '')) LIKE ? OR "
-                "lower(title) LIKE ? OR lower(content_json) LIKE ?)"
+                "(k01_casefold(coalesce(item_key, '')) LIKE ? OR "
+                "k01_casefold(title) LIKE ? OR k01_casefold(content_json) LIKE ?)"
             )
             pattern = f"%{term}%"
             params.extend([pattern, pattern, pattern])

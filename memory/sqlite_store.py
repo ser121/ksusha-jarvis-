@@ -620,7 +620,10 @@ class MemoryStore:
             return item_id
 
     def migrate_legacy_json(self, json_path: Path | str = LEGACY_JSON_PATH) -> dict:
-        """Import legacy key/value memory once per source checksum; never alters source."""
+        """Import legacy memory once per content checksum, even after relocation.
+
+        The original source path remains in migration_runs for provenance.
+        """
         source = Path(json_path)
         if not source.exists():
             raw = b"{}"
@@ -642,9 +645,10 @@ class MemoryStore:
             existing = connection.execute(
                 """
                 SELECT status, details_json FROM migration_runs
-                WHERE source_name = ? AND source_checksum = ?
+                WHERE source_checksum = ?
+                ORDER BY (status = 'completed') DESC, started_at DESC LIMIT 1
                 """,
-                (source_name, checksum),
+                (checksum,),
             ).fetchone()
             if existing and existing["status"] == "completed":
                 return {"status": "already_migrated", "imported": 0}
@@ -714,9 +718,10 @@ class MemoryStore:
             row = connection.execute(
                 """
                 SELECT status FROM migration_runs
-                WHERE source_name = ? AND source_checksum = ?
+                WHERE source_checksum = ?
+                ORDER BY (status = 'completed') DESC, started_at DESC LIMIT 1
                 """,
-                (str(source.resolve()), checksum),
+                (checksum,),
             ).fetchone()
         completed = row is not None and row["status"] == "completed"
         return {

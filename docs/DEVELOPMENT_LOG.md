@@ -410,3 +410,25 @@ image/config/data и нового входа. Документы и SERGEY_ACTIO
 
 Локально: 209/209 Python (5 новых, 9 сценариев), 34/34 JS; compileall,
 CLI exit status и diff проверены. CI нового SHA отдельно.
+
+[PR #34](https://github.com/ser121/ksusha-jarvis-/pull/34), commit d2838e8:
+[CI #131 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51742319997),
+209 Python +34 JS.
+
+## AVATAR — архитектура и входной профиль модели
+
+Новое самостоятельное направление по поручению Сергея от 10:02 МСК.
+docs/AVATAR.md и avatar/profile.json фиксируют GLB/glTF, rig/bones,
+эмоции/morphs, visemes, русскую speech timing, immersive PWA и fallback,
+mobile LOD/size/FPS targets, lifecycle, no background and private model
+ingestion. Не создана внешность, не подключены renderer/провайдеры,
+реальный iPhone ещё не проверен. Генплан, статус, INTERFACE и
+owner actions обновлены.
+
+Шесть фактических скриншотов #34 получены в Chromium 131, viewport
+390×844 DPR 2, local FastAPI fixture из hash-locked dependencies,
+реальный cookie вход; data synthetic, без внешнего API. Переданы
+владельцу отдельно. Реальный iPhone ещё не проверен. Выявлены задачи
+mobile sticky navigation/scroll и русское склонение счётчиков.
+211 Python (2 новых проверки профиля) +34 JS локально; docs links
+и diff пройдены, CI нового SHA отдельно.

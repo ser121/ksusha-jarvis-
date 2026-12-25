@@ -14,3 +14,18 @@ htmlcov/
 memory/*.sqlite3
 memory/*.sqlite3-wal
 memory/*.sqlite3-shm
+
+# Local candidate artifacts (never commit or build into an image)
+candidate-output/
+
+# Private AGENT task database
+agent/*.sqlite3
+agent/*.sqlite3-wal
+agent/*.sqlite3-shm
+agent/*.sqlite3-journal
+
+# Private browser-session allowlist; never export
+backend/*.sqlite3
+backend/*.sqlite3-wal
+backend/*.sqlite3-shm
+backend/*.sqlite3-journal

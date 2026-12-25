@@ -1,0 +1,59 @@
+# Preview only. Load the independently verified #125 image locally and obtain
+# separate owner approval before any actual deployment. Do not select an
+# existing Compose project or mount production data. See docs/STAGING_K01_125.md.
+name: k01-stage-${K01_STAGE_INSTANCE:?choose a new unique staging instance}
+
+services:
+  preview:
+    image: k01:candidate-0d8fb3ce698ea190768bd3fb29d3a17e10adffe8
+    pull_policy: never
+    restart: "no"
+    user: "10001"
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: "${K01_STAGE_MEMORY_LIMIT:?set after VPS capacity review}"
+    cpus: "${K01_STAGE_CPUS:?set after VPS capacity review}"
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+    environment:
+      PORT: "8000"
+      MEMORY_DB_PATH: /data/k01.sqlite3
+      MEMORY_LEGACY_JSON_PATH: /data/data.json
+      AGENT_DB_PATH: /data/agent.sqlite3
+      SESSION_DB_PATH: /data/sessions.sqlite3
+      AGENT_PLAN_RUNTIME_MODE: disabled
+      AGENT_PLAN_RUNTIME_PATH: ""
+      AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH: ""
+      AI_PROVIDER: openai_compatible
+      AI_API_KEY: ""
+      AI_BASE_URL: ""
+      AI_MODEL: ""
+      AI_OPENAI_ALLOW_REMOTE: "false"
+      AI_OPENAI_ALLOW_PAYG: "false"
+      AI_OPENAI_FORWARD_MEMORY: "false"
+      AI_YANDEX_FOLDER_ID: ""
+      AI_YANDEX_IAM_TOKEN: ""
+      AI_YANDEX_ALLOW_PAYG: "false"
+      AI_YANDEX_FORWARD_MEMORY: "false"
+      AI_REMOTE_DURABLE_BUDGET_PATH: ""
+      VOICE_PROVIDER: disabled
+      VOICE_YANDEX_API_KEY: ""
+      VOICE_YANDEX_ALLOW_PAYG: "false"
+      VOICE_YANDEX_ALLOW_STT: "false"
+      APP_API_TOKEN: ""
+      K01_LOGIN_PASSWORD: "${K01_STAGE_PASSWORD:?set a unique staging password privately}"
+      APP_SESSION_SECRET: "${K01_STAGE_SESSION_SECRET:?set a unique staging session secret privately}"
+    volumes:
+      - stage_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json,urllib.request; p=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3)); assert p['status']=='healthy' and p['ai_configured'] is False"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  stage_data:

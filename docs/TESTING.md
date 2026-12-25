@@ -38,7 +38,7 @@ SSH, платные модели или голосовые сервисы. HTTP-
 | RELEASE | Скрипт отказывает вне GitHub-hosted runner; контейнерный smoke, пересоздание с постоянным тестовым томом, экспорт/reload и SHA-256 |
 
 `K-01 CI` проверяет синтаксис Python и JS, unit/integration suite, импорт
-приложения. GitHub token ограничен `contents: read`, checkout не
+приложения. PyYAML BaseLoader в suite проверяет разбор всех workflow YAML и строковые run-команды; обнаруживает незаключённое :all: перед пробелом. GitHub token ограничен `contents: read`, checkout не
 сохраняет учётные данные. `K-01 release candidate (no deployment)`
 добавляет сборку и smoke внутри одноразового runner без SSH,
 VPS-секретов или публикации образа.

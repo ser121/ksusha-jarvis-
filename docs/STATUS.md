@@ -49,20 +49,25 @@
 | [#14 Security](https://github.com/ser121/ksusha-jarvis-/pull/14) | [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de) | [129 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255) |
 | [#15 AGENT recovery](https://github.com/ser121/ksusha-jarvis-/pull/15) | [40103b6](https://github.com/ser121/ksusha-jarvis-/commit/40103b6a556aa9e9b08567b6b134cebb5155778f) | [135 Python, 9 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699702186) |
 | [#16 Build lock](https://github.com/ser121/ksusha-jarvis-/pull/16) | [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763) | [136 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139) |
-| [#17 Ranked MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/17) | [347a1ed](https://github.com/ser121/ksusha-jarvis-/commit/347a1edf00cea23b1d34c45b83cef218f8aa345b) | 144 Python, 9 JS локально; GitHub CI пока не отображается |
-| [#18 PWA search](https://github.com/ser121/ksusha-jarvis-/pull/18) | [86d749a](https://github.com/ser121/ksusha-jarvis-/commit/86d749a2276d45fd9aeeebce5f063bfe9f3b2cc1) | 144 Python, 15 JS локально; GitHub CI пока не отображается |
-| [#19 AGENT interruption](https://github.com/ser121/ksusha-jarvis-/pull/19) | [dfa0d5d](https://github.com/ser121/ksusha-jarvis-/commit/dfa0d5d689fd7f9b696d54c561198afaebfef5a7) | 152 Python, 15 JS локально; GitHub CI пока не отображается |
-| [#20 Private POST search](https://github.com/ser121/ksusha-jarvis-/pull/20) | [737d488](https://github.com/ser121/ksusha-jarvis-/commit/737d4880b5b3dd8323f39bea0234a06ec277aa59) | 156 Python, 15 JS локально; GitHub CI пока не отображается |
-| [#21 Ranked load](https://github.com/ser121/ksusha-jarvis-/pull/21) | [e13cc28](https://github.com/ser121/ksusha-jarvis-/commit/e13cc286433ae77475a96714019908c81394929a) | 159 Python, 15 JS локально; GitHub CI пока не отображается |
-| [#22 Ranked byte budget](https://github.com/ser121/ksusha-jarvis-/pull/22) | [838f5eb](https://github.com/ser121/ksusha-jarvis-/commit/838f5eb59d3fb2dffe3f5de448b0cd2ec96966b0) | 163 Python, 16 JS локально; GitHub CI пока не отображается |
-| [#23 Suggestion ACL](https://github.com/ser121/ksusha-jarvis-/pull/23) | [eae73fa](https://github.com/ser121/ksusha-jarvis-/commit/eae73fa6ec5608e29d6d38631c5d129c1575ce0b) | 168 Python, 16 JS локально; GitHub CI пока не отображается |
-| [#24 PWA review](https://github.com/ser121/ksusha-jarvis-/pull/24) | [a5d0e6d](https://github.com/ser121/ksusha-jarvis-/commit/a5d0e6d598f2f305c4da28bda6330505b67e50b2) | 169 Python, 21 JS локально; GitHub CI пока не отображается |
+| [#17 Ranked MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/17) | [347a1ed](https://github.com/ser121/ksusha-jarvis-/commit/347a1edf00cea23b1d34c45b83cef218f8aa345b) | 144 Python, 9 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#18 PWA search](https://github.com/ser121/ksusha-jarvis-/pull/18) | [86d749a](https://github.com/ser121/ksusha-jarvis-/commit/86d749a2276d45fd9aeeebce5f063bfe9f3b2cc1) | 144 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#19 AGENT interruption](https://github.com/ser121/ksusha-jarvis-/pull/19) | [dfa0d5d](https://github.com/ser121/ksusha-jarvis-/commit/dfa0d5d689fd7f9b696d54c561198afaebfef5a7) | 152 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#20 Private POST search](https://github.com/ser121/ksusha-jarvis-/pull/20) | [737d488](https://github.com/ser121/ksusha-jarvis-/commit/737d4880b5b3dd8323f39bea0234a06ec277aa59) | 156 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#21 Ranked load](https://github.com/ser121/ksusha-jarvis-/pull/21) | [e13cc28](https://github.com/ser121/ksusha-jarvis-/commit/e13cc286433ae77475a96714019908c81394929a) | 159 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#22 Ranked byte budget](https://github.com/ser121/ksusha-jarvis-/pull/22) | [838f5eb](https://github.com/ser121/ksusha-jarvis-/commit/838f5eb59d3fb2dffe3f5de448b0cd2ec96966b0) | 163 Python, 16 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#23 Suggestion ACL](https://github.com/ser121/ksusha-jarvis-/pull/23) | [eae73fa](https://github.com/ser121/ksusha-jarvis-/commit/eae73fa6ec5608e29d6d38631c5d129c1575ce0b) | 168 Python, 16 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#24 PWA review](https://github.com/ser121/ksusha-jarvis-/pull/24) | [a5d0e6d](https://github.com/ser121/ksusha-jarvis-/commit/a5d0e6d598f2f305c4da28bda6330505b67e50b2) | 169 Python, 21 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#25 MEMORY edit](https://github.com/ser121/ksusha-jarvis-/pull/25) | [fb99674](https://github.com/ser121/ksusha-jarvis-/commit/fb996746093807306fa84c1046c49723e4d5592d) | 178 Python, 21 JS локально; [YAML-сбой CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735) |
 
 Последний проверенный контейнер: #16, commit [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763), 136 Python + 9 JS;
 [артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139).
 Он не разрешён к установке и хранится ограниченный срок. Проверки разных
 PR не суммируются; число тестов — покрытие всего соответствующего коммита.
-Статус проверки последующего коммита нужно сверять отдельно.
+Статус проверки последующего коммита нужно сверять отдельно. У #16–25
+стандартный CI падал ещё до создания job: YAML plain scalar команды
+с :all: перед пробелом. Это не результат Python/JS-тестов. Отдельная
+ветка исправляет quoting и добавляет тест парсинга всех workflows.
+Статус этой новой проверки подтверждается только по её собственному SHA.
 
 ## Приоритеты дальнейшего безопасного развития
 

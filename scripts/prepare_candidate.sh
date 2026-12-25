@@ -89,6 +89,8 @@ manifest = {
     "created_at": datetime.now(timezone.utc).isoformat(),
     "checks": ["loopback_health", "static_app", "owner_login", "logout_revocation", "memory_authorization",
                "chat_fails_closed_without_provider", "memory_persistence_after_recreate", "agent_queue_persistence",
+               "private_ranked_search", "owner_memory_review_and_revision_persistence", "read_only_memory_tool",
+               "voice_disabled",
                "container_archive_reload"],
     "deployment_authorized": False,
 }

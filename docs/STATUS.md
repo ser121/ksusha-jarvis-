@@ -58,6 +58,7 @@
 | [#23 Suggestion ACL](https://github.com/ser121/ksusha-jarvis-/pull/23) | [eae73fa](https://github.com/ser121/ksusha-jarvis-/commit/eae73fa6ec5608e29d6d38631c5d129c1575ce0b) | 168 Python, 16 JS локально; GitHub CI: YAML-сбой до запуска jobs |
 | [#24 PWA review](https://github.com/ser121/ksusha-jarvis-/pull/24) | [a5d0e6d](https://github.com/ser121/ksusha-jarvis-/commit/a5d0e6d598f2f305c4da28bda6330505b67e50b2) | 169 Python, 21 JS локально; GitHub CI: YAML-сбой до запуска jobs |
 | [#25 MEMORY edit](https://github.com/ser121/ksusha-jarvis-/pull/25) | [fb99674](https://github.com/ser121/ksusha-jarvis-/commit/fb996746093807306fa84c1046c49723e4d5592d) | 178 Python, 21 JS локально; [YAML-сбой CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735) |
+| [#26 CI YAML](https://github.com/ser121/ksusha-jarvis-/pull/26) | [e6f7347](https://github.com/ser121/ksusha-jarvis-/commit/e6f7347ddf0407ddc9a560d99c380422b434264e) | [CI #122 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515), 179 Python, 21 JS |
 
 Последний проверенный контейнер: #16, commit [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763), 136 Python + 9 JS;
 [артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139).
@@ -67,7 +68,7 @@ PR не суммируются; число тестов — покрытие в�
 стандартный CI падал ещё до создания job: YAML plain scalar команды
 с :all: перед пробелом. Это не результат Python/JS-тестов. Отдельная
 ветка исправляет quoting и добавляет тест парсинга всех workflows.
-Статус этой новой проверки подтверждается только по её собственному SHA.
+Исправление #26 прошло [CI #122](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515): 179 Python + 21 JS. Старые runs не менялись.
 
 ## Приоритеты дальнейшего безопасного развития
 
@@ -81,3 +82,5 @@ PR не суммируются; число тестов — покрытие в�
 
 Детали: [MASTER_PLAN.md](MASTER_PLAN.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md),
 [TESTING.md](TESTING.md), [RELEASE_AUTOMATION.md](RELEASE_AUTOMATION.md).
+
+Отдельный список действий владельца: [Требуется участие Сергея](SERGEY_ACTIONS.md).

@@ -245,3 +245,31 @@ PyYAML воспроизвёл ScannerError mapping values are not allowed here.
 
 Локально: 179/179 Python (новый regression YAML), 21/21 JS;
 синтаксис workflow и документация проверены. CI нового SHA отдельно.
+
+
+[PR #26](https://github.com/ser121/ksusha-jarvis-/pull/26), commit `e6f7347`:
+[CI #122 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515),
+179 Python + 21 JS, pinned dependencies, синтаксис и импорт; старые
+незапущенные jobs не переопределены.
+
+## Интеграционный кандидат и расширенный smoke
+
+Изолированная integration ветка берёт проверенный #26 (e6f7347);
+main 39bbc0435ee2bf88ab19b6652bf00b1090cbea37 остаётся неизменён.
+Проверено ancestry: #1, #3, #4, #5 входят в историю (через #6 и
+последующие PR); #2 не прямой ancestor, но его PWA shell/manifest,
+стили, JS, service worker и расширенный PR trigger функционально
+интегрированы #4 и последующими ветками. Устаревший код #2 не
+переносится поверх обновлённого интерфейса. Проверен состав дерева.
+Smoke дополнен private ranked POST, полным pending review, решением,
+owner edit, stale/no-op, точным JSON, защитами и переживанием двух
+фаз; проверены оба read-only инструмента, в том числе результат
+memory.search_count после пересоздания контейнера.
+Тот же smoke запускается тестом на двух изолированных HTTP процессах.
+Внесён отдельный список «Требуется участие Сергея».
+Интеграционный draft PR к main используется для полного CI/Docker,
+не сливается и не развёртывается. Все данные тестовые; новых прав нет.
+
+Локально: 180/180 Python (новый regression smoke), 21/21 JS.
+Проверены bash syntax, Python compileall, документация и diff.
+Полный CI/Docker по новому SHA запрашивается отдельно.

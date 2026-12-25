@@ -35,7 +35,7 @@ SSH, платные модели или голосовые сервисы. HTTP-
 | AGENT | Очередь, due time, транзакционный захват, отмена, explicit interrupted CAS, гонки finish/resolve, поздний результат, HTTP auth, статус ошибок, закрытый каталог, отдельные файлы, переносимый backup/restore очереди |
 | VOICE | Выключенные провайдеры, предварительная проверка контейнера, mock MediaRecorder, явное разрешение/отмена/лимиты |
 | INTERFACE | Группировка/ранжированный поиск, debounce, ограничения корпуса и локальный fallback, fake DOM/fetch, двухшаговое решение pending review, 409 и неопределённость, отмена и поздние ответы, 401/403/422, logout, очистка состояния и запрет private API cache |
-| RELEASE | Скрипт отказывает вне GitHub-hosted runner; контейнерный smoke, пересоздание с постоянным тестовым томом, экспорт/reload и SHA-256 |
+| RELEASE | Скрипт отказывает вне GitHub-hosted runner; контейнерный smoke, review/decision/точная ревизия, ranked POST, оба read-only инструмента, пересоздание с постоянным тестовым томом, экспорт/reload и SHA-256; отдельный regression запускает тот же smoke до/после локального рестарта |
 
 `K-01 CI` проверяет синтаксис Python и JS, unit/integration suite, импорт
 приложения. PyYAML BaseLoader в suite проверяет разбор всех workflow YAML и строковые run-команды; обнаруживает незаключённое :all: перед пробелом. GitHub token ограничен `contents: read`, checkout не

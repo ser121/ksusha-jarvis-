@@ -151,3 +151,10 @@ python -m memory.migrate_legacy --apply --backup /safe/path/k01-before-migration
 ### Локальный полнотекстовый поиск MEMORY
 
 [Ранжированный поиск](docs/MEMORY_SEARCH.md) через временный FTS5/Unicode fallback: кириллица, префиксы, ограниченные ресурсы и явная индикация усечения. Не требует облачных моделей.
+
+
+### Интеграция и участие владельца
+
+[Фактический статус](docs/STATUS.md), [план](docs/MASTER_PLAN.md),
+[журнал](docs/DEVELOPMENT_LOG.md) и [Требуется участие Сергея](docs/SERGEY_ACTIONS.md).
+Согласование установки и реальных данных отдельно от разработки и CI.

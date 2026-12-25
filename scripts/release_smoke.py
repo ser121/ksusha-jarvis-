@@ -13,6 +13,10 @@ import urllib.request
 PASSWORD = "k01-smoke-only-password"
 MEMORY_KEY = "release-smoke"
 MEMORY_VALUE = "Тест сохранения памяти K-01"
+REVIEW_KEY = "release-smoke-review"
+REVIEW_TITLE = "Синтетическое предложение"
+EDIT_TITLE = "Синтетическая запись после редактирования"
+EDIT_JSON = '{"n":9007199254740993,"text":"фикстура"}'
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -109,11 +113,51 @@ def smoke(port, phase):
         require(saved.get("status") == "saved", "write synthetic SQLite memory")
     _, item = expect_json(port, f"/memory/{MEMORY_KEY}", 200, cookie=cookie)
     require(item == {"key": MEMORY_KEY, "value": MEMORY_VALUE}, "read synthetic SQLite memory")
+    expect_json(port, "/v2/memory/search/ranked", 401, method="POST", body={"q":"фикстура"})
+    expect_json(port, "/v2/memory/suggestions/review", 401)
+    if phase == "before":
+        _, suggestion = expect_json(
+            port, "/v2/memory/suggestions", 200, method="POST", cookie=cookie,
+            body={"item_type":"fact", "key":REVIEW_KEY, "title":REVIEW_TITLE, "content":{"test":True}},
+        )
+        suggestion_id = suggestion["id"]
+        _, review = expect_json(port, "/v2/memory/suggestions/review", 200, cookie=cookie)
+        require(any(x["id"] == suggestion_id and x["content"] == {"test":True} for x in review["items"]),
+                "complete pending review")
+        decision_path = f"/v2/memory/suggestions/{suggestion_id}/decision"
+        _, decision = expect_json(port, decision_path, 200, method="POST", cookie=cookie, body={"approve":True})
+        expect_json(port, decision_path, 409, method="POST", cookie=cookie, body={"approve":True})
+        edit_path = f"/v2/memory/items/{decision['memory_item_id']}/edit"
+        _, initial = expect_json(port, edit_path, 200, cookie=cookie)
+        require(initial["revision"] == 0 and initial["title"] == REVIEW_TITLE, "initial owner revision")
+        edit = {"title":EDIT_TITLE,"content_json":EDIT_JSON,"expected_revision":0}
+        expect_json(port, edit_path, 401, method="PATCH", body=edit)
+        headers, result = expect_json(port, edit_path, 200, method="PATCH", body=edit, cookie=cookie)
+        require(result["changed"] and result["revision"] == 1, "versioned owner edit")
+        require(headers.get("Cache-Control") == "no-store", "edit not cacheable")
+        expect_json(port, edit_path, 409, method="PATCH", body=edit, cookie=cookie)
+        _, noop = expect_json(port, edit_path, 200, method="PATCH", cookie=cookie,
+                             body={**edit,"expected_revision":1})
+        require(not noop["changed"], "unchanged current revision is no-op")
+    _, review = expect_json(port, "/v2/memory/suggestions/review", 200, cookie=cookie)
+    require(review["total_pending"] == 0, "decision persists")
+    ranked_headers, ranked = expect_json(
+        port, "/v2/memory/search/ranked", 200, method="POST", cookie=cookie,
+        body={"q":"фикстура", "limit":20},
+    )
+    require(ranked_headers.get("Cache-Control") == "no-store", "ranked search not cacheable")
+    matches = [x for x in ranked["items"] if x.get("item_key") == REVIEW_KEY]
+    require(len(matches) == 1 and matches[0]["title"] == EDIT_TITLE, "ranked updated memory")
+    edit_path = f"/v2/memory/items/{matches[0]['id']}/edit"
+    _, edited = expect_json(port, edit_path, 200, cookie=cookie)
+    require(edited["revision"] == 1 and edited["content_json"] == EDIT_JSON,
+            "exact versioned edit survives recreate")
     voice_headers, voice = expect_json(port, "/voice/capabilities", 200, cookie=cookie)
     require(voice.get("transcription") is False and voice.get("synthesis") is False, "voice provider deliberately disabled")
     require(voice_headers.get("Cache-Control") == "no-store", "voice capabilities not cacheable")
     _, catalog = expect_json(port, "/agent/tools", 200, cookie=cookie)
-    require(any(tool.get("name") == "clock.now" for tool in catalog), "read-only tools catalog")
+    require({tool.get("name") for tool in catalog} == {"clock.now","memory.search_count"}
+            and all(tool.get("risk") == "read_only" for tool in catalog), "read-only tools catalog")
     if phase == "before":
         _, task = expect_json(
             port, "/agent/tasks", 200, method="POST", cookie=cookie,
@@ -122,8 +166,18 @@ def smoke(port, phase):
         require(task.get("status") == "queued", "queue read-only task")
         _, task = expect_json(port, "/agent/tasks/run-one", 200, method="POST", cookie=cookie)
         require(task.get("status") == "succeeded", "run read-only task")
+        expect_json(port, "/agent/tasks", 422, method="POST", cookie=cookie,
+                    body={"tool":"unlisted.fixture","arguments":{}})
+        _, count_task = expect_json(port, "/agent/tasks", 200, method="POST", cookie=cookie,
+                                   body={"tool":"memory.search_count","arguments":{"query":"фикстура"}})
+        require(count_task["status"] == "queued", "queue read-only memory tool")
+        _, count_result = expect_json(port, "/agent/tasks/run-one", 200, method="POST", cookie=cookie)
+        require(count_result["status"] == "succeeded" and count_result["result"]["count"] == 1,
+                "read-only memory count result")
     _, tasks = expect_json(port, "/agent/tasks", 200, cookie=cookie)
     require(any(task.get("status") == "succeeded" for task in tasks), "persisted agent task")
+    require(any(task.get("status") == "succeeded" and task.get("tool") == "memory.search_count"
+                and task.get("result",{}).get("count") == 1 for task in tasks), "persisted memory tool result")
     logout_headers, logout = expect_json(port, "/auth/session", 200, method="DELETE", cookie=cookie)
     require(logout.get("status") == "signed_out", "logout")
     require("max-age=0" in logout_headers.get("Set-Cookie", "").lower(), "logout clears cookie")

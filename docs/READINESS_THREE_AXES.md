@@ -98,7 +98,7 @@
 334 Python +117 JS=451, 20 assets. #66 отдельная интеграционная ветка с точно
 тем же SHA и #63–65: [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51803174802),
 [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51803174817)
-запущены 17:56, итог фиксируется в PR #66. Не считать pending успехом.
+завершены успешно 17:59 МСК: 451 тест, 20 exact runtime assets, MEMORY v1–4 и AGENT v0/v2/v3 staging/recreate/restore, сохранение исходных fingerprints, reload и offline verifier. [PR #66](https://github.com/ser121/ksusha-jarvis-/pull/66) — подробные хэши и [артефакт](https://github.com/ser121/ksusha-jarvis-/actions/runs/51803174817/artifacts/17855985254), 4/5=80% по вспомогательной шкале интеграции. Не является установкой или проверкой независимости.
 Рабочие VPS/main не изменены.
 
 ## Последовательность и участие Сергея

@@ -43,6 +43,57 @@ _SUGGESTION_REVIEW_RAW_BYTES_SQL = " + ".join(
 )
 
 
+MAX_EDIT_CONTENT_BYTES = 16 * 1024
+MAX_EDIT_ROW_BYTES = 64 * 1024
+MAX_EDIT_RESPONSE_BYTES = 64 * 1024
+MAX_EDIT_REVISION = 2**53 - 1  # Exact integer for browser clients.
+_EDIT_TEXT_COLUMNS = (
+    "id", "profile_id", "item_type", "item_key", "title", "content_json",
+    "source_type", "source_ref", "status", "created_at", "updated_at",
+    "valid_until", "metadata_json",
+)
+_EDIT_RAW_BYTES_SQL = " + ".join(
+    f"length(CAST(coalesce({column}, '') AS BLOB))" for column in _EDIT_TEXT_COLUMNS
+)
+
+
+class MemoryEditConflict(ValueError):
+    """The owner must obtain a fresh, complete editable record."""
+
+
+def strict_json_loads(raw: str | bytes):
+    """Reject duplicate keys and non-finite numbers instead of silently losing data."""
+    def object_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+
+    def reject_constant(_):
+        raise ValueError("Non-finite JSON value")
+
+    value = json.loads(raw, object_pairs_hook=object_pairs, parse_constant=reject_constant)
+    # Also rejects overflowed float exponents and unpaired Unicode surrogates.
+    ranked_json_bytes(value)
+    return value
+
+
+def validate_edit_fields(title: str, content_json: str) -> None:
+    if type(title) is not str or not title.strip() or len(title) > 500:
+        raise ValueError("Invalid memory edit fields")
+    if type(content_json) is not str:
+        raise ValueError("Invalid memory edit fields")
+    try:
+        title.encode("utf-8")
+        if len(content_json.encode("utf-8")) > MAX_EDIT_CONTENT_BYTES:
+            raise ValueError("Memory edit content too large")
+        strict_json_loads(content_json)
+    except (ValueError, TypeError, RecursionError):
+        raise ValueError("Invalid memory edit fields") from None
+
+
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -268,8 +319,9 @@ class MemoryStore:
         """Create or update a legacy key/value item while preserving update history."""
         if not key.strip():
             raise ValueError("Memory key must not be empty")
-        now = utc_now()
         with _database(self.db_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = utc_now()
             row = connection.execute(
                 """
                 SELECT * FROM memory_items
@@ -346,6 +398,8 @@ class MemoryStore:
         self, profile_id: str, key: str, *, changed_by: str
     ) -> bool:
         """Archive the active legacy key without physically deleting its history."""
+        if changed_by != profile_id:
+            raise KeyError("Active memory item not found")
         item = self.get_active_item_by_key(profile_id, key)
         if item is None:
             return False
@@ -531,17 +585,124 @@ class MemoryStore:
                 (profile_id.strip(), display_name.strip(), profile_type, now, now),
             )
 
+
+    @staticmethod
+    def _editable_row(connection, item_id: str, profile_id: str):
+        """Only complete active owner records; fail closed for unsafe legacy rows."""
+        row = connection.execute(
+            "SELECT status, (" + _EDIT_RAW_BYTES_SQL + ") AS raw_bytes FROM memory_items "
+            "WHERE id=? AND profile_id=?", (item_id, profile_id),
+        ).fetchone()
+        if row is None:
+            raise KeyError("Memory item not found")
+        if row["status"] != "active":
+            raise MemoryEditConflict("Memory item is archived")
+        if row["raw_bytes"] > MAX_EDIT_ROW_BYTES:
+            raise MemoryEditConflict("Memory item cannot be safely edited")
+        full = connection.execute(
+            "SELECT * FROM memory_items WHERE id=? AND profile_id=? AND status='active'",
+            (item_id, profile_id),
+        ).fetchone()
+        revision = connection.execute(
+            "SELECT COALESCE(MAX(version_number),0) FROM memory_item_versions WHERE memory_item_id=?",
+            (item_id,),
+        ).fetchone()[0]
+        try:
+            validate_edit_fields(full["title"], full["content_json"])
+            strict_json_loads(full["metadata_json"])
+            snapshot = MemoryStore._item_from_row(full)
+            # Retain exact JSON text, including numeric spelling/whitespace.
+            snapshot["content_json"] = full["content_json"]
+            if len(ranked_json_bytes(snapshot)) > 2 * MAX_EDIT_ROW_BYTES:
+                raise ValueError("Snapshot too large")
+            if type(revision) is not int or not 0 <= revision <= MAX_EDIT_REVISION:
+                raise ValueError("Revision out of range")
+        except (ValueError, TypeError, RecursionError):
+            raise MemoryEditConflict("Memory item cannot be safely edited") from None
+        return full, revision, snapshot, row["raw_bytes"]
+
+    @staticmethod
+    def _edit_view(row, revision: int) -> dict:
+        view = {"id": row["id"], "title": row["title"], "content_json": row["content_json"],
+                "revision": revision, "updated_at": row["updated_at"]}
+        if len(ranked_json_bytes(view)) > MAX_EDIT_RESPONSE_BYTES - 32:
+            raise MemoryEditConflict("Memory item cannot be safely edited")
+        return view
+
+    def get_editable_item(self, item_id: str, profile_id: str) -> dict:
+        """Return full editable fields and a revision from one read snapshot."""
+        with _database(self.db_path) as connection:
+            connection.execute("BEGIN")
+            row, revision, _, _ = self._editable_row(connection, item_id, profile_id)
+            return self._edit_view(row, revision)
+
+    def edit_owned_item(self, item_id: str, profile_id: str, *, expected_revision: int,
+                        title: str, content_json: str) -> dict:
+        """Compare-and-set: current owner, active status, exact revision, one transaction."""
+        if type(expected_revision) is not int or not 0 <= expected_revision <= MAX_EDIT_REVISION:
+            raise ValueError("Invalid memory edit revision")
+        validate_edit_fields(title, content_json)
+        with _database(self.db_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row, revision, snapshot, raw_bytes = self._editable_row(connection, item_id, profile_id)
+            before = self._edit_view(row, revision)
+            if revision != expected_revision:
+                raise MemoryEditConflict("Memory item changed; reload before editing")
+            # Preserve exact raw text; unchanged fields do not create a version.
+            if title == row["title"] and content_json == row["content_json"]:
+                return {**before, "changed": False}
+            if revision >= MAX_EDIT_REVISION:
+                raise MemoryEditConflict("Memory item cannot be safely edited")
+            now = utc_now()
+            projected = dict(row)
+            projected.update(title=title, content_json=content_json, updated_at=now)
+            projected_bytes = raw_bytes + sum(
+                len(projected[key].encode("utf-8")) - len(row[key].encode("utf-8"))
+                for key in ("title", "content_json", "updated_at")
+            )
+            if projected_bytes > MAX_EDIT_ROW_BYTES:
+                raise MemoryEditConflict("Memory item cannot be safely edited")
+            result = self._edit_view(projected, revision + 1)
+            cursor = connection.execute(
+                """UPDATE memory_items SET title=?, content_json=?, updated_at=?
+                    WHERE id=? AND profile_id=? AND status='active'
+                    AND (SELECT COALESCE(MAX(version_number),0) FROM memory_item_versions
+                         WHERE memory_item_id=?)=?""",
+                (title, content_json, now, item_id, profile_id, item_id, revision),
+            )
+            if cursor.rowcount != 1:
+                raise MemoryEditConflict("Memory item changed; reload before editing")
+            connection.execute(
+                """INSERT INTO memory_item_versions
+                    (id,memory_item_id,version_number,snapshot_json,changed_at,changed_by,change_reason)
+                    VALUES (?,?,?,?,?,?,?)""",
+                (str(uuid.uuid4()), item_id, revision+1, _json_dump(snapshot), now,
+                 profile_id, "owner edit"),
+            )
+            connection.execute(
+                """INSERT INTO audit_log
+                    (id,actor_profile_id,action,entity_type,entity_id,details_json,created_at)
+                    VALUES (?,?,'update','memory_item',?,?,?)""",
+                (str(uuid.uuid4()), profile_id, item_id,
+                 _json_dump({"version": revision+1, "reason": "owner edit"}), now),
+            )
+            # Ensure the newly stored record remains fully editable; failure
+            # rolls back the item, version and audit together.
+            self._editable_row(connection, item_id, profile_id)
+            return {**result, "changed": True}
+
     def update_item(
         self, item_id: str, *, changed_by: str, title: str | None = None,
         content: Any = None, change_reason: str | None = None,
         importance: float | None = None,
     ) -> int:
         """Update an active item, preserving its previous state as a version."""
-        now = utc_now()
         with _database(self.db_path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = utc_now()
             row = connection.execute(
-                "SELECT * FROM memory_items WHERE id = ? AND status = 'active'",
-                (item_id,),
+                "SELECT * FROM memory_items WHERE id = ? AND profile_id = ? AND status = 'active'",
+                (item_id, changed_by),
             ).fetchone()
             if row is None:
                 raise KeyError("Active memory item not found")
@@ -587,8 +748,8 @@ class MemoryStore:
         now = utc_now()
         with _database(self.db_path) as connection:
             cursor = connection.execute(
-                "UPDATE memory_items SET status = 'archived', updated_at = ? WHERE id = ? AND status = 'active'",
-                (now, item_id),
+                "UPDATE memory_items SET status = 'archived', updated_at = ? WHERE id = ? AND profile_id = ? AND status = 'active'",
+                (now, item_id, changed_by),
             )
             if cursor.rowcount == 0:
                 raise KeyError("Active memory item not found")

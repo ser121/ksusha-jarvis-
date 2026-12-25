@@ -56,6 +56,8 @@ class RecoveryCliTests(unittest.TestCase):
         archived = next(x["id"] for x in self.store.list_items("sergio") if x["title"] == "Archive")
         self.store.archive_item(archived, changed_by="sergio")
         self.store.update_item(private, title="Updated", changed_by="test_other")
+        self.store.edit_owned_item(private, "test_other", expected_revision=1, title="Owner edit",
+                                   content_json='{"n":9007199254740993}')
         suggestion = self.store.create_suggestion("sergio", "fact", "Rejected", "test")
         self.store.decide_suggestion(suggestion, approve=False, decided_by="sergio")
         self.store.create_suggestion("sergio", "fact", "Pending", "test")
@@ -72,6 +74,8 @@ class RecoveryCliTests(unittest.TestCase):
         self.assertEqual(self.legacy.read_bytes(), legacy_before)
 
         restored = MemoryStore(self.recovered / DB_NAME)
+        self.assertEqual(restored.get_editable_item(private,"test_other")["revision"],2)
+        self.assertEqual(restored.get_editable_item(private,"test_other")["content_json"],'{"n":9007199254740993}')
         self.assertFalse(restored.legacy_json_migration_status(self.recovered / LEGACY_NAME)["required"])
         self.assertEqual(
             restored.migrate_legacy_json(self.recovered / LEGACY_NAME),

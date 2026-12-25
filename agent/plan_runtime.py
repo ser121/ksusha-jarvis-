@@ -205,6 +205,42 @@ def inspect_plan(path,pid,digest,*,protected=()):
             "status":state or "not_activated","started_at":start,"finished_at":finish} for s,t,state,start,finish in rows]}
 
 
+def plan_terminal_report(path,pid,digest,*,protected=()):
+    """Bounded observed terminal events for one exact staged plan, never delivery.
+
+    Unactivated, queued and running rows are omitted. An owner-resolved
+    interrupted claim is explicitly distinct from a finished tool attempt.
+    The existing read-only runtime validator checks the complete journal;
+    this projection selects only safe metadata and fixed outcome enums.
+    """
+    queue,identity=_standalone(path,protected=_protected(protected))
+    with _transaction(queue,identity,write=False) as db:
+        _,active=_exact(db,pid,digest)
+        rows=db.execute(f"""SELECT m.step_id,m.task_id,r.status,r.started_at,r.finished_at,
+            CASE WHEN r.status='succeeded' AND r.error_code IS NULL THEN 'tool_succeeded'
+                 WHEN r.status='failed' AND r.error_code='tool_failed' THEN 'tool_failed'
+                 WHEN r.status='failed' AND r.error_code=? THEN 'interruption_resolved'
+            END AS outcome
+            FROM {MAP_TABLE} m JOIN {RUN} r ON r.task_id=m.task_id
+            WHERE m.plan_id=? AND r.status IN ('succeeded','failed')
+            ORDER BY r.finished_at ASC,m.step_id ASC LIMIT ?""",
+            (INTERRUPTED_CODE,pid,MAX_PLAN_STEPS+1)).fetchall()
+        if len(rows)>MAX_PLAN_STEPS:
+            raise RuntimeConflict("Staged plan terminal report exceeds bound")
+        counts=dict.fromkeys(("tool_succeeded","tool_failed","interruption_resolved"),0)
+        events=[]
+        for sid,tid,status,started,finished,outcome in rows:
+            if (outcome not in counts or status!=("succeeded" if outcome=="tool_succeeded" else "failed")
+                    or not canonical_id(tid) or not _canonical_time(started) or not _canonical_time(finished)
+                    or active is None or started<active or finished<started):
+                raise RuntimeConflict("Invalid staged plan terminal event")
+            counts[outcome]+=1
+            events.append({"event_id":f"{tid}:{outcome}","step_id":sid,"task_id":tid,
+                           "status":status,"outcome":outcome,"started_at":started,"finished_at":finished,
+                           "tool_attempt_finished":outcome!="interruption_resolved"})
+        return {"plan_id":pid,"activated_at":active,"events":events,"counts":counts}
+
+
 def _claim(queue,identity,pid,digest,registry,stamp):
     with _transaction(queue,identity) as db:
         _,active=_exact(db,pid,digest,activated=True)

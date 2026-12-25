@@ -8,7 +8,7 @@ import sqlite3
 import threading
 
 from agent.plan_runtime import (RuntimeConflict, _protected, _standalone, _transaction,
-    activate_plan, inspect_plan, offline_memory_registry, run_plan)
+    activate_plan, inspect_plan, offline_memory_registry, run_plan, plan_terminal_report)
 from agent.local_service import _check_path, _companions, _validate_private_file
 from agent.tools import ToolRegistry
 
@@ -111,6 +111,8 @@ def runtime_action(mode,path,memory_copy,protected,action,pid,digest,*,confirmed
         try:
             if action=="status":
                 return inspect_plan(queue,pid,digest,protected=protected)
+            if action=="report":
+                return plan_terminal_report(queue,pid,digest,protected=protected)
             if action=="activate":
                 return activate_plan(queue,pid,digest,confirm=True,protected=protected)
             if action=="run-one":

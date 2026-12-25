@@ -59,4 +59,6 @@ VPS-секретов или публикации образа.
 MEMORY staged v4: `python -m unittest discover -s tests -p test_memory_attachments.py -v`.
 Synthetic staging/owner scope/limits/CAS/duplicate races, archive, basic
 envelope/size rejection, corrupt snapshot, v4+AGENT bundle, existing HTTP
-links/folders. No attachment HTTP endpoint or real document upload yet.
+links/folders. Storage-stage tests do not upload real documents.
+
+Attachment HTTP: `python -m unittest discover -s tests -p test_memory_attachment_http.py -v` — loopback synthetic auth, stream bound/timeout, CAS, quota, digest corruption, opaque download, v1–3 compatibility. SW exclusion in ui-state.test.cjs.

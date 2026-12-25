@@ -7,14 +7,14 @@
 [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311) +
 [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364):
 267 Python +99 JS = 366, 18 assets, v3 recreate и независимое v3+AGENT restore.
-Новый [staged v4 storage](MEMORY_ATTACHMENTS.md) отдельно, без HTTP/UI/Docker.
+[PR #54](https://github.com/ser121/ksusha-jarvis-/pull/54) — [CI 376 tests](https://github.com/ser121/ksusha-jarvis-/actions/runs/51773010629), staged v4 storage/backup. Новый [v4 HTTP](MEMORY_ATTACHMENTS.md) отдельно, без PWA/Docker.
 
 ## Модули
 
 | Модуль | Проверено в коде | Не проверено / следующий этап |
 |---|---|---|
 | CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, Yandex named modes (mock contract), лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
-| MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, staged v4 bounded attachments storage и synthetic restore; локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, HTTP/UI вложений/3D-граф связей, семантический поиск, эксплуатационное восстановление |
+| MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, staged v4 bounded attachments storage, synthetic restore и закрытый HTTP API; локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, PWA вложений/3D-граф связей, семантический поиск, эксплуатационное восстановление |
 | AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker и opt-in bounded scheduler, [локальные напоминания](AGENT_REMINDERS.md), переносимый backup, ручное разрешение interrupted | Постоянный планировщик, push/Siri уведомления, мониторинг worker и эксплуатационная проверка |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY, локальный reminder), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, явный STT-черновик и ручное TTS, выключен по умолчанию; speaker routing contract (synthetic only) | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, speaker enrollment/model, Siri |

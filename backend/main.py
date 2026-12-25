@@ -1,4 +1,6 @@
+import asyncio
 import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -11,6 +13,7 @@ from pathlib import Path
 from collections import defaultdict, deque
 
 from typing import Any, Literal
+from urllib.parse import quote
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
@@ -20,6 +23,8 @@ from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISI
 from memory.context import select_chat_memory
 from memory.folders import FolderStore, FolderUnavailable, FolderConflict
 from memory.links import LinkStore, LinkUnavailable, LinkConflict
+from memory.attachments import AttachmentStore, AttachmentUnavailable, AttachmentConflict
+from memory.attachment_schema import MAX_ATTACHMENT_BYTES, MAX_OWNER_BYTES, MAX_OWNER_ATTACHMENTS
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from agent.tools import MAX_REMINDER_CHARS
@@ -778,6 +783,170 @@ async def archive_memory_link(link_id:str,request:Request):
 async def restore_memory_link(link_id:str,request:Request):
     data=await read_link_json(request,MemoryLinkRevisionRequest)
     return await run_in_threadpool(link_operation,"set_status",link_id,data.expected_revision,"active")
+
+
+
+# Opaque attachments are available only on explicitly staged v4. No parsing,
+# inline display, remote source or model context; all identity is server-derived.
+MAX_ATTACHMENT_B64_CHARS = 4 * ((MAX_ATTACHMENT_BYTES + 2) // 3)
+MAX_ATTACHMENT_UPLOAD_BYTES = MAX_ATTACHMENT_B64_CHARS + 4096
+MAX_ATTACHMENT_REVISION_BYTES = 4096
+MAX_CONCURRENT_ATTACHMENT_UPLOADS = 2
+ATTACHMENT_UPLOAD_TIMEOUT_SECONDS = 120
+_attachment_upload_slots = threading.BoundedSemaphore(MAX_CONCURRENT_ATTACHMENT_UPLOADS)
+
+
+class AttachmentUploadRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    item_id: str = Field(min_length=1, max_length=128)
+    filename: str = Field(min_length=1, max_length=160)
+    media_type: Literal["application/pdf", "image/jpeg", "image/png", "text/plain"]
+    size: int = Field(ge=1, le=MAX_ATTACHMENT_BYTES)
+    sha256: str = Field(min_length=64, max_length=64, pattern=r"^[a-f0-9]{64}$")
+    contents_base64: str = Field(min_length=4, max_length=MAX_ATTACHMENT_B64_CHARS)
+    confirm: StrictBool
+
+
+class AttachmentRevisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0, le=MAX_EDIT_REVISION)
+    confirm: StrictBool
+
+
+def get_attachment_store():
+    return AttachmentStore(get_memory_store().db_path)
+
+
+def attachment_operation(operation, *args, **kwargs):
+    try:
+        result = getattr(get_attachment_store(), operation)(MEMORY_PROFILE_ID, *args, **kwargs)
+        if operation == "read":
+            metadata, contents = result
+            # Fixed inert fallback: never interpolate arbitrary names in ASCII
+            # headers. RFC 5987 encodes the validated Unicode filename.
+            disposition = "attachment; filename=attachment; filename*=UTF-8''" + quote(
+                metadata["filename"], safe="", encoding="utf-8", errors="strict")
+            return Response(content=contents, media_type="application/octet-stream", headers={
+                "Content-Disposition": disposition,
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "no-store",
+                "X-Content-SHA256": metadata["sha256"],
+            })
+        payload = ranked_json_bytes(result)
+        if len(payload) > MAX_MEMORY_PAGE_BYTES:
+            raise AttachmentUnavailable("Attachments unavailable")
+        return Response(content=payload, media_type="application/json")
+    except AttachmentUnavailable:
+        raise HTTPException(status_code=503, detail="Attachment storage unavailable or staged schema required") from None
+    except AttachmentConflict:
+        raise HTTPException(status_code=409, detail="Attachment conflict or quota exceeded") from None
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Attachment or record not found") from None
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid attachment request") from None
+    except (OSError, sqlite3.DatabaseError):
+        raise HTTPException(status_code=503, detail="Attachment storage unavailable") from None
+
+
+async def read_attachment_json(request, model, maximum):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    if request.headers.get("content-encoding", "identity").lower() != "identity":
+        raise HTTPException(status_code=415, detail="Unsupported content encoding")
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isascii() or not declared.isdecimal() or len(declared) > 10:
+            raise HTTPException(status_code=400, detail="Invalid content length")
+        if int(declared) > maximum:
+            raise HTTPException(status_code=413, detail="Attachment request too large")
+    body = bytearray()
+    try:
+        async with asyncio.timeout(ATTACHMENT_UPLOAD_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > maximum:
+                    raise HTTPException(status_code=413, detail="Attachment request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408, detail="Attachment request timed out") from None
+    try:
+        data = model.model_validate(strict_json_loads(body.decode("utf-8", errors="strict")))
+    except (ValueError, TypeError, RecursionError):
+        # Do not echo validation input or excerpts from file bytes.
+        raise HTTPException(status_code=422, detail="Invalid attachment request") from None
+    if data.confirm is not True:
+        raise HTTPException(status_code=422, detail="Explicit attachment confirmation required")
+    return data
+
+
+def apply_attachment_upload(data):
+    try:
+        if len(data.contents_base64) != 4 * ((data.size + 2) // 3):
+            raise ValueError("Invalid encoded length")
+        contents = base64.b64decode(data.contents_base64, validate=True)
+        if (len(contents) != data.size or base64.b64encode(contents).decode("ascii") != data.contents_base64
+                or not hmac.compare_digest(hashlib.sha256(contents).hexdigest(), data.sha256)):
+            raise ValueError("Attachment digest or length mismatch")
+    except (ValueError, binascii.Error, UnicodeError):
+        raise HTTPException(status_code=422, detail="Invalid attachment encoding or digest") from None
+    return attachment_operation("create", data.item_id, data.filename, data.media_type, contents, confirm=True)
+
+
+@app.get("/v2/memory/attachments/capabilities", dependencies=[Depends(require_api_token)])
+def memory_attachment_capabilities():
+    try:
+        get_attachment_store()
+    except AttachmentUnavailable:
+        enabled = False
+    except (OSError, sqlite3.DatabaseError):
+        raise HTTPException(status_code=503, detail="Attachment storage unavailable") from None
+    else:
+        enabled = True
+    return {"enabled": enabled, "migration_required": not enabled,
+            "max_file_bytes": MAX_ATTACHMENT_BYTES, "max_owner_bytes": MAX_OWNER_BYTES,
+            "max_owner_attachments": MAX_OWNER_ATTACHMENTS}
+
+
+@app.get("/v2/memory/attachments", dependencies=[Depends(require_api_token)])
+def list_memory_attachments(item_id: str, status: str = "active", offset: int = 0, limit: int = 20):
+    return attachment_operation("list", item_id, status, offset, limit)
+
+
+@app.get("/v2/memory/attachments/{attachment_id}/download", dependencies=[Depends(require_api_token)])
+def download_memory_attachment(attachment_id: str):
+    return attachment_operation("read", attachment_id)
+
+
+@app.post("/v2/memory/attachments", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": AttachmentUploadRequest.model_json_schema()}}}})
+async def create_memory_attachment(request: Request):
+    # Auth dependencies execute before reading bytes. Bound concurrency across
+    # streaming, decode, verification and transaction for this single worker.
+    if not _attachment_upload_slots.acquire(blocking=False):
+        raise HTTPException(status_code=429, detail="Attachment upload busy; refresh before retry")
+    try:
+        data = await read_attachment_json(request, AttachmentUploadRequest, MAX_ATTACHMENT_UPLOAD_BYTES)
+        return await run_in_threadpool(apply_attachment_upload, data)
+    finally:
+        _attachment_upload_slots.release()
+
+
+@app.post("/v2/memory/attachments/{attachment_id}/archive", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": AttachmentRevisionRequest.model_json_schema()}}}})
+async def archive_memory_attachment(attachment_id: str, request: Request):
+    data = await read_attachment_json(request, AttachmentRevisionRequest, MAX_ATTACHMENT_REVISION_BYTES)
+    return await run_in_threadpool(attachment_operation, "set_status", attachment_id,
+                                   data.expected_revision, "archived", confirm=True)
+
+
+@app.post("/v2/memory/attachments/{attachment_id}/restore", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": AttachmentRevisionRequest.model_json_schema()}}}})
+async def restore_memory_attachment(attachment_id: str, request: Request):
+    data = await read_attachment_json(request, AttachmentRevisionRequest, MAX_ATTACHMENT_REVISION_BYTES)
+    return await run_in_threadpool(attachment_operation, "set_status", attachment_id,
+                                   data.expected_revision, "active", confirm=True)
 
 
 MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024

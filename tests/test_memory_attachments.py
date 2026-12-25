@@ -135,7 +135,7 @@ class AttachmentTests(unittest.TestCase):
             with self.assertRaises(ValueError): MemoryStore.verify_backup(dest)
             with self.assertRaises(ValueError): MemoryStore(dest)
 
-    def test_existing_http_links_and_folders_work_but_no_attachment_route(self):
+    def test_existing_http_links_and_folders_work_with_attachment_capabilities(self):
         root = self.root/"api"
         root.mkdir()
         MemoryStore(self.v4).backup_to(root/"memory.sqlite3")
@@ -143,7 +143,7 @@ class AttachmentTests(unittest.TestCase):
             self.assertEqual(request(port,"/v2/memory/links/capabilities")[2], {"enabled":True,"migration_required":False})
             self.assertTrue(request(port,"/v2/memory/folders/capabilities")[2]["enabled"])
             self.assertEqual(request(port,"/v2/memory/links?item_id="+self.a)[2]["items"][0]["id"], self.link["id"])
-            self.assertEqual(request(port,"/v2/memory/attachments")[0],404)
+            self.assertTrue(request(port,"/v2/memory/attachments/capabilities")[2]["enabled"])
         self.assertEqual(MemoryStore.verify_backup(root/"memory.sqlite3")["schema_version"],4)
 
     def test_v4_agent_bundle_restores_active_and_archived_bytes(self):

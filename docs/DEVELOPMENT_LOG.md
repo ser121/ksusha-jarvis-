@@ -827,3 +827,18 @@ bytes, архив/restore, транзакционный quota/duplicate, без 
 UI, внешнего provider или реальных данных. Synthetic v4+AGENT export/verify/
 restore и отказ повреждённого digest/FK/revision/schema проверяются тестами.
 См. [MEMORY_ATTACHMENTS](MEMORY_ATTACHMENTS.md).
+
+Exact [PR #54](https://github.com/ser121/ksusha-jarvis-/pull/54)
+43defb1051f5ba6ca3e1bed7d21a3c08c3bf48e5:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51773010629),
+277 Python +99 JS=376, 18 assets. v4 synthetic store and restore, без нового Docker.
+
+## MEMORY — закрытый HTTP attachment API
+
+Owner-authenticated capability, bounded metadata list, upload canonical base64
+с explicit confirm/size/SHA256, 2 MiB raw и hard streaming cap до decode,
+2 upload slots per process, 120s body timeout; exact opaque download
+octet-stream/attachment/nosniff/no-store и CAS archive/restore. Auth до чтения
+request body, strict JSON, ошибки без содержимого. Проверки loopback HTTP
+на синтетических файлах; service worker не кэширует private routes.
+Реальные файлы, PWA picker, exact v4 Docker и VPS не использовались.

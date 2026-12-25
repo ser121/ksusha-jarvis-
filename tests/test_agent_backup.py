@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from agent.tasks import TaskStore
 from agent.tools import ToolRegistry
@@ -50,6 +50,22 @@ class AgentBackupTests(unittest.TestCase):
         self.assertEqual(restored.list(), before)
         self.assertEqual(self.tasks.list(),before)
         self.assertGreater(report["agent_status_counts"]["running"],0)
+
+    def test_restored_running_task_requires_owner_decision_and_preserves_original(self):
+        self.tasks.schedule("clock.now", {}, NOW)
+        claimed = self.tasks.claim_due(now=NOW)
+        export_bundle(self.memory, self.bundle, None, self.agent)
+        restore_bundle(self.bundle, self.restore)
+        restored = TaskStore(self.restore / "agent.sqlite3")
+        later = NOW + timedelta(hours=1)
+        self.assertIsNone(restored.run_one(ToolRegistry(), now=later))
+        recovered = restored.resolve_interrupted(claimed["id"], claimed["started_at"],
+                                                 confirm_worker_stopped=True, now=later)
+        self.assertEqual(recovered["error_code"], "owner_marked_interrupted")
+        self.assertEqual(self.tasks.get(claimed["id"])["status"], "running")
+        self.assertIsNone(restored.run_one(ToolRegistry(), now=later))
+        report = export_bundle(self.memory, self.root / "resolved", None, restored.path)
+        self.assertEqual(report["agent_status_counts"]["failed"], 1)
 
     def test_cli_enables_optional_agent_snapshot(self):
         self.tasks.schedule("clock.now",{},NOW)

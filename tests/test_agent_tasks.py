@@ -76,6 +76,104 @@ class AgentTaskTests(unittest.TestCase):
         self.assertNotIn("private exception", str(result))
         self.assertIsNone(self.store.run_one(ToolRegistry(fail), now=NOW))
 
+    def test_interrupted_claim_is_preserved_until_explicit_owner_resolution(self):
+        scheduled = self.store.schedule("clock.now", {}, NOW)
+        claimed = self.store.claim_due(now=NOW)
+        reopened = TaskStore(self.store.path)
+        self.assertEqual(reopened.get(scheduled["id"])["status"], "running")
+        self.assertIsNone(reopened.run_one(ToolRegistry(), now=NOW + timedelta(hours=5)))
+        result = reopened.resolve_interrupted(scheduled["id"], claimed["started_at"],
+                    confirm_worker_stopped=True, now=NOW + timedelta(minutes=15))
+        self.assertEqual(result["status"], "failed")
+        self.assertEqual(result["error_code"], "owner_marked_interrupted")
+        self.assertEqual(result["started_at"], claimed["started_at"])
+        self.assertIsNone(result["result"])
+        self.assertEqual(len(reopened.list()), 1)
+        self.assertIsNone(reopened.run_one(ToolRegistry(), now=NOW + timedelta(hours=6)))
+
+    def test_interruption_refuses_unconfirmed_young_stale_missing_or_nonrunning_claim(self):
+        a = self.store.schedule("clock.now", {}, NOW)
+        b = self.store.schedule("clock.now", {}, NOW + timedelta(hours=1))
+        claim = self.store.claim_due(now=NOW)
+        old = NOW + timedelta(hours=1)
+        for task_id, expected, confirm, clock in (
+            (a["id"], claim["started_at"], False, old),
+            (a["id"], claim["started_at"], 1, old),
+            (a["id"], claim["started_at"], True, NOW + timedelta(minutes=14, seconds=59)),
+            (a["id"], old.isoformat(timespec="microseconds"), True, old),
+            (a["id"], NOW.isoformat(), True, old),
+            (a["id"], "invalid", True, old),
+            (b["id"], claim["started_at"], True, old),
+        ):
+            with self.subTest(expected=expected, confirm=confirm, clock=clock), self.assertRaises(ValueError):
+                self.store.resolve_interrupted(task_id, expected, confirm_worker_stopped=confirm, now=clock)
+        with self.assertRaises(KeyError):
+            self.store.resolve_interrupted("missing", claim["started_at"], confirm_worker_stopped=True, now=old)
+        self.assertEqual(self.store.get(a["id"])["status"], "running")
+        self.assertEqual(self.store.get(b["id"])["status"], "queued")
+
+    def test_late_worker_result_never_overwrites_owner_interruption(self):
+        task = self.store.schedule("clock.now", {}, NOW)
+        claim = self.store.claim_due(now=NOW)
+        recovered = self.store.resolve_interrupted(task["id"], claim["started_at"], confirm_worker_stopped=True,
+                                                   now=NOW + timedelta(hours=1))
+        self.assertEqual(self.store.finish(task["id"], result={"utc": "fixture"}), recovered)
+        self.assertEqual(self.store.finish(task["id"], failed=True), recovered)
+        with self.assertRaises(ValueError):
+            self.store.resolve_interrupted(task["id"], claim["started_at"], confirm_worker_stopped=True,
+                                               now=NOW + timedelta(hours=2))
+        self.assertEqual(self.store.get(task["id"]), recovered)
+
+    def test_finish_wins_before_interruption(self):
+        task = self.store.schedule("clock.now", {}, NOW)
+        claim = self.store.claim_due(now=NOW)
+        finished = self.store.finish(task["id"], result={"utc": "fixture"})
+        with self.assertRaises(ValueError):
+            self.store.resolve_interrupted(task["id"], claim["started_at"], confirm_worker_stopped=True,
+                                               now=NOW + timedelta(hours=1))
+        self.assertEqual(self.store.get(task["id"]), finished)
+
+    def test_racing_finish_and_resolution_have_one_terminal_state(self):
+        import threading
+        for _ in range(10):
+            task = self.store.schedule("clock.now", {}, NOW)
+            claim = self.store.claim_due(now=NOW)
+            barrier = threading.Barrier(2)
+            def finish():
+                barrier.wait(timeout=5)
+                return self.store.finish(task["id"], result={"utc": "fixture"})
+            def resolve():
+                barrier.wait(timeout=5)
+                try:
+                    return self.store.resolve_interrupted(task["id"], claim["started_at"], confirm_worker_stopped=True,
+                                                           now=NOW + timedelta(hours=1))
+                except ValueError:
+                    return None
+            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                f, r = pool.submit(finish), pool.submit(resolve)
+                finished, recovered = f.result(timeout=10), r.result(timeout=10)
+            final = self.store.get(task["id"])
+            self.assertEqual(finished, final)
+            if recovered is None:
+                self.assertEqual(final["status"], "succeeded")
+            else:
+                self.assertEqual(final, recovered)
+                self.assertEqual(final["error_code"], "owner_marked_interrupted")
+
+    def test_concurrent_owner_resolutions_have_exactly_one_success(self):
+        self.store.schedule("clock.now", {}, NOW)
+        task = self.store.claim_due(now=NOW)
+        def resolve(_):
+            try:
+                return self.store.resolve_interrupted(task["id"], task["started_at"], confirm_worker_stopped=True,
+                                                     now=NOW + timedelta(minutes=16))
+            except ValueError:
+                return None
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            outcomes = list(pool.map(resolve, range(6)))
+        self.assertEqual(sum(result is not None for result in outcomes), 1)
+        self.assertEqual(self.store.get(task["id"])["error_code"], "owner_marked_interrupted")
+
     def test_memory_tool_returns_count_only(self):
         self.store.schedule("memory.search_count", {"query": "fixture"}, NOW)
         task = self.store.run_one(ToolRegistry(lambda q: 2), now=NOW)

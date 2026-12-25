@@ -154,7 +154,10 @@ def main():
     parser.add_argument("--port",type=int,required=True)
     parser.add_argument("--phase",choices=("before","after","restored"))
     parser.add_argument("--legacy",type=int,choices=(1,2,3))
+    parser.add_argument("--memory-only",action="store_true",help="Read-only v4 memory digest independent of AGENT staging")
     args=parser.parse_args()
+    if args.memory_only and args.phase!="after":
+        parser.error("Memory-only digest requires after phase")
     if (args.phase is None)==(args.legacy is None):
         parser.error("Choose exactly one phase or legacy version")
     if args.legacy:

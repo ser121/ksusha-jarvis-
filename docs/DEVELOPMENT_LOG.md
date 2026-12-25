@@ -1001,3 +1001,10 @@ gate, explicit run-one order. Предыдущий v4 digest включал lega
 он называл format4, но импортировал актуальный CHECKS format5. Обновлён fixture до
 format5, прежние checksets проверяются отдельно. Это только synthetic
 rehearsal, не реальная сборка или deploy.
+
+Remote #63 initial Docker [run 51800840130](https://github.com/ser121/ksusha-jarvis-/actions/runs/51800840130):
+image built, v1/v2/v3 smoke/recreate/restore passed; v4 CLI failed before
+mutating attachments because parser did not register memory-only flag
+(AttributeError). Added flag with explicit read-only-after guard, actual
+loopback subprocess tests for both CLI modes and dispatch invalid combinations,
+no retry of failed mutation and no deployment. New exact candidate retested.

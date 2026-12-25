@@ -167,6 +167,15 @@ class ReleaseSmokeTests(unittest.TestCase):
             with local_api(v4env) as port:
                 refuse_legacy(port)
                 memory_only=smoke_v4(port,"after",include_agent=False)
+                # Exercise the actual CLI entry point used by Docker, not only
+                # imported functions. Both modes are read-only here.
+                for flag,digest in (([],v4_before),(["--memory-only"],memory_only)):
+                    result=subprocess.run([sys.executable,"-m","scripts.attachment_release_smoke",
+                                           "--port",str(port),"--phase","after",*flag],
+                                          cwd=REPO_ROOT,env=v4env,capture_output=True,text=True,timeout=30)
+                    self.assertEqual(result.returncode,0,result.stderr)
+                    label="K-01 v4 exact memory-only fixture digest: " if flag else "K-01 v4 exact fixture digest: "
+                    self.assertIn(label+digest,result.stdout)
             self.assertEqual(fingerprint(a0),a0_before)
             stage_queue_controls(a0,a2)
             a2env={**v4env,"AGENT_DB_PATH":str(a2)}
@@ -219,3 +228,30 @@ class ReleaseSmokeTests(unittest.TestCase):
                 login(8000)
             health.assert_called_once_with(8000)
             http.assert_not_called()
+
+    def test_attachment_cli_modes_and_agent_cli_refuse_invalid_combinations(self):
+        from scripts import attachment_release_smoke as attachment
+        from scripts import agent_control_release_smoke as agent
+        with patch.object(attachment,"smoke_v4") as smoke, patch.object(attachment,"refuse_old") as refuse:
+            with patch("sys.argv",["smoke","--port","8000","--phase","before"]):
+                attachment.main()
+            smoke.assert_called_once_with(8000,"before",include_agent=True)
+            smoke.reset_mock()
+            with patch("sys.argv",["smoke","--port","8000","--phase","after","--memory-only"]):
+                attachment.main()
+            smoke.assert_called_once_with(8000,"after",include_agent=False)
+            smoke.reset_mock()
+            for argv in (["--phase","before","--memory-only"],["--legacy","3","--memory-only"]):
+                with patch("sys.argv",["smoke","--port","8000",*argv]),self.assertRaises(SystemExit):
+                    attachment.main()
+            smoke.assert_not_called();refuse.assert_not_called()
+        with patch.object(agent,"smoke_agent") as smoke,patch.object(agent,"refuse_legacy") as refuse:
+            with patch("sys.argv",["smoke","--port","8000","--version","3","--phase","restored"]):
+                agent.main()
+            smoke.assert_called_once_with(8000,3,"restored")
+            with patch("sys.argv",["smoke","--port","8000","--version","0"]):
+                agent.main()
+            refuse.assert_called_once_with(8000)
+            for argv in (["--version","2"],["--version","0","--phase","before"]):
+                with patch("sys.argv",["smoke","--port","8000",*argv]),self.assertRaises(SystemExit):
+                    agent.main()

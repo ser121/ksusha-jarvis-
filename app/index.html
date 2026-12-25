@@ -116,11 +116,21 @@
           <div class="control-row"><button id="voiceUseDraft" type="button">Добавить в поле сообщения</button></div>
         </div>
       </section>
+      <div class="control-row"><button id="speechOpen" type="button">Озвучить выбранный текст</button></div>
       <section id="speechPanel" class="control-panel" aria-label="Озвучивание ответа" hidden>
         <h2>Озвучивание ответа</h2>
-        <p class="muted">Проверь или сократи выбранный текст до 500 символов. Только отдельное согласие отправит этот текст внешнему сервису и может расходовать средства.</p>
+        <p class="muted">Введи или сократи текст до 500 символов. Выбери способ озвучивания вручную.</p>
         <label for="speechText">Текст для озвучивания</label>
         <textarea id="speechText" rows="4"></textarea>
+        <div class="voice-turn-panel">
+          <h3>Локальный русский голос браузера (тест)</h3>
+          <p class="muted">Используется только голос, заявленный браузером как локальный. K-01 не отправляет этот текст в сеть; работу ОС, качество и доступность на iPhone ещё не проверяли. Удалённого или стандартного запасного голоса нет.</p>
+          <div class="control-row"><button id="localSpeechInspect" type="button">Проверить локальные голоса</button></div>
+          <label for="localSpeechVoice">Русский локальный голос</label><select id="localSpeechVoice" disabled><option value="">Выбрать голос</option></select>
+          <div class="control-row"><button id="localSpeechSpeak" type="button" disabled>Озвучить локально</button><button id="localSpeechStop" type="button" disabled>Стоп</button></div>
+          <p id="localSpeechStatus" class="muted" role="status" aria-live="polite"></p>
+        </div>
+        <p class="muted">Серверное озвучивание отдельно: отправит текст внешнему сервису только с явного согласия и может расходовать средства.</p>
         <div class="control-row"><button id="speechSend" type="button" disabled>Согласен отправить текст на озвучивание</button><button id="speechClose" type="button">Закрыть и очистить</button></div>
         <audio id="speechPreview" controls preload="none" hidden></audio>
         <p id="speechStatus" class="muted" role="status" aria-live="polite"></p>
@@ -421,6 +431,7 @@
   <script src="./voice-pcm.js" defer></script>
   <script src="./voice-turn-preview.js" defer></script>
   <script src="./voice-output.js" defer></script>
+  <script src="./voice-local-speech.js" defer></script>
   <script src="./memory-edit.js" defer></script>
   <script src="./memory-links.js" defer></script>
   <script src="./memory-attachments.js" defer></script>

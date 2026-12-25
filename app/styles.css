@@ -219,3 +219,4 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #coreReadinessFlags p{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}#coreReadinessFlags p b{flex:none;color:#b9daef}
 
 .brand{border:0;background:none;text-align:left;padding:0;min-height:44px}.brand:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:4px}.view h1[tabindex="-1"]:focus-visible{outline:2px solid var(--cyan);outline-offset:0;border-radius:4px}
+#localSpeechVoice{display:block;width:100%;max-width:100%;min-width:0;min-height:44px;background:#102234;color:#d4edf8;border:1px solid #385b72;border-radius:8px;padding:8px;font:inherit;font-size:16px;margin:6px 0}

@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from memory.sqlite_store import MemoryStore
 from memory.context import select_chat_memory
 from agent.worker import open_task_store, owner_registry
+from voice.service import VoiceService
 from .providers import OpenAICompatibleProvider, ProviderError
 
 from .config import (
@@ -577,6 +578,13 @@ def cancel_agent_task(task_id: str):
         raise HTTPException(status_code=404, detail="Task not found") from None
     except ValueError as error:
         raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+# ---------- VOICE: capability only; no provider or upload endpoint enabled ----------
+
+@app.get("/voice/capabilities", dependencies=[Depends(require_api_token)])
+def voice_capabilities():
+    return VoiceService().capabilities()
 
 
 # Serve the mobile PWA from the same origin so its HttpOnly session cookie

@@ -389,3 +389,24 @@ Producer self-check и отдельный JSON в журнале будущег�
 
 Локально: 204/204 Python (7 новых), 34/34 JS; bash syntax, compileall, diff.
 CI нового SHA отдельно.
+
+[PR #33](https://github.com/ser121/ksusha-jarvis-/pull/33), commits ed2d5c5,
+7b10e26 (сохранён исходный mode 100644):
+[CI #130 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51742106695),
+204 Python +34 JS.
+
+## SERVER — синтетическая репетиция резервирования и отката
+
+Команда без пользовательских путей, хостов, Docker/SSH, сети и секретов:
+только созданные fixture в /tmp, реальные MEMORY+legacy+AGENT
+export/verify/restore в новый staging, queue не запускается,
+session allowlist не переносится, source и backup byte-for-byte preserved.
+Фазы quiesce/health/switch/rollback/traffic моделируются. Девять
+сценариев включают повреждение кандидата/backup, нехватку диска,
+неостановленных writers, чужую schema, staging/post-switch/rollback
+health failure, closed traffic gate при неудаче. Реальный план требует
+точной инвентаризации, отдельного согласия, сохранения старого
+image/config/data и нового входа. Документы и SERGEY_ACTIONS обновлены.
+
+Локально: 209/209 Python (5 новых, 9 сценариев), 34/34 JS; compileall,
+CLI exit status и diff проверены. CI нового SHA отдельно.

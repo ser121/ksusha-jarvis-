@@ -38,3 +38,12 @@ test("projection rotates full circle and keeps anchors inside bounds even after 
   for(let i=0;i<first.length;i++){assert.ok(Math.abs(first[i].x-wrapped[i].x)<1e-8);assert.ok(Math.abs(first[i].y-wrapped[i].y)<1e-8);}
   for(const p of [...map.projection(100,999,999),...map.projection(NaN,NaN,NaN)])assert.ok(p.x>=14&&p.x<=86&&p.y>=14&&p.y<=86);
 });
+test("server owned whole-store counts drive visual growth without full record payload",()=>{
+  const aggregate={total_active:106,counts:{fact:100,project:6,task:0,decision:0,preference:0,event:0,conversation_note:0},omitted:0};
+  const m=map.model({status:"loaded",records:[row("1","fact")],aggregate});
+  assert.equal(m.source,"server_counts");assert.equal(m.counted,106);assert.equal(m.received,1);
+  assert.equal(m.nodes.find(n=>n.key==="people").count,100);
+  assert.equal(m.nodes.find(n=>n.key==="projects").count,6);
+  assert.equal(map.model({status:"unloaded",records:[],aggregate}).counted,null);
+  assert.equal(map.model({status:"loaded",records:[row("1","fact")],aggregate:{...aggregate,total_active:9}}).counted,1);
+});

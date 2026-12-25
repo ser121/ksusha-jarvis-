@@ -7,6 +7,7 @@ import hashlib
 from contextlib import contextmanager
 import json
 import os
+import re
 import sqlite3
 import tempfile
 import uuid
@@ -55,6 +56,21 @@ _EDIT_TEXT_COLUMNS = (
 _EDIT_RAW_BYTES_SQL = " + ".join(
     f"length(CAST(coalesce({column}, '') AS BLOB))" for column in _EDIT_TEXT_COLUMNS
 )
+
+# Bounded public-to-owner preview, not the full editable record.
+MEMORY_PAGE_FOLDERS = {
+    "all": tuple(sorted(ITEM_TYPES)),
+    "people": ("fact",), "projects": ("project",), "tasks": ("task",),
+    "ideas": ("decision",), "knowledge": ("preference",),
+    "notes": ("conversation_note", "event"),
+}
+MAX_MEMORY_PAGE_LIMIT = 20
+MAX_MEMORY_PAGE_OFFSET = 100_000
+MAX_MEMORY_PAGE_BYTES = 96 * 1024
+_PAGE_TITLE_CHARS = 160
+_PAGE_KEY_CHARS = 80
+_PAGE_CONTENT_CHARS = 320
+_PAGE_VALIDITY_CHARS = 64
 
 
 class MemoryEditConflict(ValueError):
@@ -436,6 +452,99 @@ class MemoryStore:
         with _database(self.db_path) as connection:
             rows = connection.execute(sql, params).fetchall()
         return [self._item_from_row(row) for row in rows]
+
+    def list_preview_page(
+        self, profile_id: str, *, folder: str = "all", offset: int = 0,
+        limit: int = MAX_MEMORY_PAGE_LIMIT,
+    ) -> dict:
+        """One owner-only bounded page and counts from the same SQLite snapshot.
+
+        No full content_json/metadata/source payload crosses into Python for
+        this route. Offset pages are deterministic for an unchanged DB, not
+        an immutable snapshot across requests.
+        """
+        if (type(folder) is not str or folder not in MEMORY_PAGE_FOLDERS
+                or type(offset) is not int or not 0 <= offset <= MAX_MEMORY_PAGE_OFFSET
+                or type(limit) is not int or not 1 <= limit <= MAX_MEMORY_PAGE_LIMIT):
+            raise ValueError("Invalid memory page")
+        scope = MEMORY_PAGE_FOLDERS[folder]
+        counts = {kind: 0 for kind in sorted(ITEM_TYPES)}
+        placeholders = ",".join("?" for _ in scope)
+        with _database(self.db_path) as connection:
+            connection.execute("BEGIN")
+            for row in connection.execute(
+                "SELECT item_type, count(*) AS n FROM memory_items "
+                "WHERE profile_id=? AND status='active' GROUP BY item_type",
+                (profile_id,),
+            ):
+                if row["item_type"] in counts:
+                    counts[row["item_type"]] = row["n"]
+            total = sum(counts.values())
+            page_total = sum(counts[kind] for kind in scope)
+            # SQLite projects short text before fetching it; bounded ID must be
+            # safe to use in the existing exact owner-edit route. Long/invalid
+            # historical IDs are omitted explicitly, but still counted.
+            rows = connection.execute(
+                f"""SELECT CASE WHEN length(CAST(id AS BLOB))<=128 THEN id END AS id,
+                    item_type, status,
+                    substr(title,1,{_PAGE_TITLE_CHARS}) AS title,
+                    substr(item_key,1,{_PAGE_KEY_CHARS}) AS item_key,
+                    substr(content_json,1,{_PAGE_CONTENT_CHARS}) AS preview,
+                    CASE WHEN valid_until IS NULL THEN NULL
+                         WHEN length(CAST(valid_until AS BLOB))<={_PAGE_VALIDITY_CHARS}
+                         THEN valid_until ELSE 'invalid' END AS valid_until,
+                    (length(CAST(title AS BLOB))>length(CAST(substr(title,1,{_PAGE_TITLE_CHARS}) AS BLOB))
+                     OR coalesce(length(CAST(item_key AS BLOB)),0)>coalesce(length(CAST(substr(item_key,1,{_PAGE_KEY_CHARS}) AS BLOB)),0)
+                     OR length(CAST(content_json AS BLOB))>length(CAST(substr(content_json,1,{_PAGE_CONTENT_CHARS}) AS BLOB))) AS cut,
+                    (length(CAST(content_json AS BLOB))>length(CAST(substr(content_json,1,{_PAGE_CONTENT_CHARS}) AS BLOB))) AS content_cut
+                    FROM memory_items WHERE profile_id=? AND status='active'
+                    AND item_type IN ({placeholders})
+                    ORDER BY importance DESC, updated_at DESC, id LIMIT ? OFFSET ?""",
+                (profile_id, *scope, limit, offset),
+            ).fetchall()
+        consumed = len(rows)
+        next_offset = offset + consumed if consumed and offset + consumed < page_total else None
+        capped = next_offset is not None and next_offset > MAX_MEMORY_PAGE_OFFSET
+        result = {
+            "folder": folder, "offset": offset, "limit": limit,
+            "total_active": total, "counts": counts, "page_total": page_total,
+            "scanned": consumed, "omitted": 0, "next_offset": None if capped else next_offset,
+            "pagination_limited": capped, "items": [],
+        }
+        for row in rows:
+            item_id = row["id"]
+            if (not isinstance(item_id, str) or not item_id or item_id in (".", "..")
+                    or re.fullmatch(r"[-!#$&'()*+,.:;=@_~a-zA-Z0-9]+",item_id) is None):
+                result["omitted"] += 1
+                continue
+            preview = row["preview"]
+            if not row["content_cut"]:
+                try:
+                    parsed = strict_json_loads(preview)
+                    if isinstance(parsed, str):
+                        preview = parsed
+                except (ValueError, TypeError, RecursionError):
+                    # Historical invalid JSON stays plain preview rather than
+                    # being treated as an editable object.
+                    pass
+            item = {
+                "id": item_id, "item_type": row["item_type"], "status": row["status"],
+                "title": row["title"], "item_key": row["item_key"],
+                "content": preview, "valid_until": row["valid_until"],
+                "preview_truncated": bool(row["cut"]),
+            }
+            result["items"].append(item)
+            # Do not silently drop valid data: omission count and paging are
+            # explicit. Independent wire check remains even if sizing changes.
+            try:
+                if len(ranked_json_bytes(result)) > MAX_MEMORY_PAGE_BYTES - 64:
+                    raise ValueError("Preview response budget")
+            except (ValueError, TypeError, RecursionError):
+                result["items"].pop()
+                result["omitted"] += 1
+        if len(ranked_json_bytes(result)) > MAX_MEMORY_PAGE_BYTES:
+            raise ValueError("Preview response budget")
+        return result
 
     def search_items(
         self,

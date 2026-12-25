@@ -587,3 +587,25 @@ checks. Result IGNORE/DRAFT_ONLY, никак не auth или разрешени
 Шесть unit-тестов на синтетических verdicts, capability false и UI
 пометка, SW v15. Модель/регистрация/интеграция не реализованы;
 не использованы реальные записи, биометрия, платные API или VPS.
+
+[PR #43](https://github.com/ser121/ksusha-jarvis-/pull/43), e437484:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51753175045),
+225 Python +64 JS.
+
+## MEMORY — bounded preview pages и реальные агрегаты
+
+Найден unbounded /v2/memory initial PWA load. Новый owner-only
+page route: 20 records, 96 KiB wire/stream, projected short previews
+до Python, server counts из read snapshot, explicit pagination/omitted,
+exact editor отдельно, никакого полного legacy fallback. Карта
+считает все server-confirmed active counts без полной памяти на
+телефоне; графика не получает тексты/IDs. Abort/cleanup on hidden/
+logout/navigation, narrow fallback search. SW v16. Docker smoke
+добавляет bounded/auth/preview persistence checks; Docker нового
+SHA ещё не запущен. [Контракт](MEMORY_PAGES.md).
+Actual Chromium 131 + synthetic loopback, three viewports (390×844,
+320×568, 844×390): 60 generated records, category 45 -> pages 20/20/5,
+back, separate full edit >4000 chars, exact aggregate counts, no full
+legacy requests, clear on leaving. Actual comparison initial payload
+for that fixture: legacy 493266 bytes; bounded 16349 bytes (96.7%
+smaller; not a universal compression estimate). No live iPhone/VPS.

@@ -1,6 +1,6 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
-const {FOLDERS, memoryItems, textValue, russianCount, SessionGate, taskLabels} = window.K01UI;
+const {FOLDERS, memoryItems, textValue, russianCount, SessionGate, taskLabels, MEMORY_PAGE_LIMIT, MEMORY_PAGE_BYTES, validateMemoryPage, boundedJson, folderCount} = window.K01UI;
 const gate = new SessionGate();
 const loginScreen = $("#loginScreen"), mainApp = $("#mainApp"), loginForm = $("#loginForm");
 const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logoutButton = $("#logoutButton");
@@ -8,6 +8,7 @@ const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
+let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
 let reviewOpen = false, reviewBusy = false, reviewSnapshot = null, reviewChoice = null;
 let reviewController = null, reviewRenderVersion = 0;
@@ -181,14 +182,25 @@ $("#voiceUseDraft").addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { resetNeuralCamera(); renderNeuralMap(); closeAvatarMode(); voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else {syncAvatarStage(); renderNeuralMap(); if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}} });
+document.addEventListener("visibilitychange", () => {
+  if(document.hidden){
+    resetNeuralCamera();closeAvatarMode();voice.reset();if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
+    if(currentView==="memory"){
+      cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
+    }else renderNeuralMap();
+  }else{
+    syncAvatarStage();renderNeuralMap();
+    if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}
+    else if(gate.active&&currentView==="memory"){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
+  }
+});
 
 function resetPrivate() {
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
-  memoryRecords = []; memoryLoaded = false; memoryLoadStatus="unloaded"; activeFolder = null; cancelMemorySearch(); clearNeuralSaved(); resetNeuralCamera(); renderNeuralMap(); memoryAttempt++; agentAttempt++; agentBusy = false;
+  cancelMemoryPage(); memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; activeFolder = null; cancelMemorySearch(); clearNeuralSaved(); resetNeuralCamera(); renderNeuralMap(); memoryAttempt++; agentAttempt++; agentBusy = false;
   setAgentButtons(false); clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
@@ -216,7 +228,7 @@ function showAuthenticated() {
   voice.reset(); showView("home"); void refreshStatus();
 }
 function apiError(payload, fallback) { return typeof payload?.detail === "string" ? payload.detail : fallback; }
-async function api(path, options = {}) {
+async function api(path, options = {}, maxBytes=null) {
   const {epoch, signal: sessionSignal} = gate.snapshot();
   const signal = options.signal || sessionSignal;
   const valid = () => gate.valid(epoch) && !signal?.aborted;
@@ -231,7 +243,7 @@ async function api(path, options = {}) {
   }
   if (!valid()) return null;
   if (response.status === 401) { showLogin("Сессия истекла. Войди снова."); return null; }
-  const payload = await response.json().catch(() => null);
+  const payload = maxBytes===null?await response.json().catch(() => null):await boundedJson(response,maxBytes,signal);
   if (!valid()) return null;
   if (!response.ok) {
     const error = new Error(apiError(payload, "Сервер не смог обработать запрос."));
@@ -284,7 +296,7 @@ function showView(name) {
   avatarCamera.clearPointers();
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
-    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
+    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
   currentView = name; syncAvatarStage(); renderNeuralMap();
@@ -356,6 +368,7 @@ form.addEventListener("submit", async event => {
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight,120)+"px"; });
 
 const panel = $("#folderPanel"), branches = $("#memoryBranches"), search = $("#memorySearch");
+function cancelMemoryPage(){memoryPageController?.abort();memoryPageController=null;}
 function cancelMemorySearch() {
   clearTimeout(searchTimer); searchTimer = null;
   searchController?.abort(); searchController = null; rankedState = null;
@@ -416,20 +429,36 @@ function renderMemory() {
   const version=++memoryRenderVersion, {epoch}=gate.snapshot();
   renderNeuralMap();
   const query = search.value.trim();
-  $("#memoryCount").textContent = memoryLoaded ? russianCount(memoryRecords.length,"активная запись","активные записи","активных записей") : "Не загружено";
+  $("#memoryCount").textContent = memoryLoaded&&memoryPage ? russianCount(memoryPage.total_active,"активная запись","активные записи","активных записей") : "Не загружено";
   document.querySelectorAll(".branch").forEach(button => {
     button.querySelector("small").textContent = memoryLoaded ?
-      russianCount(memoryItems(memoryRecords, button.dataset.folder).length,"запись","записи","записей") : "Не загружено";
+      russianCount(folderCount(memoryPage,button.dataset.folder),"запись","записи","записей") : "Не загружено";
   });
   const detail = activeFolder || query;
   panel.hidden = !detail; branches.hidden = !!detail;
   const list = $("#folderItems"), status = $("#memorySearchStatus"), count = $("#folderCount");
   list.replaceChildren(); status.textContent = ""; count.textContent = "";
+  $("#memoryPager").hidden=true;$("#memoryPrev").disabled=true;$("#memoryNext").disabled=true;
   if (!detail) { $("#folderTitle").textContent = ""; return; }
   $("#folderTitle").textContent = activeFolder ? FOLDERS[activeFolder].title : "Результаты поиска";
   let items = [], emptyLabel = "Записей нет.";
   if (!query) {
+    if(!memoryLoaded||!memoryPage){status.textContent=memoryLoadStatus==="loading"?"Загрузка страницы…":"Записи не загружены.";return;}
     items = memoryItems(memoryRecords, activeFolder);
+    const total=folderCount(memoryPage,activeFolder);
+    if(memoryPage.folder===activeFolder){
+      const start=memoryPage.scanned?memoryPage.offset+1:0,end=memoryPage.offset+memoryPage.scanned;
+      status.textContent="Предпросмотр · страница "+start+"–"+end+" из "+total+
+        (memoryPage.omitted?". Пропущено "+memoryPage.omitted+" недоступных записей.":".")+
+        (memoryPage.pagination_limited?" Предел страниц достигнут; уточни поиск.":"");
+      if(memoryPage.offset>0||memoryPage.next_offset!==null){
+        $("#memoryPager").hidden=false;$("#memoryPrev").disabled=memoryPage.offset===0;
+        $("#memoryNext").disabled=memoryPage.next_offset===null;
+      }
+    }else{
+      status.textContent="Предпросмотр · показано "+items.length+" из "+total+".";
+    }
+    if(!items.length&&total>0)emptyLabel="На этой странице записи не показаны.";
   } else if (rankedState?.query !== query || rankedState.mode === "pending") {
     status.textContent = "Поиск на сервере…"; return;
   } else if (rankedState.mode === "ranked") {
@@ -452,7 +481,7 @@ function renderMemory() {
   } else {
     if (!memoryLoaded) { status.textContent = "Серверный поиск недоступен. Нет загруженной памяти для локального поиска."; return; }
     items = currentLocalItems(query);
-    status.textContent = "Серверный поиск недоступен. Локальный поиск только по загруженным записям; полнота и актуальность не гарантированы.";
+    status.textContent = "Серверный поиск недоступен. Локальный поиск только по коротким предпросмотрам текущей страницы; полнота и актуальность не гарантированы.";
   }
   count.textContent = russianCount(items.length,"запись","записи","записей");
   if (!items.length) { const el = document.createElement("p"); el.className = "muted"; el.textContent = emptyLabel; list.append(el); }
@@ -460,7 +489,7 @@ function renderMemory() {
     const row = document.createElement("article"); row.className = "folder-item";
     const title = document.createElement("b"); title.textContent = item.title || "Запись";
     const content = document.createElement("small"); const value = textValue(item.content);
-    content.textContent = value.length > 2000 ? value.slice(0,2000) + "…" : value;
+    content.textContent = (value.length > 2000 ? value.slice(0,2000) + "…" : value)+(item.preview_truncated?" … (предпросмотр сокращён)":"");
     row.append(title, content);
     if (typeof item.id==="string" && item.id && item.id.length<=128 && !/[\uD800-\uDFFF]/u.test(item.id) && ![".",".."].includes(item.id)) {
       const actions=document.createElement("div"); actions.className="control-row";
@@ -472,32 +501,47 @@ function renderMemory() {
   }
   if (items.length > 100) { const note=document.createElement("p"); note.className="muted"; note.textContent="Показаны первые 100 записей. Уточни поиск."; list.append(note); }
 }
-async function loadMemory() {
+async function loadMemory(folder=activeFolder||"all",offset=0) {
+  cancelMemoryPage();const controller=new AbortController();memoryPageController=controller;
   const {epoch} = gate.snapshot(), attempt = ++memoryAttempt;
-  memoryLoadStatus="loading";renderNeuralMap();
+  const valid=()=>gate.valid(epoch)&&attempt===memoryAttempt&&currentView==="memory"&&!document.hidden&&memoryPageController===controller&&!controller.signal.aborted;
+  memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="loading";renderMemory();
   $("#memoryStatus").textContent = "Загрузка…";
   try {
-    const data = await api("/v2/memory");
-    if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
-    if (!Array.isArray(data)) throw new Error("Некорректный ответ памяти.");
-    memoryRecords = memoryItems(data); memoryLoaded = true; memoryLoadStatus="loaded"; renderMemory();
-    $("#memoryStatus").textContent = "Актуально";
-    state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = russianCount(memoryRecords.length,"активная запись","активные записи","активных записей");
+    const data = await api("/v2/memory/page?folder="+encodeURIComponent(folder)+"&offset="+offset+"&limit="+MEMORY_PAGE_LIMIT,
+      {signal:controller.signal,redirect:"error"},MEMORY_PAGE_BYTES);
+    if(!valid())return;
+    memoryPage=validateMemoryPage(data,folder,offset);
+    memoryRecords=memoryPage.items;memoryLoaded=true;memoryLoadStatus="loaded";renderMemory();
+    $("#memoryStatus").textContent = "Актуально · ограниченный предпросмотр";
+    state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = russianCount(memoryPage.total_active,"активная запись","активные записи","активных записей");
   } catch (error) {
-    if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
-    memoryRecords = []; memoryLoaded = false; memoryLoadStatus="error"; clearNeuralSaved(); renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
-    state("#memoryState", "Недоступна", "warn"); $("#memoryDetail").textContent = "Проверь сервер";
-  }
+    if(!valid())return;
+    memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="error";clearNeuralSaved();renderMemory();
+    $("#memoryStatus").textContent=error.message||"Память недоступна";
+    state("#memoryState","Недоступна","warn");$("#memoryDetail").textContent="Проверь сервер";
+  }finally{if(memoryPageController===controller)memoryPageController=null;}
 }
 function openMemoryCategory(key,scroll=true){
   if(!gate.active||currentView!=="memory"||document.hidden||!Object.prototype.hasOwnProperty.call(FOLDERS,key))return;
-  closeMemoryEdit(true); cancelMemorySearch(); search.value="";activeFolder=key;renderMemory();
+  closeMemoryEdit(true);cancelMemorySearch();search.value="";activeFolder=key;
+  const completeGlobal=memoryLoaded&&memoryPage?.folder==="all"&&memoryPage.offset===0&&memoryPage.scanned===memoryPage.total_active&&memoryPage.omitted===0;
+  if(completeGlobal)renderMemory();else void loadMemory(key,0);
   if(scroll)panel.scrollIntoView({block:"start",behavior:"auto"});
 }
-document.querySelectorAll(".branch").forEach(button => button.addEventListener("click",()=>openMemoryCategory(button.dataset.folder)));
-$("#folderBack").addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
-search.addEventListener("input", () => { closeMemoryEdit(true); activeFolder = null; scheduleMemorySearch(); });
-$("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { closeMemoryEdit(); void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
+document.querySelectorAll(".branch").forEach(button=>button.addEventListener("click",()=>openMemoryCategory(button.dataset.folder)));
+$("#folderBack").addEventListener("click",()=>{
+  closeMemoryEdit(true);cancelMemorySearch();activeFolder=null;search.value="";
+  if(memoryLoaded&&memoryPage?.folder==="all")renderMemory();else void loadMemory("all",0);
+});
+for(const [id,direction] of [["memoryPrev",-1],["memoryNext",1]])$("#"+id).addEventListener("click",()=>{
+  if(!gate.active||currentView!=="memory"||document.hidden||search.value.trim()||!activeFolder||memoryPage?.folder!==activeFolder)return;
+  const offset=direction<0?(memoryPage.offset>0?Math.max(0,memoryPage.offset-MEMORY_PAGE_LIMIT):null):memoryPage.next_offset;
+  if(offset===null)return;
+  closeMemoryEdit();void loadMemory(activeFolder,offset);panel.scrollIntoView({block:"start",behavior:"auto"});
+});
+search.addEventListener("input",()=>{closeMemoryEdit(true);activeFolder=null;scheduleMemorySearch();});
+$("#memoryRefresh").addEventListener("click",()=>{if(gate.active&&currentView==="memory"){closeMemoryEdit();void loadMemory();if(search.value.trim())scheduleMemorySearch();}});
 
 // Edit state belongs to one selected record, view and session. A stale
 // request or detached row can never select/overwrite another record.
@@ -865,14 +909,13 @@ function drawNeuralCamera(){
 function renderNeuralMap(){
   const visible=neuralVisible(), query=search.value.trim();
   const ranked=visible&&rankedState?.query===query&&rankedState.mode==="ranked";
-  const map=neuralApi.model({status:visible?memoryLoadStatus:"unloaded",records:visible?memoryRecords:[],
+  const map=neuralApi.model({status:visible?memoryLoadStatus:"unloaded",records:visible?memoryRecords:[],aggregate:visible?memoryPage:null,
     searchMode:ranked?"ranked":null,searchItems:ranked?rankedState.data.items:[],
     selected:visible?activeFolder:null,savedId:visible?neuralSavedId:null});
   const summary=map.status==="loaded"?
-    "Получено "+map.received+" · на карте "+map.counted+
-      (map.truncated?" · карта ограничена первым "+neuralApi.LIMIT+" объектами.":"")+
-      (map.skipped?" · пропущено "+map.skipped+" дубликатов/неизвестных записей.":"")+
-      " · не полный размер хранилища.":
+    (map.source==="server_counts"?"Активных на сервере "+map.counted+" · получено предпросмотров "+map.received+
+      (map.skipped?" · пропущено "+map.skipped+" записей.":"")+
+      " · карта по фактическим счётчикам типов.":"Получено "+map.received+" · на карте "+map.counted+" · не полный размер хранилища."):
     map.status==="loading"?"Загружаю записи…":map.status==="error"?"Не удалось загрузить память.":"Память ещё не загружена.";
   $("#neuralSummary").textContent=summary;$("#neuralCoreCount").textContent=map.counted===null?"—":String(map.counted);
   const saved=map.nodes.find(n=>n.saved);
@@ -887,13 +930,13 @@ function renderNeuralMap(){
     node.dataset.selected=n.selected?"yes":"no";node.dataset.loaded=n.count===null?"no":"yes";
     node.dataset.nonempty=n.count>0?"yes":"no";
     line.dataset.highlight=n.matches>0?"yes":"no";line.dataset.nonempty=n.count>0?"yes":"no";
-    node.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" загружено")+
+    node.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" активных")+
       (n.matches!==null?", совпадений "+n.matches:""));
     node.setAttribute("aria-pressed",String(n.selected));
     const cluster=$("#neuralCluster-"+n.key);
     cluster.querySelector("span").textContent=n.count===null?"—":String(n.count);
     cluster.disabled=node.disabled;Object.assign(cluster.dataset,node.dataset);
-    cluster.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" загружено")+(n.matches!==null?", совпадений "+n.matches:""));
+    cluster.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" активных")+(n.matches!==null?", совпадений "+n.matches:""));
     cluster.setAttribute("aria-pressed",String(n.selected));
   }
   volumeMap=visible?map:null;syncVolume();

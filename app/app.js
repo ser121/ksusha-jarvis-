@@ -5,6 +5,27 @@ const gate = new SessionGate();
 const loginScreen = $("#loginScreen"), mainApp = $("#mainApp"), loginForm = $("#loginForm");
 const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logoutButton = $("#logoutButton");
 const chatHistory = [];
+// Only a non-sensitive local UI lock, not a session token or server-side revocation.
+const OWNER_LOGIN_REQUIRED_KEY = "k01-require-owner-login";
+const OWNER_LOGIN_REQUIRED_NOTICE = "Для защиты данных необходим повторный вход. Если выход не подтвердился, серверная сессия могла сохраниться.";
+function ownerLoginRequired() {
+  try {
+    if(window.localStorage.getItem(OWNER_LOGIN_REQUIRED_KEY)!==null||window.sessionStorage.getItem(OWNER_LOGIN_REQUIRED_KEY)!==null)return true;
+    // Detect write-denied/full storage as well as read-denied storage. No token, content, or durable probe.
+    const probe="k01-owner-login-storage-probe";
+    window.localStorage.setItem(probe,"1");window.localStorage.removeItem(probe);
+    return false;
+  } catch (_) {return true;}
+}
+function requireOwnerLogin() {
+  // The tab-scoped copy protects reload if the origin-wide store temporarily rejects writes.
+  try {window.localStorage.setItem(OWNER_LOGIN_REQUIRED_KEY,"1");} catch (_) {}
+  try {window.sessionStorage.setItem(OWNER_LOGIN_REQUIRED_KEY,"1");} catch (_) {}
+}
+function clearOwnerLoginRequired() {
+  try {window.localStorage.removeItem(OWNER_LOGIN_REQUIRED_KEY);} catch (_) {}
+  try {window.sessionStorage.removeItem(OWNER_LOGIN_REQUIRED_KEY);} catch (_) {}
+}
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
@@ -298,11 +319,20 @@ async function api(path, options = {}, maxBytes=null) {
   if (payload === null) throw new Error("Сервер вернул непонятный ответ.");
   return payload;
 }
+window.addEventListener("storage",event=>{
+  if(event.key===OWNER_LOGIN_REQUIRED_KEY&&event.newValue!==null){
+    try {window.sessionStorage.setItem(OWNER_LOGIN_REQUIRED_KEY,"1");} catch (_) {}
+    ++authAttempt;showLogin(OWNER_LOGIN_REQUIRED_NOTICE);
+    if(!loggingOut){const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}
+  }
+});
 async function checkSession() {
   const attempt = ++authAttempt;
+  if(ownerLoginRequired()){showLogin(OWNER_LOGIN_REQUIRED_NOTICE);return;}
   try {
     const response = await fetch("/auth/session", {credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}});
     if (attempt !== authAttempt) return;
+    if(ownerLoginRequired()){showLogin(OWNER_LOGIN_REQUIRED_NOTICE);return;}
     if (response.ok) { showAuthenticated(); return; }
   } catch (_) {}
   if (attempt === authAttempt) showLogin();
@@ -318,12 +348,16 @@ loginForm.addEventListener("submit", async event => {
       headers:{"Content-Type":"application/json", Accept:"application/json"}, body:JSON.stringify({password:loginPassword.value})});
     if (attempt !== authAttempt) return;
     if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(response.status === 401 ? "Неверный пароль." : apiError(data, "Не удалось войти.")); }
-    if (attempt === authAttempt) { loginPassword.value = ""; showAuthenticated(); }
+    const confirmation=await response.json().catch(()=>null);
+    if (attempt !== authAttempt) return;
+    if(confirmation?.status!=="authenticated")throw Error("Сервер не подтвердил вход.");
+    clearOwnerLoginRequired();loginPassword.value = ""; showAuthenticated();
   } catch (error) { if (attempt === authAttempt) showLogin(error.message || "Сервер недоступен."); }
   finally { if (attempt === authAttempt) { button.disabled = false; button.textContent = "Войти в K-01"; } }
 });
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true; loggingOut = true;
+  requireOwnerLogin();
   ++authAttempt;
   showLogin("Завершение сессии…");
   const button = loginForm.querySelector("button"); button.disabled = true;

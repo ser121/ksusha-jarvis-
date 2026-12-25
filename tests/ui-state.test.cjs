@@ -57,7 +57,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -73,7 +73,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/text-stats.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41"]);
 });
 
 class Element {
@@ -88,7 +88,7 @@ class Element {
   removeAttribute(name){delete this[name];}
   pause(){}
 }
-function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null,tts=false,answer="Старый приватный ответ",agentOverride=null,speechSynthesis=null,Utterance=null}={}){
+function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null,tts=false,answer="Старый приватный ответ",agentOverride=null,speechSynthesis=null,Utterance=null,storage=new Map(),tabStorage=new Map(),storageUnavailable=false,storageWriteDenied=false,logoutOffline=false,loginStatus="authenticated"}={}){
   const elements = new Map([...source("index.html").matchAll(/id="([^"]+)"/g)].map(m=>["#"+m[1],new Element()]));
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
@@ -105,7 +105,10 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
   const response=(data,status=200)=>({ok:status<300,status,json:async()=>data});
   const fetch=async (url,options={})=>{
     requests.push({url,options});
-    if (url==="/auth/session") return response({status:"authenticated"});
+    if (url==="/auth/session") {
+      if(options.method==="DELETE"&&logoutOffline)throw new Error("offline");
+      return response({status:options.method==="POST"?loginStatus:"authenticated"});
+    }
     if (url==="/health") return response({status:"healthy",ai_configured:false});
     if (url==="/voice/capabilities") return response({transcription:stt,synthesis:tts,locale:"ru-RU",
       transcription_external:stt,transcription_audio_type:"audio/wav",transcription_sample_rate:16000,
@@ -163,7 +166,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,K01TextStats:textStatsUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={localStorage:{getItem:key=>{if(storageUnavailable)throw Error("blocked");return storage.get(key)??null;},setItem:(key,value)=>{if(storageUnavailable||storageWriteDenied)throw Error("blocked");storage.set(key,value);},removeItem:key=>{if(storageUnavailable)throw Error("blocked");storage.delete(key);}},sessionStorage:{getItem:key=>tabStorage.get(key)??null,setItem:(key,value)=>tabStorage.set(key,value),removeItem:key=>tabStorage.delete(key)},K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,K01TextStats:textStatsUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,speechSynthesis,SpeechSynthesisUtterance:Utterance,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -968,4 +971,35 @@ test("WORK text statistics is manual, no HTTP, and clears on navigation, hidden 
   f.windowEvents.pageshow({persisted:true});await tick();await tick();f.nav[3].handlers.click();await tick();await tick();
   open();fill();await e("logoutButton").handlers.click();cleared();
   assert.ok(f.requests.every(x=>!String(x.options.body).includes("Синтетический текст")));
+});
+
+
+test("offline logout local lock persists, explicit confirmed login only clears it, never auto-revokes or resumes",async()=>{
+  const storage=new Map(),key="k01-require-owner-login";
+  const f=browserFixture({storage,logoutOffline:true});await f.windowEvents.load();await tick();
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+  await f.elements.get("#logoutButton").handlers.click();assert.equal(storage.get(key),"1");assert.equal(f.elements.get("#mainApp").hidden,true);
+  assert.equal(f.requests.filter(x=>x.url==="/auth/session"&&x.options.method==="DELETE").length,1);
+  const reloaded=browserFixture({storage});await reloaded.windowEvents.load();assert.equal(reloaded.requests.length,0);assert.equal(reloaded.elements.get("#mainApp").hidden,true);assert.match(reloaded.elements.get("#loginError").textContent,/повторный вход/);
+  const invalid=browserFixture({storage,loginStatus:"not-confirmed"});await invalid.windowEvents.load();invalid.elements.get("#loginPassword").value="fixture";await invalid.elements.get("#loginForm").handlers.submit({preventDefault(){}});assert.equal(storage.get(key),"1");assert.equal(invalid.elements.get("#mainApp").hidden,true);
+  reloaded.elements.get("#loginPassword").value="fixture";await reloaded.elements.get("#loginForm").handlers.submit({preventDefault(){}});assert.equal(storage.has(key),false);assert.equal(reloaded.elements.get("#mainApp").hidden,false);
+  const resumed=browserFixture({storage});await resumed.windowEvents.load();assert.equal(resumed.elements.get("#mainApp").hidden,false);assert.equal(resumed.requests.filter(x=>x.url==="/auth/session").length,1);
+  await resumed.elements.get("#logoutButton").handlers.click();assert.equal(storage.get(key),"1");assert.equal(resumed.elements.get("#mainApp").hidden,true);
+});
+test("unavailable local storage does not auto-resume, cross-tab logout invalidates pending state",async()=>{
+  const blocked=browserFixture({storageUnavailable:true});await blocked.windowEvents.load();assert.equal(blocked.requests.length,0);assert.equal(blocked.elements.get("#mainApp").hidden,true);
+  blocked.elements.get("#loginPassword").value="fixture";await blocked.elements.get("#loginForm").handlers.submit({preventDefault(){}});assert.equal(blocked.elements.get("#mainApp").hidden,false);
+  const storage=new Map(),tabStorage=new Map(),f=browserFixture({storage,tabStorage});await f.windowEvents.load();await tick();assert.equal(f.elements.get("#mainApp").hidden,false);
+  storage.set("k01-require-owner-login","1");f.windowEvents.storage({key:"k01-require-owner-login",newValue:"1"});assert.equal(tabStorage.get("k01-require-owner-login"),"1");assert.equal(f.elements.get("#mainApp").hidden,true);assert.match(f.elements.get("#loginError").textContent,/повторный вход/);
+  const n=f.requests.length;await f.windowEvents.pageshow({persisted:true});await tick();assert.equal(f.requests.length,n);
+});
+
+
+test("write-denied origin storage fails closed; tab lock protects reload when origin storage recovers",async()=>{
+  const storage=new Map(),tabStorage=new Map(),key="k01-require-owner-login";
+  const f=browserFixture({storage,tabStorage,storageWriteDenied:true,logoutOffline:true});await f.windowEvents.load();assert.equal(f.requests.length,0);
+  f.elements.get("#loginPassword").value="fixture";await f.elements.get("#loginForm").handlers.submit({preventDefault(){}});assert.equal(f.elements.get("#mainApp").hidden,false);
+  await f.elements.get("#logoutButton").handlers.click();assert.equal(storage.has(key),false);assert.equal(tabStorage.get(key),"1");
+  const recovered=browserFixture({storage,tabStorage});await recovered.windowEvents.load();assert.equal(recovered.requests.length,0);assert.equal(recovered.elements.get("#mainApp").hidden,true);
+  recovered.elements.get("#loginPassword").value="fixture";await recovered.elements.get("#loginForm").handlers.submit({preventDefault(){}});assert.equal(tabStorage.has(key),false);assert.equal(storage.size,0);
 });

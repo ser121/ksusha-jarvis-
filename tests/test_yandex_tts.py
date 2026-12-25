@@ -105,7 +105,8 @@ class YandexTTSTests(unittest.TestCase):
             with local_api(env_for(root)) as port:
                 self.assertEqual(request(port,route,method="POST",body=body,auth=False)[0],401)
                 self.assertEqual(request(port,route,method="POST",body=body)[0],503)
-                self.assertEqual(request(port,route,method="POST",body={**body,"confirm_external":"true"})[0],422)
+                # Disabled synthesis is refused before JSON body parsing.
+                self.assertEqual(request(port,route,method="POST",body={**body,"confirm_external":"true"})[0],503)
                 self.assertEqual(request(port,route,method="POST",body={**body,"text":"x"*9000})[0],413)
             setup="from backend import main\nfrom voice.service import VoiceService,AudioSample\nclass Stub:\n def synthesize(self,text,*,locale):\n  return AudioSample(b'ID3-synthetic-not-a-playable-recording','audio/mpeg')\nmain.get_voice_service=lambda: VoiceService(tts=Stub(),max_synthesis_chars=500)"
             with local_api(env_for(root),setup_code=setup) as port:

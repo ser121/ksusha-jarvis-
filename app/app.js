@@ -23,6 +23,79 @@ const voiceDiscard = $("#voiceDiscard"), preview = $("#voicePreview");
 const voiceTranscribe = $("#voiceTranscribe"), voiceTranscribeStatus = $("#voiceTranscribeStatus");
 const voiceDraft = $("#voiceDraft"), voiceDraftPanel = $("#voiceDraftPanel");
 let speechCapabilities = null, sttController = null;
+const speechPanel = $("#speechPanel"), speechText = $("#speechText"), speechStatus = $("#speechStatus");
+const speechSend = $("#speechSend"), speechPreview = $("#speechPreview");
+let ttsController = null, speechUrl = null;
+function canSynthesize() {
+  const c = speechCapabilities;
+  return !!(c && c.synthesis === true && c.synthesis_external === true && c.locale === "ru-RU" &&
+    c.synthesis_audio_type === "audio/mpeg" && c.max_synthesis_chars === 500 && window.K01VoiceOutput);
+}
+function speechTextValid() {
+  const text = speechText.value.trim();
+  return text && [...text].length <= 500 && !/[\uD800-\uDFFF]/u.test(text);
+}
+function refreshSpeechButton() {
+  speechSend.disabled = !(gate.active && !speechPanel.hidden && canSynthesize() && speechTextValid() && !ttsController);
+}
+function clearSpeechAudio() {
+  ttsController?.abort(); ttsController = null;
+  speechPreview.pause(); speechPreview.removeAttribute("src"); speechPreview.hidden = true;
+  if (speechUrl) window.URL.revokeObjectURL(speechUrl);
+  speechUrl = null;
+}
+function clearSynthesis() {
+  clearSpeechAudio();
+  speechText.value = ""; speechStatus.textContent = ""; speechPanel.hidden = true;
+  refreshSpeechButton();
+}
+function selectSpeech(text,epoch) {
+  if (!gate.valid(epoch) || currentView !== "chat" || document.hidden) return;
+  clearSynthesis();
+  speechText.value = text; speechPanel.hidden = false;
+  updateSpeechText();
+  speechPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
+}
+function updateSpeechText() {
+  clearSpeechAudio();
+  const count = [...speechText.value.trim()].length;
+  speechStatus.textContent = !canSynthesize() ? "Серверное озвучивание недоступно." :
+    !speechTextValid() ? "Для озвучивания нужен текст до 500 символов ("+count+")." :
+    "Выбрано "+count+" символов. Отправка только с твоего согласия.";
+  refreshSpeechButton();
+}
+speechText.addEventListener("input", updateSpeechText);
+$("#speechClose").addEventListener("click", clearSynthesis);
+speechSend.addEventListener("click", async () => {
+  if (!gate.active || currentView !== "chat" || document.hidden || speechPanel.hidden ||
+      !canSynthesize() || !speechTextValid() || ttsController) return;
+  clearSpeechAudio();
+  const text = speechText.value.trim(), {epoch} = gate.snapshot();
+  const body = JSON.stringify({text,confirm_external:true});
+  if (new Blob([body]).size > 8192) {speechStatus.textContent = "Текст слишком большой."; return;}
+  const controller = new AbortController();
+  ttsController = controller; refreshSpeechButton();
+  const valid = () => gate.valid(epoch) && currentView === "chat" && !document.hidden &&
+    !speechPanel.hidden && speechText.value.trim() === text && ttsController === controller &&
+    !controller.signal.aborted;
+  speechStatus.textContent = "Запрашиваю озвучивание…";
+  try {
+    const response = await fetch("/voice/synthesize",{method:"POST",credentials:"same-origin",
+      cache:"no-store",redirect:"error",signal:controller.signal,
+      headers:{"Content-Type":"application/json",Accept:"audio/mpeg"},body});
+    if (!valid()) {try {void response.body?.cancel().catch(()=>{});} catch (_) {} return;}
+    if (response.status === 401) {showLogin("Сессия истекла. Войди снова."); return;}
+    const audio = await window.K01VoiceOutput.readMp3(response,controller.signal);
+    if (!valid()) return;
+    speechUrl = window.URL.createObjectURL(audio);
+    speechPreview.src = speechUrl; speechPreview.hidden = false;
+    speechStatus.textContent = "Готово. Для прослушивания нажми Play.";
+  } catch (_) {
+    if (valid()) speechStatus.textContent = "Результат не получен. Запрос мог быть обработан. Автоматического повтора нет.";
+  } finally {
+    if (ttsController === controller) {ttsController = null; refreshSpeechButton();}
+  }
+});
 const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 function canTranscribe() {
   const c = speechCapabilities;
@@ -51,7 +124,7 @@ const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
     if (event.state === "ready") { preview.src = event.url; preview.hidden = false; }
     else if (event.state === "idle" || event.state === "error") {
       preview.pause(); preview.removeAttribute("src"); preview.hidden = true;
-      clearVoiceDraft();
+      clearVoiceDraft(); clearSynthesis();
     }
     refreshVoiceButtons();
   },
@@ -79,7 +152,7 @@ voiceTranscribe.addEventListener("click", async () => {
     voiceTranscribeStatus.textContent = "Распознавание через внешний сервис…";
     const data = await api("/voice/transcribe", {method:"POST",
       headers:{"Content-Type":"audio/wav","X-Voice-Confirm":"true"},
-      body:wav, signal:controller.signal});
+      body:wav, signal:controller.signal, redirect:"error"});
     if (!valid()) return;
     if (!data || typeof data.text !== "string" || !data.text.trim() || [...data.text].length > 2000)
       throw new Error("Invalid transcript");
@@ -236,7 +309,7 @@ async function refreshStatus() {
   try {
     const data = await api("/voice/capabilities");
     if (data && gate.valid(epoch)) {
-      speechCapabilities = data; refreshVoiceButtons();
+      speechCapabilities = data; refreshVoiceButtons(); refreshSpeechButton();
       const configured = data.transcription || data.synthesis;
       state("#voiceState", configured ? "Провайдер настроен" : (voice.available ? "Локальная запись" : "Микрофон недоступен"), configured ? "ok" : "muted");
       $("#voiceDetail").textContent = configured ? "Реальная речь требует проверки" : "Серверная речь выключена";
@@ -244,14 +317,20 @@ async function refreshStatus() {
         "Запись остаётся на устройстве до отдельного согласия на распознавание." :
         "Распознавание не настроено или локальный декодер недоступен. Запись остаётся на устройстве.";
     }
-  } catch (_) { if (gate.valid(epoch)) { speechCapabilities = null; refreshVoiceButtons(); state("#voiceState", "Не проверено", "warn"); } }
+  } catch (_) { if (gate.valid(epoch)) { speechCapabilities = null; refreshVoiceButtons(); refreshSpeechButton(); state("#voiceState", "Не проверено", "warn"); } }
 }
 
 const form = $("#chatForm"), input = $("#messageInput"), messages = $("#messages");
-function addMessage(text, kind, scroll = true) {
+function addMessage(text, kind, scroll = true, speakable = false) {
   const article = document.createElement("article"); article.className = "message " + kind;
   const label = document.createElement("small"); label.textContent = kind === "user" ? "ВЫ" : "K-01";
   const body = document.createElement("p"); body.textContent = text; article.append(label, body); messages.append(article);
+  if (speakable && kind === "assistant") {
+    const {epoch} = gate.snapshot();
+    const button = document.createElement("button"); button.type = "button";
+    button.className = "speech-select"; button.textContent = "Выбрать для озвучивания";
+    button.addEventListener("click", () => selectSpeech(text,epoch)); article.append(button);
+  }
   if (scroll) article.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 form.addEventListener("submit", async event => {
@@ -267,7 +346,7 @@ form.addEventListener("submit", async event => {
     const answer = typeof data.answer === "string" ? data.answer : "Сервер вернул пустой ответ.";
     chatHistory.push({role:"user",content:value},{role:"assistant",content:answer});
     while (chatHistory.length > 20) chatHistory.shift();
-    addMessage(answer,"assistant");
+    addMessage(answer,"assistant",true,typeof data.answer === "string" && !!data.answer.trim());
   } catch (error) { if (gate.valid(epoch)) addMessage("Не удалось получить ответ: " + error.message,"assistant"); }
   finally { if (gate.valid(epoch)) { chatBusy = false; send.disabled = false; } }
 });

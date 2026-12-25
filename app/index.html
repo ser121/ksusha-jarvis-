@@ -65,6 +65,16 @@
           <div class="control-row"><button id="voiceUseDraft" type="button">Добавить в поле сообщения</button></div>
         </div>
       </section>
+      <section id="speechPanel" class="control-panel" aria-label="Озвучивание ответа" hidden>
+        <h2>Озвучивание ответа</h2>
+        <p class="muted">Проверь или сократи выбранный текст до 500 символов. Только отдельное согласие отправит этот текст внешнему сервису и может расходовать средства.</p>
+        <label for="speechText">Текст для озвучивания</label>
+        <textarea id="speechText" rows="4"></textarea>
+        <div class="control-row"><button id="speechSend" type="button" disabled>Согласен отправить текст на озвучивание</button><button id="speechClose" type="button">Закрыть и очистить</button></div>
+        <audio id="speechPreview" controls preload="none" hidden></audio>
+        <p id="speechStatus" class="muted" role="status" aria-live="polite"></p>
+        <small class="muted">Готовую запись можно включить вручную. Закрытие не отменяет уже переданный запрос.</small>
+      </section>
     </section>
 
     <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>
@@ -126,6 +136,7 @@
   <script src="./ui-state.js" defer></script>
   <script src="./voice-recorder.js" defer></script>
   <script src="./voice-pcm.js" defer></script>
+  <script src="./voice-output.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

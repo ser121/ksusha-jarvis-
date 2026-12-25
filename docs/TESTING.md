@@ -55,3 +55,8 @@ VPS-секретов или публикации образа.
 
 Для этих действий нужна отдельная согласованная процедура; зелёный CI
 не означает готовность работы на VPS.
+
+MEMORY staged v4: `python -m unittest discover -s tests -p test_memory_attachments.py -v`.
+Synthetic staging/owner scope/limits/CAS/duplicate races, archive, basic
+envelope/size rejection, corrupt snapshot, v4+AGENT bundle, existing HTTP
+links/folders. No attachment HTTP endpoint or real document upload yet.

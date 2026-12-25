@@ -808,3 +808,22 @@ fingerprint теперь нормализует только absent/empty sideca
 включая реальную копию/restore прошёл; manifest format 3 со строгим
 legacy V1/V2 verify и synthetic rollback rehearsal.
 Docker exact SHA подтверждается только результатом runner; не deploy.
+
+Exact [PR #53](https://github.com/ser121/ksusha-jarvis-/pull/53)
+2f90606c9a1bc7647501d43904a6469a80672f7e:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311)
+и [Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364),
+267 Python +99 JS = 366; 18 exact assets; v1/v2→v3 synthetic copy,
+v3 recreate and independent restored v3+AGENT snapshot exact digest match,
+archive/reload/hash verifier. Только runner.
+
+## MEMORY — staged v4 opaque attachment storage
+
+Добавлены explicit new-copy staging, owner/item FK, подтверждение,
+2 MiB/file, 20 MiB/200 entries per owner включая архив, SHA-256, CAS,
+нормализованные имена, базовые envelope checks (без malware scanning).
+Metadata page без BLOB, отдельное exact owner read, inactive parent hides
+bytes, архив/restore, транзакционный quota/duplicate, без HTTP upload,
+UI, внешнего provider или реальных данных. Synthetic v4+AGENT export/verify/
+restore и отказ повреждённого digest/FK/revision/schema проверяются тестами.
+См. [MEMORY_ATTACHMENTS](MEMORY_ATTACHMENTS.md).

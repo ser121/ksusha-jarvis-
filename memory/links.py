@@ -9,7 +9,7 @@ import uuid
 from memory.folder_schema import FOLDER_SCHEMA_VERSION, MAX_REVISION
 from memory.folders import MAX_LIST_LIMIT, _check_page, _check_revision, _audit, FolderStore
 from memory.link_schema import (
-    LINK_SCHEMA_VERSION, LINK_TABLES, LINK_SCHEMA_STATEMENTS,
+    LINK_SCHEMA_VERSION, LINK_COMPATIBLE_VERSIONS, LINK_TABLES, LINK_SCHEMA_STATEMENTS,
     MAX_LINKS_PER_OWNER, tables_for_version, valid_record_id, valid_link_id,
 )
 from memory.sqlite_store import MemoryStore, _database, utc_now
@@ -59,7 +59,7 @@ def _link_db(path):
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=rw",uri=True,timeout=5)) as c:
         c.row_factory=sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
-        if c.execute("PRAGMA user_version").fetchone()[0]!=LINK_SCHEMA_VERSION:
+        if c.execute("PRAGMA user_version").fetchone()[0] not in LINK_COMPATIBLE_VERSIONS:
             raise LinkUnavailable("Links unavailable")
         with c:
             yield c
@@ -74,7 +74,7 @@ class LinkStore:
         with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True)) as c:
             version=c.execute("PRAGMA user_version").fetchone()[0]
             tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-        if version != LINK_SCHEMA_VERSION or tables!=tables_for_version(version):
+        if version not in LINK_COMPATIBLE_VERSIONS or tables!=tables_for_version(version):
             raise LinkUnavailable("Links unavailable")
 
     @staticmethod

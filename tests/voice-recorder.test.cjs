@@ -34,7 +34,9 @@ test("no microphone request until explicit start; stop and reset discard local r
   assert.equal(f.recorder.state, "ready");
   assert.equal(f.states.at(-1).url, "blob:local-fixture");
   assert.ok(f.stopped > 0);
+  assert.equal(f.recorder.blob.size,12);
   f.recorder.reset();
+  assert.equal(f.recorder.blob,null);
   assert.deepEqual(f.revoked, ["blob:local-fixture"]);
   assert.equal(f.recorder.state, "idle");
 });

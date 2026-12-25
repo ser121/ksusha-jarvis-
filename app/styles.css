@@ -181,3 +181,13 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #taskControlPanel .task-control-detail{white-space:pre-wrap;overflow-wrap:anywhere}
 #taskControlPanel h3{margin:12px 0 5px;font-size:13px;color:#bcecff}
 #taskControlPanel .task-list{margin:6px 0}
+
+#agentFilter{width:100%;min-height:44px;background:#132638;color:#d9f6ff;border:1px solid #385c77;border-radius:9px;padding:8px;font-size:16px;margin:6px 0}
+.agent-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:10px 0}
+.agent-totals article{padding:7px 8px;min-width:0;border:1px solid #263e54;border-radius:8px;background:#102234}
+.agent-totals small,.agent-totals b{display:block;overflow-wrap:anywhere;line-height:1.35}
+.agent-totals small{font-size:10px;color:var(--muted)}
+.agent-totals b{font-size:14px;color:#bcecff}
+
+#agentWorkerDetails{white-space:pre-line;overflow-wrap:anywhere}
+#agentWorkerStatus{font-weight:600;color:#bcecff}

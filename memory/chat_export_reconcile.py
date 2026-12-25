@@ -82,7 +82,7 @@ def row_projection(row):
     return mid,cid,data['sequence'],digest,data,provenance
 
 
-def inventory(path):
+def inventory(path, *, include_provenance=False):
     """Strictly supports only the dedicated v1 profile, not ordinary live MEMORY."""
     with closing(sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True)) as db:
         db.execute('PRAGMA query_only=ON');db.execute('PRAGMA trusted_schema=OFF')
@@ -129,6 +129,9 @@ def inventory(path):
                                   for cid in sorted(reconstructed)]}
         encoded=draft.canonical(rebuilt)
         require(len(encoded)<=draft.MAX_DRAFT_BYTES and hmac.compare_digest(hashlib.sha256(encoded).hexdigest(),draft_hash))
+        if include_provenance:
+            return result, {'source_input_sha256':input_hash,'source_selection_sha256':selection_hash,
+                            'reviewed_draft_sha256':draft_hash}
         return result
 
 

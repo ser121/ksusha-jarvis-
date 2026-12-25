@@ -30,7 +30,7 @@ afa2a86cfd4c23bf74be7c8959c8707ec6f63d2b:
 2f90606c9a1bc7647501d43904a6469a80672f7e: [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364) success,
 267 Python +99 JS = 366, 18 assets, v3 synthetic before/recreate/restored
 fixture digest match и archive verifier. Интеграция **4/5 = 80%** для #53.
-[PR #54](https://github.com/ser121/ksusha-jarvis-/pull/54) 43defb1051f5ba6ca3e1bed7d21a3c08c3bf48e5: [CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51773010629), 277 Python +99 JS, v4 synthetic storage/backup. Новый v4 HTTP код отдельно; без UI и нового Docker. Процент установленной системы неизвестен.
+[PR #54](https://github.com/ser121/ksusha-jarvis-/pull/54) 43defb1051f5ba6ca3e1bed7d21a3c08c3bf48e5: [CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51773010629), 277 Python +99 JS, v4 synthetic storage/backup. [PR #55](https://github.com/ser121/ksusha-jarvis-/pull/55) 2fc01b0bceadab4fc963ba15a8fa76660b625a6d: [CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51776694677), 285 Python +99 JS, закрытый HTTP. Новый PWA v4 проходит synthetic Chromium, без нового Docker/Safari iPhone. Процент установленной системы неизвестен.
 
 ## Как читать проценты
 
@@ -66,7 +66,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | Модуль | Готовность кода | Критерии (1 / ½ / 0) |
 |---|---:|---|
 | CORE | **80%** | 1 сменяемый адаптер и named провайдеры; 1 mock/loopback HTTP contract, timeout/limits; 1 отбор подтверждённого контекста MEMORY; ½ долговременная личность и контекст в длинном диалоге; ½ выбранная реально доступная модель/локальное inference и перенос личности между провайдерами |
-| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, и staged v4 attachment storage, и закрытый HTTP, но нет attachment PWA UI |
+| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, и staged v4 attachment storage, и закрытый HTTP, и attachment PWA на synthetic Chromium, но нет full on-device/real-files verification |
 | AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, но нет полного pause/resume/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика, priority/dependency planner |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
 | VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
@@ -87,7 +87,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | Модуль | Проверенная база #53 | Что требуется дальше |
 |---|---|---|
 | CORE | Mock HTTP/loopback, отключённый без ключа | Реальная модель/регион и независимость |
-| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | v4 PWA + exact Docker, полная пользовательская память |
+| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | v4 exact Docker и реальный iPhone, полная пользовательская память |
 | AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner | Длительный worker, pause/resume, dependencies |
 | TOOLS | Три read-only tool и отказ неподдерживаемым | Расширение инструментов, granular policy |
 | VOICE | Mock STT/TTS, speaker routing policy и UI, disabled by default | Реальный русский голос/микрофон |

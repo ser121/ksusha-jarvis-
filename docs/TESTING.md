@@ -62,3 +62,5 @@ envelope/size rejection, corrupt snapshot, v4+AGENT bundle, existing HTTP
 links/folders. Storage-stage tests do not upload real documents.
 
 Attachment HTTP: `python -m unittest discover -s tests -p test_memory_attachment_http.py -v` — loopback synthetic auth, stream bound/timeout, CAS, quota, digest corruption, opaque download, v1–3 compatibility. SW exclusion in ui-state.test.cjs.
+
+Attachment PWA: `node --test tests/memory-attachments.test.cjs` (strict scope/result, no read before confirm, stale cleanup, SHA-256/download/header). Optional real synthetic Chromium smoke: `python scripts/attachment_browser_smoke.py --chromium /path/to/chromium`. No physical iPhone or real user files.

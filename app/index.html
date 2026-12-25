@@ -134,7 +134,7 @@
         <p id="neuralCameraStatus" class="muted">Поворот 0° · Масштаб 100%</p>
         <div class="control-row neural-controls"><button id="neuralLeft" type="button" aria-label="Повернуть карту влево">↶</button><button id="neuralRight" type="button" aria-label="Повернуть карту вправо">↷</button><button id="neuralZoomOut" type="button" aria-label="Отдалить карту">−</button><button id="neuralZoomIn" type="button" aria-label="Приблизить карту">＋</button><button id="neuralReset" type="button">Сбросить</button><button id="neuralList" type="button">К списку</button></div>
         <p id="neuralHighlights" class="muted" role="status" aria-live="polite"></p>
-        <p class="muted">Декоративная карта категорий, не вычисления нейросети. Узел открывает список по типу и очищает поиск. Папки доступны после согласованной миграции базы v2; вложения-файлы пока не поддерживаются.</p>
+        <p class="muted">Декоративная карта категорий, не вычисления нейросети. Узел открывает список по типу и очищает поиск. Папки доступны после согласованной миграции базы v2; вложения доступны внутри редактора записи после согласованной миграции v4.</p>
       </section>
       <label class="search-box"><span>⌕</span><input id="memorySearch" type="search" maxlength="256" placeholder="Найти запись в памяти..." autocomplete="off"></label>
       <div class="section-heading"><span>ВЕТВИ ПАМЯТИ</span><span class="muted" id="memoryCount">Не загружено</span></div>
@@ -163,7 +163,7 @@
           <pre id="editConfirmText" class="review-content"></pre>
           <div class="control-row"><button id="editConfirm" type="button" disabled>Подтвердить сохранение</button><button id="editCancelConfirm" type="button">Не сохранять</button></div>
         </div>
-        <div class="control-row"><button id="linksOpen" type="button" disabled>Связанные записи</button></div>
+        <div class="control-row"><button id="linksOpen" type="button" disabled>Связанные записи</button><button id="attachmentsOpen" type="button" disabled aria-controls="attachmentsPanel">Вложения</button></div>
         <section id="linksPanel" class="control-panel" aria-labelledby="linksTitle" hidden>
           <div class="avatar-stage-head"><h2 id="linksTitle">Связанные записи</h2><button id="linksClose" class="folder-close" type="button">Закрыть связи</button></div>
           <p id="linksSource" class="folder-trail"></p><p class="muted">Только подтверждённые тобой связи. Архивируется связь, а не сама запись. Закрытие не отменяет отправленный запрос.</p>
@@ -178,6 +178,23 @@
               <div class="control-row"><button id="linksPickerPrev" type="button">‹ Назад</button><button id="linksPickerNext" type="button">Далее ›</button></div>
             </div>
             <div id="linksConfirmPanel" class="folder-confirm" hidden><p id="linksConfirmText"></p><div class="control-row"><button id="linksConfirm" type="button" disabled>Подтвердить изменение связи</button><button id="linksCancel" type="button">Отмена</button></div></div>
+          </div>
+        </section>
+
+        <section id="attachmentsPanel" class="control-panel" aria-labelledby="attachmentsTitle" hidden>
+          <div class="avatar-stage-head"><h2 id="attachmentsTitle">Вложения записи</h2><button id="attachmentsClose" class="folder-close" type="button">Закрыть</button></div>
+          <p id="attachmentsSource" class="folder-trail"></p>
+          <p class="muted">Файлы хранятся вместе с записью, не открываются автоматически и не отправляются ИИ-провайдеру. Закрытие не отменяет отправленный запрос.</p>
+          <p id="attachmentsStatus" class="muted" role="status" aria-live="polite"></p>
+          <div id="attachmentsControls" hidden>
+            <div class="control-row"><button id="attachmentsActive" type="button">Активные</button><button id="attachmentsArchived" type="button">Архив</button><button id="attachmentsRefresh" type="button">Обновить</button></div>
+            <div id="attachmentsPick" class="attachment-picker">
+              <label class="attachment-file-select" for="attachmentsFile"><span>＋ Выбрать файл</span><input id="attachmentsFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png,text/plain" disabled></label>
+              <small class="muted">PDF, JPEG, PNG или TXT · до 2 МиБ. Выбор сам по себе ничего не отправляет. Всего до 20 МиБ / 200 файлов, включая архив.</small>
+            </div>
+            <div id="attachmentsList"></div>
+            <div class="control-row"><button id="attachmentsPrev" type="button">‹ Назад</button><button id="attachmentsNext" type="button">Далее ›</button></div>
+            <div id="attachmentsConfirmPanel" class="folder-confirm" hidden><p id="attachmentsConfirmText"></p><div class="control-row"><button id="attachmentsConfirm" type="button" disabled>Подтвердить действие</button><button id="attachmentsCancel" type="button">Отмена</button></div></div>
           </div>
         </section>
         <div class="control-row"><button id="editReload" type="button" disabled>Загрузить заново (сбросить черновик)</button><button id="editClose" type="button">Закрыть</button></div>
@@ -264,6 +281,7 @@
   <script src="./voice-output.js" defer></script>
   <script src="./memory-edit.js" defer></script>
   <script src="./memory-links.js" defer></script>
+  <script src="./memory-attachments.js" defer></script>
   <script src="./avatar-stage.js" defer></script>
   <script src="./avatar-fixture.js" defer></script>
   <script src="./avatar-glb.js" defer></script>

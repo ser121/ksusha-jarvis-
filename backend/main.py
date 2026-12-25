@@ -558,6 +558,16 @@ def search_memory_v2(q: str, limit: int = 20):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
+@app.get("/v2/memory/search/ranked", dependencies=[Depends(require_api_token)])
+def ranked_search_memory_v2(q: str, limit: int = 20):
+    try:
+        return get_memory_store().ranked_search_items(
+            MEMORY_PROFILE_ID, q, include_shared=False, limit=limit,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
 @app.get("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
 def list_memory_suggestions(status: Literal["pending", "approved", "rejected"] = "pending"):
     return get_memory_store().list_suggestions(MEMORY_PROFILE_ID, status=status)

@@ -14,6 +14,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from memory.ranked_search import (
+    MAX_RANKED_CANDIDATES, MAX_KEY_CHARS, MAX_TITLE_CHARS, MAX_BODY_CHARS,
+    query_terms, rank_candidates,
+)
+
 
 DEFAULT_DB_PATH = Path(__file__).with_name("memory.sqlite3")
 LEGACY_JSON_PATH = Path(__file__).with_name("data.json")
@@ -375,11 +380,15 @@ class MemoryStore:
         limit: int = 20,
     ) -> list[dict]:
         """Search active memory by all query terms across key, title and JSON content."""
-        terms = [term.casefold() for term in query.split() if term.strip()]
-        if not terms:
-            return []
         if limit < 1 or limit > 100:
             raise ValueError("Search limit must be between 1 and 100")
+        if len(query) > 512:
+            raise ValueError("Literal query must be at most 512 characters")
+        terms = list(dict.fromkeys(term.casefold() for term in query.split() if term.strip()))
+        if len(terms) > 24:
+            raise ValueError("Literal query must contain at most 24 terms")
+        if not terms:
+            return []
         profiles = [profile_id]
         if include_shared and profile_id != "shared":
             profiles.append("shared")
@@ -388,10 +397,11 @@ class MemoryStore:
         params: list[Any] = [*profiles]
         for term in terms:
             conditions.append(
-                "(k01_casefold(coalesce(item_key, '')) LIKE ? OR "
-                "k01_casefold(title) LIKE ? OR k01_casefold(content_json) LIKE ?)"
+                "(k01_casefold(coalesce(item_key, '')) LIKE ? ESCAPE '!' OR "
+                "k01_casefold(title) LIKE ? ESCAPE '!' OR k01_casefold(content_json) LIKE ? ESCAPE '!')"
             )
-            pattern = f"%{term}%"
+            escaped = term.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            pattern = f"%{escaped}%"
             params.extend([pattern, pattern, pattern])
         params.append(limit)
         sql = (
@@ -403,6 +413,56 @@ class MemoryStore:
         with _database(self.db_path) as connection:
             rows = connection.execute(sql, params).fetchall()
         return [self._item_from_row(row) for row in rows]
+
+    def ranked_search_items(
+        self, profile_id: str, query: str, *, include_shared: bool = False, limit: int = 20
+    ) -> dict:
+        """Local lexical ranking, scoped before indexing; no schema mutation."""
+        if limit < 1 or limit > 100:
+            raise ValueError("Search limit must be between 1 and 100")
+        terms = query_terms(query)
+        if not terms:
+            return {"items": [], "engine": "none", "indexed_count": 0, "active_total": None, "truncated": False}
+        profiles = [profile_id]
+        if include_shared and profile_id != "shared":
+            profiles.append("shared")
+        placeholders = ",".join("?" for _ in profiles)
+        scope = "profile_id IN (" + placeholders + ") AND status='active'"
+
+        with _database(self.db_path) as connection:
+            # Consistent read snapshot: no writes or durable full-text tables.
+            connection.execute("BEGIN")
+            active_total = connection.execute(
+                "SELECT COUNT(*) FROM memory_items WHERE " + scope, profiles
+            ).fetchone()[0]
+            rows = connection.execute(
+                f"""SELECT id, substr(item_key,1,{MAX_KEY_CHARS}) AS item_key,
+                    substr(title,1,{MAX_TITLE_CHARS}) AS title,
+                    substr(content_json,1,{MAX_BODY_CHARS}) AS body, status, valid_until,
+                    (length(coalesce(item_key,''))>{MAX_KEY_CHARS}
+                     OR length(title)>{MAX_TITLE_CHARS}
+                     OR length(content_json)>{MAX_BODY_CHARS}) AS field_truncated
+                    FROM memory_items WHERE """ + scope
+                + " ORDER BY updated_at DESC, importance DESC, id LIMIT ?",
+                (*profiles, MAX_RANKED_CANDIDATES),
+            ).fetchall()
+            ranked = rank_candidates([dict(row) for row in rows], terms, limit)
+            ids = ranked.pop("ids")
+            items = {}
+            if ids:
+                selected = connection.execute(
+                    "SELECT * FROM memory_items WHERE " + scope + " AND id IN ("
+                    + ",".join("?" for _ in ids) + ")",
+                    (*profiles, *ids),
+                ).fetchall()
+                items = {row["id"]: self._item_from_row(row) for row in selected}
+            return {
+                "items": [items[item_id] for item_id in ids if item_id in items],
+                "engine": ranked["engine"],
+                "indexed_count": ranked["indexed_count"],
+                "active_total": active_total,
+                "truncated": ranked["truncated"] or active_total > len(rows),
+            }
 
     @staticmethod
     def _item_from_row(row: sqlite3.Row) -> dict:

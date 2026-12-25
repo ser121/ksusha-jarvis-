@@ -143,7 +143,7 @@ class RealHttpTests(unittest.TestCase):
     def test_all_private_route_families_require_auth_and_no_store(self):
         cases = [
             ("GET","/auth/session",None), ("GET","/memory",None), ("GET","/v2/memory",None),
-            ("GET","/v2/memory/search?q=fixture",None), ("GET","/agent/tools",None),
+            ("GET","/v2/memory/search?q=fixture",None), ("GET","/v2/memory/search/ranked?q=fixture",None), ("GET","/agent/tools",None),
             ("GET","/agent/tasks",None), ("GET","/voice/capabilities",None),
             ("POST","/chat",{"message":"fixture"}),
             ("POST","/agent/tasks",{"tool":"clock.now","arguments":{}}),
@@ -181,6 +181,11 @@ class RealHttpTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertEqual(headers.get("Cache-Control"),"no-store")
         self.assertEqual([item["id"] for item in items],[self.current])
+        status, headers, ranked = request(self.port,"/v2/memory/search/ranked?"+query)
+        self.assertEqual(status,200)
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        self.assertEqual([item["id"] for item in ranked["items"]],[self.current])
+        self.assertIn(ranked["engine"],("fts5","unicode-fallback"))
         status, headers, result = request(self.port,"/chat",method="POST",body={"message":"Проект"})
         self.assertEqual(status,200)
         self.assertEqual(result["answer"],"synthetic model answer")

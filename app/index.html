@@ -231,11 +231,32 @@
     <section class="view" id="workView" aria-labelledby="workTitle" hidden>
       <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
       <div class="work-card"><div><p class="eyebrow">ACTIVE PROJECT</p><h2>K-01 · Джарвис</h2><p class="muted">Собственное ядро личного ассистента</p></div><span class="project-mark">K·01</span></div>
+      <section id="agentWorkerPanel" class="control-panel" aria-labelledby="agentWorkerTitle">
+        <h2 id="agentWorkerTitle">Локальный исполнитель</h2>
+        <p id="agentWorkerStatus" role="status" aria-live="polite">Не проверено</p>
+        <p id="agentWorkerDetails" class="muted task-control-detail"></p>
+        <p class="muted">Это наблюдение последнего запуска, а не проверка живого процесса. Даже сообщение об остановке не подтверждает, что конкретный исполнитель остановлен. Из приложения служба не запускается.</p>
+        <div class="control-row"><button id="agentWorkerRefresh" type="button">Проверить состояние</button></div>
+      </section>
       <div class="section-heading"><span>ОЧЕРЕДЬ AGENT</span><span class="muted" id="agentStatus" role="status">Не загружено</span></div>
       <div class="control-panel">
         <p class="muted">Безопасные локальные задачи. Добавление и запуск выполняются только по твоему действию.</p>
         <div class="control-row"><button id="agentAdd" type="button">Задача: время</button><button id="agentRun" type="button">Выполнить одну</button><button id="agentRefresh" type="button">Обновить</button></div>
+        <p id="agentQueueObserved" class="muted"></p>
+        <div id="agentTotals" class="agent-totals" hidden aria-label="Счётчики очереди"></div>
+        <div id="agentPageFields" hidden>
+          <label for="agentFilter">Фильтр задач</label><select id="agentFilter">
+            <option value="all">Все</option><option value="queued">В очереди</option><option value="running">Выполняются</option>
+            <option value="succeeded">Успешные</option><option value="failed">Ошибки</option><option value="cancelled">Отменённые</option>
+            <option value="paused">На паузе</option><option value="blocked">Заблокированы</option><option value="waiting">Ждут зависимости</option>
+            <option value="due">Срок наступил</option><option value="eligible">Готовы к захвату</option>
+          </select>
+          <p class="muted">Счётчики пересекаются. Готовность к захвату — не обещание запуска. Страницы по ID; данные могут измениться между запросами.</p>
+        </div>
+        <div id="agentLegacyPanel" hidden><p class="muted">Для наблюдения нужна отдельно согласованная копия v3. Старый ручной список (до 50 последних задач) передаёт в браузер также аргументы и результаты, но здесь они не отображаются. Открывай его только если тебе нужен прежний режим.</p>
+          <div class="control-row"><button id="agentLegacyOpen" type="button">Открыть старый список</button></div></div>
         <div id="agentTaskList" class="task-list" aria-live="polite"></div>
+        <div id="agentPageControls" class="control-row" hidden><button id="agentPageFirst" type="button">Первая страница</button><button id="agentPageNext" type="button">Следующая страница</button></div>
       </div>
       <section id="taskControlPanel" class="control-panel" aria-labelledby="taskControlHeading" hidden>
         <h2 id="taskControlHeading">Управление задачей</h2>
@@ -259,14 +280,14 @@
       </section>
       <section id="reminderPanel" class="control-panel" aria-labelledby="reminderTitle">
         <h2 id="reminderTitle">Напоминания K-01</h2>
-        <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone и постоянный runner не включены.</p>
+        <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone не включены; состояние локального исполнителя проверяется выше.</p>
         <label for="reminderText">О чём напомнить</label><input id="reminderText" type="text" maxlength="480" autocomplete="off" disabled placeholder="Например, проверить проект">
         <label for="reminderDue">Дата и время (местное время устройства)</label><input id="reminderDue" type="datetime-local" disabled>
         <div class="control-row"><button id="reminderPrepare" type="button" disabled>Проверить время</button><button id="reminderRefresh" type="button">Обновить</button></div>
         <div id="reminderConfirmPanel" class="folder-confirm" hidden><p id="reminderConfirmText"></p><div class="control-row"><button id="reminderConfirm" type="button" disabled>Подтвердить</button><button id="reminderCancelConfirm" type="button">Отмена</button></div></div>
         <p id="reminderStatus" class="muted" role="status" aria-live="polite"></p><div id="reminderList" class="task-list"></div>
       </section>
-      <div class="notice"><b>Безопасность</b><p>Постоянный фоновый runner не включён. Этот интерфейс не запускает SSH-команды, покупки или внешние действия.</p></div>
+      <div class="notice"><b>Безопасность</b><p>Этот интерфейс не включает фоновый исполнитель и не запускает SSH-команды, покупки или внешние действия.</p></div>
     </section>
 
     <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
@@ -310,6 +331,7 @@
   <script src="./folder-browser.js" defer></script>
   <script src="./reminder-ui.js" defer></script>
   <script src="./agent-controls.js" defer></script>
+  <script src="./agent-status.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

@@ -57,6 +57,12 @@ def run(browser,w,h,version,screenshots=None):
             page.locator("#loginPassword").fill(PASSWORD);page.locator("#loginForm button").click()
             expect(page.locator("#mainApp")).to_be_visible(timeout=10000)
             page.locator('.nav-item[data-view=work]').click()
+            if version in (0,2):
+                expect(page.locator("#agentLegacyOpen")).to_be_enabled(timeout=10000)
+                page.locator("#agentLegacyOpen").click()
+            else:
+                expect(page.locator("#agentFilter")).to_be_visible(timeout=10000)
+                page.locator("#agentFilter").select_option("due")
             row=page.locator("#agentTaskList article").filter(has=page.get_by_text("Текущее время",exact=True))
             expect(row).to_have_count(1,timeout=10000)
             row.get_by_role("button",name="Управлять",exact=True).click()
@@ -167,6 +173,7 @@ def run(browser,w,h,version,screenshots=None):
             assert store.get(target)["status"]=="succeeded",store.get(target)
             assert len(run_requests)==2
             # A staged draft is cleared on switching sections, not applied.
+            page.locator("#agentFilter").select_option("queued")
             future=page.locator("#agentTaskList article").filter(has=page.get_by_text("memory.search_count",exact=True)).filter(has=page.get_by_role("button",name="Управлять",exact=True)).first
             future.get_by_role("button",name="Управлять",exact=True).click()
             expect(page.locator("#taskControlMeta")).to_contain_text("версия 0")

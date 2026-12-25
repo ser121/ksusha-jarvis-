@@ -7,7 +7,8 @@ const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logout
 const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
-let agentCancelButtons=[];
+let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
+const agentStatusAPI=window.K01AgentStatus;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -186,7 +187,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkSe
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     resetNeuralCamera();closeAvatarMode();voice.reset();
-    if(currentView==="work"){taskControls.close();reminders.close();agentCancelButtons=[];agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
+    if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
@@ -194,12 +195,12 @@ document.addEventListener("visibilitychange", () => {
     syncAvatarStage();renderNeuralMap();
     if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}
     else if(gate.active&&currentView==="memory"){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
-    else if(gate.active&&currentView==="work"){void loadTasks();reminders.open();}
+    else if(gate.active&&currentView==="work"){void openAgentWork();}
   }
 });
 
 function resetPrivate() {
-  taskControls.close();reminders.close();realFolderBrowser.close();agentCancelButtons=[];
+  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -303,7 +304,7 @@ function showView(name) {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
-  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();agentCancelButtons=[];agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}
+  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();}
   currentView = name; syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
@@ -313,7 +314,7 @@ function showView(name) {
   $("#"+name+"View").scrollTop=0;
   window.scrollTo({top:0, behavior:"auto"});
   if (gate.active && name === "memory") void loadMemory();
-  if (gate.active && name === "work") {void loadTasks();reminders.open();}
+  if (gate.active && name === "work") {void openAgentWork();}
 }
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view)));
 
@@ -795,63 +796,166 @@ $("#reviewOpen").addEventListener("click", () => {
 $("#reviewRefresh").addEventListener("click", () => { if (reviewIsActive() && !reviewBusy) void loadReview(); });
 $("#reviewClose").addEventListener("click", clearSuggestionReview);
 
+function agentVisible(){return gate.active&&currentView==="work"&&!document.hidden;}
+async function openAgentWork(){
+  const {epoch}=gate.snapshot(),attempt=agentAttempt;
+  await loadWorkerObservation();
+  if(gate.valid(epoch)&&agentVisible()&&attempt===agentAttempt)await loadTasks();
+}
 function setAgentButtons(disabled) {
-  const locked=disabled||taskControls.opened;
-  ["#agentAdd","#agentRun"].forEach(sel=>{$(sel).disabled=locked;});
-  $("#agentRefresh").disabled=disabled;
-  for(const button of agentCancelButtons)button.disabled=locked;
+  const locked=disabled||taskControls.opened||!!agentRead||!!workerRead;
+  ["#agentAdd","#agentRun"].forEach(sel=>{$(sel).disabled=locked||!agentReady;});
+  $("#agentRefresh").disabled=disabled||!!workerRead;
+  $("#agentFilter").disabled=disabled||taskControls.opened||!!workerRead||(!agentPage?.available&&!agentRead);
+  $("#agentPageFirst").disabled=locked||!agentPage?.available||agentPage.after===null;
+  $("#agentPageNext").disabled=locked||!agentPage?.available||!agentPage.next_after;
+  $("#agentLegacyOpen").disabled=locked||agentLegacySchema===null;
+  $("#agentWorkerRefresh").disabled=!!workerRead||!!agentRead||disabled||taskControls.opened;
+  for(const button of agentCancelButtons)button.disabled=locked||!agentReady;
+}
+function clearAgentObservation(){
+  agentRead?.abort();agentRead=null; workerRead?.abort();workerRead=null; agentAttempt++;
+  agentPage=null;agentFilter="all";agentLegacySchema=null;agentLegacyAllowed=false;agentReady=false;agentCancelButtons=[];
+  $("#agentTaskList").replaceChildren();$("#agentStatus").textContent="Не загружено";
+  $("#agentQueueObserved").textContent="";$("#agentTotals").replaceChildren();$("#agentTotals").hidden=true;
+  $("#agentPageFields").hidden=true;$("#agentPageControls").hidden=true;$("#agentFilter").value="all";$("#agentLegacyPanel").hidden=true;
+  $("#agentWorkerStatus").textContent="Не проверено";$("#agentWorkerDetails").textContent="";
+}
+function localAgentTime(stamp){return new Date(stamp).toLocaleString("ru-RU");}
+async function loadWorkerObservation(){
+  if(!agentVisible())return;
+  workerRead?.abort();const controller=new AbortController();workerRead=controller;
+  const {epoch}=gate.snapshot();const valid=()=>workerRead===controller&&!controller.signal.aborted&&gate.valid(epoch)&&agentVisible();
+  $("#agentWorkerStatus").textContent="Проверка…";$("#agentWorkerDetails").textContent="";setAgentButtons(agentBusy);
+  try{
+    const data=await api("/agent/worker/status",{signal:controller.signal,redirect:"error"},agentStatusAPI.MAX_STATUS_BYTES);
+    if(!valid())return;
+    const obs=agentStatusAPI.validateObservation(data);
+    $("#agentWorkerStatus").textContent=agentStatusAPI.OBSERVATION_LABELS[obs.observation];
+    const parts=["Наблюдение: "+localAgentTime(obs.observed_at)];
+    if(!obs.available)parts.push("Схема v"+obs.schema_version+". Требуется отдельно согласованная копия v3.");
+    if(obs.heartbeat){
+      const h=obs.heartbeat;
+      parts.push("Heartbeat: "+localAgentTime(h.heartbeat_at),"Начало запуска: "+localAgentTime(h.started_at),
+        "Тики: "+h.ticks+" · успехов: "+h.succeeded+" · ошибок: "+h.failed+" · без задач: "+h.idle,
+        "Последний итог: "+agentStatusAPI.OUTCOME_LABELS[h.last_outcome]);
+    }
+    $("#agentWorkerDetails").textContent=parts.join("\n");
+  }catch(_){if(valid()){$("#agentWorkerStatus").textContent="Наблюдение недоступно";$("#agentWorkerDetails").textContent="Нет подтверждённых сведений о состоянии исполнителя.";}}
+  finally{if(workerRead===controller){workerRead=null;setAgentButtons(agentBusy);}}
 }
 function renderTasks(tasks) {
-  const list = $("#agentTaskList"); list.replaceChildren(); agentCancelButtons=[];
-  if (!tasks.length) { const el=document.createElement("p"); el.className="muted"; el.textContent="Очередь пуста."; list.append(el); }
-  for (const task of tasks) {
-    const row=document.createElement("article"); row.className="task-row";
-    const title=document.createElement("b"); title.textContent=task.tool === "clock.now" ? "Текущее время" : task.tool==="reminder.local"?"Локальное напоминание":task.tool;
-    const status=document.createElement("small"); status.textContent=taskLabels[task.status] || "Неизвестный статус";
+  const list=$("#agentTaskList");list.replaceChildren();agentCancelButtons=[];
+  if(!tasks.length){const el=document.createElement("p");el.className="muted";el.textContent="Нет задач на этой странице.";list.append(el);}
+  for(const task of tasks){
+    const row=document.createElement("article");row.className="task-row";
+    const title=document.createElement("b");title.textContent=task.tool==="clock.now"?"Текущее время":task.tool==="reminder.local"?"Локальное напоминание":task.tool;
+    const status=document.createElement("small");status.textContent=taskLabels[task.status]||"Неизвестный статус";
     row.append(title,status);
-    if (task.result) { const result=document.createElement("small"); result.textContent=textValue(task.result); row.append(result); }
-    if (task.status === "queued") {
+    const detail=document.createElement("small");
+    const notes=["Срок: "+localAgentTime(task.due_at)];
+    if(task.is_due===true)notes.push("Срок наступил");
+    if(task.priority!==undefined)notes.push(["Обычный","Повышенный","Высокий"][task.priority]+" приоритет");
+    if(task.paused)notes.push("На паузе");
+    if(task.dependency_state==="waiting")notes.push("Ждёт предшественников");
+    if(task.dependency_state==="blocked")notes.push("Заблокирована");
+    if(task.dependency_state==="ready")notes.push("Зависимости готовы");
+    detail.textContent=notes.join(" · ");
+    const id=document.createElement("small");id.textContent="ID: "+task.id;
+    row.append(detail,id);
+    if(task.status==="queued"){
       const rowActions=document.createElement("div");rowActions.className="control-row";
       const {epoch}=gate.snapshot(),attempt=agentAttempt;
+      const valid=()=>agentReady&&!agentRead&&!workerRead&&!agentBusy&&!taskControls.opened&&gate.valid(epoch)&&attempt===agentAttempt&&agentVisible();
       if(window.K01AgentControls.uuid(task.id)&&window.K01AgentControls.tool(task.tool)){
         const control=document.createElement("button");control.type="button";control.textContent="Управлять";
-        control.addEventListener("click",()=>{if(!agentBusy&&gate.valid(epoch)&&attempt===agentAttempt&&currentView==="work"&&!document.hidden)void taskControls.open({id:task.id,tool:task.tool,epoch});});
-        rowActions.append(control);
+        control.addEventListener("click",()=>{if(valid())void taskControls.open({id:task.id,tool:task.tool,epoch});});
+        agentCancelButtons.push(control);rowActions.append(control);
       }
-      const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить";cancel.disabled=agentBusy||taskControls.opened;
-      cancel.addEventListener("click", () => {if(gate.valid(epoch)&&attempt===agentAttempt)void agentAction("/agent/tasks/"+encodeURIComponent(task.id), {method:"DELETE"});});
-      agentCancelButtons.push(cancel);rowActions.append(cancel);row.append(rowActions);
+      if(task.tool!=="reminder.local"){
+        const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить";
+        cancel.addEventListener("click",()=>{if(valid())void agentAction("/agent/tasks/"+encodeURIComponent(task.id),{method:"DELETE"});});
+        agentCancelButtons.push(cancel);rowActions.append(cancel);
+      }else{
+        const reminderNotice=document.createElement("small");reminderNotice.textContent="Отмена — в разделе напоминаний, с подтверждением.";row.append(reminderNotice);
+      }
+      if(rowActions.children.length)row.append(rowActions);
     }
     list.append(row);
   }
 }
-async function loadTasks() {
-  if(currentView!=="work"||document.hidden)return;
-  taskControls.close();
-  const {epoch}=gate.snapshot(), attempt=++agentAttempt;
-  $("#agentTaskList").replaceChildren();agentCancelButtons=[];
-  $("#agentStatus").textContent="Загрузка…";
-  try {
-    const data=await api("/agent/tasks");
-    if (!gate.valid(epoch)||attempt!==agentAttempt||currentView!=="work"||document.hidden) return;
-    if (!Array.isArray(data)) throw new Error("Некорректный ответ очереди.");
-    renderTasks(data); $("#agentStatus").textContent=russianCount(data.length,"задача","задачи","задач");
-  } catch (error) {
-    if (!gate.valid(epoch)||attempt!==agentAttempt||currentView!=="work"||document.hidden) return;
-    $("#agentTaskList").replaceChildren(); $("#agentStatus").textContent=error.message||"Очередь недоступна";
+function renderQueueTotals(totals){
+  const grid=$("#agentTotals");grid.replaceChildren();
+  for(const key of agentStatusAPI.FILTERS){
+    const card=document.createElement("article"),label=document.createElement("small"),count=document.createElement("b");
+    label.textContent=agentStatusAPI.FILTER_LABELS[key];count.textContent=String(totals[key]);card.append(label,count);grid.append(card);
   }
+  grid.hidden=false;
+}
+async function loadTasks(after=null){
+  if(!agentVisible()||workerRead)return;
+  taskControls.close();agentRead?.abort();
+  const controller=new AbortController();agentRead=controller;
+  const {epoch}=gate.snapshot(),attempt=++agentAttempt,scope=agentFilter;
+  const valid=()=>agentRead===controller&&!controller.signal.aborted&&attempt===agentAttempt&&gate.valid(epoch)&&agentVisible();
+  agentPage=null;agentReady=false;agentLegacySchema=null;
+  $("#agentTaskList").replaceChildren();agentCancelButtons=[];$("#agentTotals").replaceChildren();$("#agentTotals").hidden=true;
+  $("#agentQueueObserved").textContent="";$("#agentLegacyPanel").hidden=true;$("#agentPageControls").hidden=true;
+  $("#agentStatus").textContent="Загрузка…";setAgentButtons(agentBusy);
+  try{
+    const url="/agent/queue/page?filter="+encodeURIComponent(scope)+(after===null?"":"&after="+encodeURIComponent(after));
+    const data=await api(url,{signal:controller.signal,redirect:"error"},agentStatusAPI.MAX_PAGE_BYTES);
+    if(!valid())return;
+    agentPage=agentStatusAPI.validateQueuePage(data,scope,after);
+    $("#agentQueueObserved").textContent="Наблюдение: "+localAgentTime(agentPage.observed_at);
+    if(!agentPage.available){
+      agentLegacySchema=agentPage.schema_version;
+      $("#agentPageFields").hidden=true;$("#agentLegacyPanel").hidden=false;
+      $("#agentStatus").textContent="Нужна схема v3; текущая v"+agentLegacySchema;
+      if(!agentLegacyAllowed){reminders.close();return;}
+      const legacy=await api("/agent/tasks",{signal:controller.signal,redirect:"error"},agentStatusAPI.MAX_LEGACY_BYTES);
+      if(!valid())return;
+      renderTasks(agentStatusAPI.projectLegacy(legacy,agentLegacySchema));
+      $("#agentStatus").textContent="Старый ручной список: "+legacy.length+" (до 50 последних)";
+      agentReady=true;reminders.open();return;
+    }
+    agentLegacyAllowed=false;$("#agentPageFields").hidden=false;$("#agentPageControls").hidden=false;
+    renderQueueTotals(agentPage.totals);
+    renderTasks(agentPage.items);
+    $("#agentStatus").textContent="На странице: "+agentPage.items.length+" · по фильтру: "+agentPage.totals[scope];
+    agentReady=true;reminders.open();
+  }catch(_){
+    if(!valid())return;
+    agentPage=null;agentReady=false;agentLegacySchema=null;agentLegacyAllowed=false;agentCancelButtons=[];reminders.close();
+    $("#agentTaskList").replaceChildren();$("#agentTotals").replaceChildren();$("#agentTotals").hidden=true;
+    $("#agentPageControls").hidden=true;$("#agentPageFields").hidden=true;$("#agentLegacyPanel").hidden=true;
+    $("#agentQueueObserved").textContent="";$("#agentStatus").textContent="Наблюдение очереди недоступно. Нет подтверждённых данных.";
+  }finally{if(agentRead===controller){agentRead=null;setAgentButtons(agentBusy);}}
 }
 async function agentAction(path, options) {
-  const {epoch}=gate.snapshot();
-  if (agentBusy||taskControls.opened||!gate.valid(epoch)||currentView!=="work"||document.hidden) return;
-  agentBusy=true; setAgentButtons(true);
-  try { const result=await api(path,options); if (result&&gate.valid(epoch)&&currentView==="work"&&!document.hidden) {await loadTasks();if(path==="/agent/tasks/run-one"||options.method==="DELETE")reminders.refresh();} }
-  catch (error) { if (gate.valid(epoch)) $("#agentStatus").textContent=error.message; }
-  finally { if (gate.valid(epoch)) { agentBusy=false; setAgentButtons(false); } }
+  const {epoch}=gate.snapshot(),attempt=agentAttempt;
+  if(agentBusy||agentRead||workerRead||!agentReady||taskControls.opened||!gate.valid(epoch)||!agentVisible())return;
+  const valid=()=>gate.valid(epoch)&&agentVisible()&&attempt===agentAttempt;
+  agentBusy=true;setAgentButtons(true);
+  try {const result=await api(path,{...options,redirect:"error"},agentStatusAPI.MAX_LEGACY_BYTES);if(result&&valid()){await loadTasks();if(path==="/agent/tasks/run-one"||options.method==="DELETE")reminders.refresh();}}
+  catch(_){if(valid()){agentReady=false;$("#agentStatus").textContent="Результат действия не подтверждён. Проверь очередь вручную.";}}
+  finally{if(gate.valid(epoch)){agentBusy=false;setAgentButtons(false);}}
 }
-$("#agentAdd").addEventListener("click", () => void agentAction("/agent/tasks", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
-$("#agentRun").addEventListener("click", () => void agentAction("/agent/tasks/run-one",{method:"POST"}));
-$("#agentRefresh").addEventListener("click", () => void loadTasks());
+$("#agentAdd").addEventListener("click",()=>void agentAction("/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
+$("#agentRun").addEventListener("click",()=>void agentAction("/agent/tasks/run-one",{method:"POST"}));
+$("#agentRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!workerRead)void loadTasks();});
+$("#agentWorkerRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened)void loadWorkerObservation();});
+$("#agentFilter").addEventListener("change",()=>{
+  if(agentVisible()&&!agentBusy&&!workerRead&&!taskControls.opened&&agentStatusAPI.FILTERS.includes($("#agentFilter").value)){agentFilter=$("#agentFilter").value;void loadTasks();}
+});
+$("#agentPageFirst").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&agentPage?.available)void loadTasks();});
+$("#agentPageNext").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&agentPage?.available&&agentPage.next_after)void loadTasks(agentPage.next_after);});
+$("#agentLegacyOpen").addEventListener("click",()=>{
+  if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&[0,2].includes(agentLegacySchema)){
+    agentLegacyAllowed=true;agentFilter="all";$("#agentFilter").value="all";void loadTasks();
+  }
+});
+
 
 const neuralApi=window.K01NeuralMap, neuralCamera=new window.K01AvatarStage.OrbitCamera();
 const neuralSurface=$("#neuralSurface"),volumePanel=$("#neuralVolumePanel"),volumeCanvas=$("#neuralVolume");

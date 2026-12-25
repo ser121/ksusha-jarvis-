@@ -49,3 +49,34 @@ test("local UTC change blocks sending until shown again; wall timeout aborts wit
  const pending=panel.submit();assert.equal(calls.length,1);tick();assert.equal(calls[0].signal.aborted,true);assert.match(get("planPreviewStatus").textContent,/20 секунд/);
  release(response(JSON.parse(calls[0].body)));await pending;assert.equal(get("planPreviewResult").hidden,true);assert.equal(cleared,1);
 });
+test("verified artifact exact ASCII Cyrillic/emoji bytes match offline Python fixture and max draft",async()=>{
+ const draft=p.build(ID,rows()),out=await p.validated(response(draft),draft,webcrypto.subtle);
+ assert.equal(createHash("sha256").update(out.artifact).digest("hex"),"181f4e9898469fd035d9fb29e847472454de0977ebf1a99bc43594dd66917cdb");
+ assert.equal(out.artifact,p.asciiCanonical({artifact_version:1,kind:"k01-plan-draft",intent_sha256:out.digest,draft})+"\n");
+ assert.match(out.artifact,/\\u0434\\u0435\\u043c\\u043e \\ud83d\\ude00/);
+ const large=p.build(ID,Array.from({length:8},(_,i)=>({id:"step"+(i+1),tool:"memory.search_count",query:"😀".repeat(160),priority:2,due:"2027-01-15T10:00",parents:Array.from({length:i},(_,j)=>"step"+(j+1))})));
+ const verified=await p.validated(response(large),large,webcrypto.subtle);
+ assert.ok(new TextEncoder().encode(verified.artifact).length<=24*1024+512);
+});
+test("local download only after verified preview, stale/edit/close blocked, no extra HTTP",async()=>{
+ const els=new Map(),calls=[],downloads=[];let release,active=true;
+ const get=id=>{if(!els.has(id))els.set(id,new E());return els.get(id);};
+ const panel=new p.PlanPreview({get,element:()=>new E(),api:(path,opts)=>{calls.push(opts);return new Promise(r=>release=r)},active:()=>active,crypto:webcrypto,
+  downloadArtifact:(text,name)=>downloads.push({text,name})});
+ panel.open();assert.equal(downloads.length,0);
+ panel.rows=rows().map(r=>({...r,utc:p.localTime(r.due)}));
+ let pending=panel.submit();assert.equal(downloads.length,0);
+ const draft=JSON.parse(calls[0].body);release(response(draft));await pending;
+ const result=get("planPreviewResult");assert.equal(result.hidden,false);assert.equal(downloads.length,0);
+ const warning=result.children.at(-2),button=result.children.at(-1);
+ assert.match(warning.textContent,/без шифрования/);assert.match(warning.textContent,/SHA-256/);
+ assert.equal(button.textContent,"Скачать проверенный черновик");
+ button.handlers.click();
+ assert.equal(downloads.length,1);assert.equal(downloads[0].name,"k01-plan-"+draft.plan_id+".json");
+ assert.equal(downloads[0].text,p.asciiCanonical({artifact_version:1,kind:"k01-plan-draft",intent_sha256:response(draft).intent_sha256,draft})+"\n");
+ assert.equal(calls.length,1);
+ panel.invalidate();button.handlers.click();assert.equal(downloads.length,1);
+ pending=panel.submit();release(response(JSON.parse(calls[1].body)));await pending;
+ const second=result.children.at(-1);active=false;panel.close();second.handlers.click();
+ assert.equal(downloads.length,1);assert.equal(calls.length,2);assert.equal(result.children.length,0);
+});

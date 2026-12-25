@@ -1,6 +1,6 @@
 /* Owner-only ephemeral draft preview. This module has no execution or enqueue operation. */
 (function(root){"use strict";
-const MAX_STEPS=8,MAX_BODY=24*1024,MAX_RESPONSE=32*1024,TOOLS=["clock.now","memory.search_count"];
+const MAX_STEPS=8,MAX_BODY=24*1024,MAX_RESPONSE=32*1024,MAX_ARTIFACT=MAX_BODY+512,TOOLS=["clock.now","memory.search_count"];
 const STEPS=Array.from({length:MAX_STEPS},(_,i)=>"step"+(i+1));
 const LABELS={"clock.now":"Текущее время","memory.search_count":"Количество совпадений памяти"};
 const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -69,11 +69,22 @@ async function validated(data,draft,subtle){
     !exact(data.earliest_eligible_at,expected.order)||expected.order.some(id=>data.earliest_eligible_at[id]!==expected.earliest[id]))bad();
   const digest=Array.from(new Uint8Array(await subtle.digest("SHA-256",new TextEncoder().encode(asciiCanonical(draft)))),n=>n.toString(16).padStart(2,"0")).join("");
   if(digest!==data.intent_sha256)bad();
-  return {draft,order:expected.order,earliest:expected.earliest,digest};
+  // Exact canonical transport, generated only from the verified owner draft.
+  const artifact=asciiCanonical({artifact_version:1,kind:"k01-plan-draft",intent_sha256:digest,draft})+"\n";
+  if(new TextEncoder().encode(artifact).length>MAX_ARTIFACT)bad();
+  return {draft,order:expected.order,earliest:expected.earliest,digest,artifact};
+}
+function downloadLocal(text,filename,target,element){
+  if(typeof root.Blob!=="function"||typeof root.URL?.createObjectURL!=="function"||
+     typeof root.URL?.revokeObjectURL!=="function")fail("Скачивание файла недоступно.");
+  const url=root.URL.createObjectURL(new root.Blob([text],{type:"application/json;charset=utf-8"}));
+  let link;
+  try{link=element("a");link.href=url;link.download=filename;link.hidden=true;target.append(link);link.click();}
+  finally{try{link?.remove();}finally{root.setTimeout(()=>root.URL.revokeObjectURL(url),1000);}}
 }
 class PlanPreview{
-  constructor({get,element,api,active,crypto,setTimer=root.setTimeout.bind(root),clearTimer=root.clearTimeout.bind(root)}){
-    Object.assign(this,{get,element,api,active,crypto,setTimer,clearTimer});this.opened=false;this.generation=0;this.controller=null;this.timeout=null;this.planId=null;this.rows=[];
+  constructor({get,element,api,active,crypto,setTimer=root.setTimeout.bind(root),clearTimer=root.clearTimeout.bind(root),downloadArtifact=null}){
+    Object.assign(this,{get,element,api,active,crypto,setTimer,clearTimer});this.downloadArtifact=downloadArtifact||((text,name,target)=>downloadLocal(text,name,target,element));this.opened=false;this.generation=0;this.controller=null;this.timeout=null;this.planId=null;this.rows=[];
     const bind=(id,fn)=>get(id).addEventListener("click",fn);
     bind("planPreviewOpen",()=>this.open());bind("planPreviewClose",()=>this.close());
     bind("planPreviewAdd",()=>{if(!this.opened||!this.active()||this.rows.length>=MAX_STEPS)return;this.invalidate();this.add();this.render();});
@@ -151,7 +162,16 @@ class PlanPreview{
         const facts=this.element("p");facts.className="plan-hash";facts.textContent="Приоритет "+step.priority+" · после: "+(step.predecessor_ids.join(", ")||"нет")+"\nUTC: "+step.due_at+"\nСамая ранняя возможность: "+out.earliest[step.id];
         row.append(t,facts);if(step.tool==="memory.search_count"){const arg=this.element("p");arg.textContent="Запрос: "+step.arguments.query;row.append(arg);}steps.append(row);
       }
-      result.replaceChildren(heading,order,digest,steps);result.hidden=false;this.status("Сервер подтвердил черновик. Ничего не запущено.");
+      const exportButton=this.element("button");exportButton.type="button";exportButton.textContent="Скачать проверенный черновик";
+      const exportWarning=this.element("p");exportWarning.className="muted";
+      exportWarning.textContent="Файл — открытый JSON без шифрования, содержит введённый запрос памяти, если он есть. Храни его локально. При офлайн-проверке сравни SHA-256 с показанным здесь.";
+      exportButton.addEventListener("click",()=>{
+        if(!this.active()||!this.opened||this.generation!==gen||this.controller||result.hidden||this.planId!==out.draft.plan_id)return;
+        try{this.downloadArtifact(out.artifact,"k01-plan-"+out.draft.plan_id+".json",result);
+          this.status("Запрошено скачивание проверенного черновика. Ничего не поставлено в очередь.");}
+        catch(_){this.status("Не удалось скачать файл. Черновик не отправлен и не запущен.");}
+      });
+      result.replaceChildren(heading,order,digest,steps,exportWarning,exportButton);result.hidden=false;this.status("Сервер подтвердил черновик. Ничего не запущено.");
     }catch(_){if(valid()){this.controller=null;if(this.timeout!==null)this.clearTimer(this.timeout);this.timeout=null;this.get("planPreviewSubmit").disabled=false;this.status("Проверка не подтверждена. Никакой автоматической повторной отправки.");}}
   }
 }

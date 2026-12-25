@@ -33,10 +33,10 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
-  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/auth/session"],
+  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["GET","https://k01.example/auth/session"],
     ["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
@@ -47,7 +47,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3"]);
 });
 
 class Element {
@@ -61,12 +61,15 @@ class Element {
   removeAttribute(name){delete this[name];}
   pause(){}
 }
-function browserFixture(){
+function browserFixture({memoryError=false,extraMemory=[]}={}){
   const elements = new Map([...source("index.html").matchAll(/id="([^"]+)"/g)].map(m=>["#"+m[1],new Element()]));
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
   const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
-  const windowEvents={}, documentEvents={}, requests=[];
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], timers=new Map();
+  let timerId=0;
+  const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
+  const fakeClearTimeout=id=>timers.delete(id);
   const document={querySelector:s=>{if(!elements.has(s))throw new Error("missing "+s);return elements.get(s);},
     querySelectorAll:s=>s===".branch"?folders:s===".branch small"?folders.map(e=>e.querySelector("small")):nav,
     createElement:()=>new Element(),addEventListener:(n,fn)=>documentEvents[n]=fn};
@@ -77,7 +80,13 @@ function browserFixture(){
     if (url==="/auth/session") return response({status:"authenticated"});
     if (url==="/health") return response({status:"healthy",ai_configured:false});
     if (url==="/voice/capabilities") return response({transcription:false,synthesis:false});
-    if (url==="/v2/memory") return response([{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"}]);
+    if (url==="/v2/memory") {
+      if(memoryError) return response({detail:"unavailable"},500);
+      return response([{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"},...extraMemory]);
+    }
+    if (url.startsWith("/v2/memory/search/ranked?")) return new Promise((resolve,reject)=>{
+      searches.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
     if (url==="/agent/tasks") {
       if(options.method==="POST"){queued=true;return response({id:"task",status:"queued"});}
       return response(queued?[{id:"task",tool:"clock.now",status:"queued",result:null}]:[]);
@@ -87,8 +96,10 @@ function browserFixture(){
   };
   const window={K01UI:ui,K01VoiceRecorder:recorder,isSecureContext:false,URL,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
-  vm.runInNewContext(source("app.js"), {window,document,navigator:{},fetch,AbortController,URL,Blob,console,setTimeout,clearTimeout,encodeURIComponent});
-  return {elements,folders,nav,windowEvents,requests,resolveChat:()=>pendingChat()};
+  vm.runInNewContext(source("app.js"), {window,document,navigator:{},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
+  return {elements,folders,nav,windowEvents,requests,searches,
+    flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
+    resolveChat:()=>pendingChat()};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -114,4 +125,116 @@ test("authenticated PWA loads actual memory and task queue; ignores late private
   f.resolveChat(); await send;
   assert.equal(f.elements.get("#messages").children.length,1);
   assert.ok(f.requests.every(request=>request.options.cache==="no-store"));
+});
+
+
+const ranked = (title, overrides={})=>({
+  items:[{id:"server",status:"active",item_type:"fact",title,content:"Synthetic ranked result"}],
+  engine:"fts5",indexed_count:3,active_total:7,truncated:true,...overrides
+});
+async function openMemory(f){
+  await f.windowEvents.load(); await tick();
+  f.nav[2].handlers.click(); await tick();
+}
+function typeSearch(f, value){
+  const search=f.elements.get("#memorySearch");
+  search.value=value; search.handlers.input();
+}
+const searchStatus=f=>f.elements.get("#memorySearchStatus").textContent;
+const resultRows=f=>f.elements.get("#folderItems").children;
+test("PWA debounces encoded Cyrillic query and preserves server relevance and truncation", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"ё"); typeSearch(f,"ёж & проект");
+  assert.equal(f.searches.length,0);
+  assert.match(searchStatus(f),/Поиск на сервере/);
+  f.flushTimers(); await tick();
+  assert.equal(f.searches.length,1);
+  const request=f.searches[0], parsed=new URL(request.url,"https://k01.example");
+  assert.equal(parsed.searchParams.get("q"),"ёж & проект");
+  assert.equal(parsed.searchParams.get("limit"),"20");
+  assert.equal(request.options.credentials,"same-origin");
+  assert.equal(request.options.cache,"no-store");
+  request.resolve(ranked("Сервера результат"));
+  await tick(); await tick();
+  assert.equal(resultRows(f)[0].children[0].textContent,"Сервера результат");
+  assert.match(searchStatus(f),/FTS5.*3 из 7.*ограничен/);
+});
+test("stale search response and stale 401 cannot replace new results or end session", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  typeSearch(f,"new"); f.flushTimers(); await tick();
+  assert.equal(f.searches[0].options.signal.aborted,true);
+  f.searches[1].resolve(ranked("Новый")); await tick(); await tick();
+  f.searches[0].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(resultRows(f)[0].children[0].textContent,"Новый");
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+});
+test("search fallback is explicitly labelled and uses loaded rows only", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"синтетический"); f.flushTimers(); await tick();
+  f.searches[0].resolve({detail:"not found"},404); await tick(); await tick();
+  assert.match(searchStatus(f),/Локальный поиск только по загруженным/);
+  assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
+  typeSearch(f,"invalid"); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"invalid"},422); await tick(); await tick();
+  assert.match(searchStatus(f),/Уточни/);
+  assert.equal(resultRows(f).length,0);
+  const failed=browserFixture({memoryError:true}); await openMemory(failed);
+  typeSearch(failed,"fixture"); failed.flushTimers(); await tick();
+  failed.searches[0].reject(new Error("network")); await tick(); await tick();
+  assert.match(searchStatus(failed),/Нет загруженной памяти/);
+  assert.equal(resultRows(failed).length,0);
+});
+test("clear, view change, logout and pagehide cancel search and clear private results", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  f.elements.get("#folderBack").handlers.click();
+  assert.equal(f.searches[0].options.signal.aborted,true);
+  f.searches[0].resolve(ranked("Старое")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  typeSearch(f,"leave"); f.flushTimers(); await tick();
+  f.nav[1].handlers.click();
+  assert.equal(f.searches[1].options.signal.aborted,true);
+  f.searches[1].resolve(ranked("Устарело")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  f.nav[2].handlers.click(); await tick();
+  typeSearch(f,"logout"); f.flushTimers(); await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.searches[2].options.signal.aborted,true);
+  f.searches[2].resolve(ranked("Частное")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  assert.equal(searchStatus(f),"");
+  const h=browserFixture(); await openMemory(h);
+  typeSearch(h,"pagehide"); h.flushTimers(); await tick();
+  h.windowEvents.pagehide();
+  assert.equal(h.searches[0].options.signal.aborted,true);
+  h.searches[0].resolve(ranked("Частное")); await tick(); await tick();
+  assert.equal(resultRows(h).length,0);
+});
+test("current unauthorized ranked request signs out, malformed response falls back", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].resolve({items:[],engine:"malformed"}); await tick(); await tick();
+  assert.match(searchStatus(f),/Локальный поиск/);
+  typeSearch(f,"new"); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(f.elements.get("#mainApp").hidden,true);
+  assert.equal(resultRows(f).length,0);
+});
+
+
+test("fallback excludes expired and invalid dates; forbidden search displays no snapshot", async()=>{
+  const item={status:"active",item_type:"project",content:"fixture"};
+  const f=browserFixture({extraMemory:[
+    {...item,id:"expired",title:"Истекло",valid_until:"2000-01-01T00:00:00Z"},
+    {...item,id:"bad",title:"Невалидно",valid_until:"not-a-date"}
+  ]});
+  await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].reject(new Error("network")); await tick(); await tick();
+  assert.equal(resultRows(f).length,1);
+  assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
+  typeSearch(f,"fixture "); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"forbidden"},403); await tick(); await tick();
+  assert.match(searchStatus(f),/Нет доступа/); assert.equal(resultRows(f).length,0);
 });

@@ -388,3 +388,5 @@ Main, рабочий VPS, права, секреты, реальные данн�
 MEMORY: [staged v4 attachments](MEMORY_ATTACHMENTS.md) — локальное закрытое
 opaque storage, quota/digest/CAS/backup. HTTP/PWA и exact Docker v4 далее;
 реальное развёртывание только отдельно согласованное.
+
+MEMORY v4: [закрытый HTTP attachment API](MEMORY_ATTACHMENTS.md), PWA picker и exact Docker v4 далее.

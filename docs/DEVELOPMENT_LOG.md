@@ -556,3 +556,16 @@ zero extra orbit API requests, reduced motion: 0 continuous draws. Desktop WebKi
 блокирован отсутствующими libgtk-4 и libgraphene; физический Safari,
 FPS/батарея/нагрев на iPhone не проверены. Скриншоты синтетические.
 Локально: 218 Python +64 JS (7 новых); syntax/docs/diff. Новый CI — отдельно по точному SHA.
+
+[PR #41](https://github.com/ser121/ksusha-jarvis-/pull/41), commit b1ad0ae:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51752036925),
+218 Python +64 JS.
+
+## Интеграционный аудит и точный Docker-кандидат
+
+[Аудит 11 направлений](READINESS_AUDIT.md), измеряемая шкала готовности
+кода отдельно от интеграционной и установленной системы. Доработан
+release smoke: побайтово сверяет 13 публичных runtime assets с
+чистыми исходниками точного SHA в обеих фазах, в т.ч. SW и WebGL;
+регрессия stale/missing/redirect. Изолированная сборка, no deployment.
+Полный CI/Docker и артефакт проверять именно для нового коммита.

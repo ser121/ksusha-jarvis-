@@ -5,6 +5,7 @@ All data and credentials in this file are synthetic test fixtures.
 import argparse
 from http.cookies import SimpleCookie
 import json
+from pathlib import Path
 import time
 import urllib.error
 import urllib.request
@@ -86,10 +87,29 @@ def authenticated_cookie(headers):
     return f"{morsel.key}={morsel.value}"
 
 
+# Fixed public runtime assets; compare the exact clean checked-out source
+# bytes rather than accepting a 200 response for an old cached shell.
+APP_ROOT = Path(__file__).resolve().parents[1] / "app"
+RUNTIME_ASSETS = (
+    "index.html", "styles.css", "manifest.webmanifest", "sw.js", "app.js",
+    "ui-state.js", "voice-recorder.js", "voice-pcm.js", "voice-output.js",
+    "memory-edit.js", "avatar-stage.js", "neural-map.js", "neural-volume.js",
+)
+
+
+def verify_static_assets(port):
+    for name in RUNTIME_ASSETS:
+        expected = (APP_ROOT / name).read_bytes()
+        path = "/app/" if name == "index.html" else f"/app/{name}"
+        status, _, body = request(port, path)
+        require(status == 200, f"runtime asset {name} returns HTTP 200")
+        require(bool(expected) and body == expected, f"runtime asset {name} equals exact source bytes")
+    print(f"K-01 static assets: {len(RUNTIME_ASSETS)} exact source files verified")
+
+
 def smoke(port, phase):
     wait_healthy(port)
-    status, _, ui = request(port, "/app/")
-    require(status == 200 and b"K-01" in ui, "iPhone app shell")
+    verify_static_assets(port)
     private_headers, _ = expect_json(port, "/memory", 401)
     require(private_headers.get("Cache-Control") == "no-store", "private responses are not cacheable")
     expect_json(port, "/auth/session", 401)

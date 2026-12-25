@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import concurrent.futures
 import os
 from pathlib import Path
 import socket
@@ -67,11 +68,14 @@ def request(port, route, *, method="GET", body=None, auth=True, cookie=None):
 
 
 @contextmanager
-def local_api(environment, access_log=None):
+def local_api(environment, access_log=None, setup_code=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0)); port = sock.getsockname()[1]
+    command = [sys.executable, "-m", "uvicorn", "backend.main:app", "--host","127.0.0.1", "--port", str(port)]
+    if setup_code is not None:
+        command = [sys.executable, "-c", setup_code + "\nimport sys, uvicorn\nuvicorn.run('backend.main:app', host='127.0.0.1', port=int(sys.argv[1]))", str(port)]
     process = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host","127.0.0.1", "--port", str(port)],
+        command,
         cwd=REPO_ROOT, env=environment, stdout=access_log if access_log is not None else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
@@ -360,6 +364,57 @@ class RecoveryAndReleaseBoundaryTests(unittest.TestCase):
             self.assertIn("POST /v2/memory/search/ranked HTTP/1.1",logged)
             self.assertNotIn(marker,logged)
             self.assertNotIn("ranked?",logged)
+
+    def test_ranked_get_and_post_share_process_capacity_over_loopback(self):
+        # A synthetic worker gate holds exactly two expensive searches in the
+        # test subprocess. No production debug route or delay is introduced.
+        setup = """
+import os, time
+from pathlib import Path
+from memory.sqlite_store import MemoryStore
+root = Path(os.environ["HOME"])
+original = MemoryStore.ranked_search_items
+def hold(self, profile, query, **kwargs):
+    if query in ("fixtureget", "fixturepost"):
+        (root / query).touch()
+        deadline = time.monotonic() + 8
+        while not (root / "release").exists():
+            if time.monotonic() > deadline:
+                raise RuntimeError("fixture timeout")
+            time.sleep(0.01)
+    return original(self, profile, query, **kwargs)
+MemoryStore.ranked_search_items = hold
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            memory = MemoryStore(root / "memory.sqlite3")
+            memory.add_item("sergio","fact","fixtureget fixturepost","synthetic")
+            with local_api(env_for(root), setup_code=setup) as port:
+                path = "/v2/memory/search/ranked"
+                with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+                    get = pool.submit(request,port,path+"?q=fixtureget")
+                    post = pool.submit(request,port,path,method="POST",body={"q":"fixturepost"})
+                    try:
+                        deadline = time.monotonic()+3
+                        while not ((root/"fixtureget").exists() and (root/"fixturepost").exists()):
+                            if time.monotonic()>deadline:
+                                self.fail("Both ranked calls did not occupy capacity")
+                            time.sleep(0.01)
+                        for method, route, body in (("GET",path+"?q=fixture",None),("POST",path,{"q":"fixture"})):
+                            status,headers,data=request(port,route,method=method,body=body)
+                            self.assertEqual(status,503)
+                            self.assertEqual(headers.get("Retry-After"),"2")
+                            self.assertEqual(headers.get("Cache-Control"),"no-store")
+                            self.assertEqual(data,{"detail":"Ranked search temporarily busy"})
+                        self.assertEqual(request(port,path,method="POST",body={"q":"secret"},auth=False)[0],401)
+                        self.assertEqual(request(port,"/health",auth=False)[0],200)
+                    finally:
+                        (root/"release").touch()
+                    for future in (get,post):
+                        status,_,data=future.result(timeout=5)
+                        self.assertEqual(status,200)
+                        self.assertEqual(len(data["items"]),1)
+                self.assertEqual(request(port,path,method="POST",body={"q":"fixture"})[0],200)
 
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":

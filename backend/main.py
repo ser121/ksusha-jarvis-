@@ -560,14 +560,29 @@ def search_memory_v2(q: str, limit: int = 20):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
+# Bound expensive ephemeral-index construction across both HTTP methods in
+# this process. This gate does not replace a reverse-proxy rate limit and
+# cannot prevent requests waiting for an ASGI thread-pool slot.
+MAX_CONCURRENT_RANKED_SEARCHES = 2
+RANKED_RETRY_AFTER_SECONDS = 2
+_ranked_search_slots = threading.BoundedSemaphore(MAX_CONCURRENT_RANKED_SEARCHES)
+
+
 @app.get("/v2/memory/search/ranked", dependencies=[Depends(require_api_token)])
 def ranked_search_memory_v2(q: str, limit: int = 20):
+    if not _ranked_search_slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503, detail="Ranked search temporarily busy",
+            headers={"Retry-After": str(RANKED_RETRY_AFTER_SECONDS), "Cache-Control": "no-store"},
+        )
     try:
         return get_memory_store().ranked_search_items(
             MEMORY_PROFILE_ID, q, include_shared=False, limit=limit,
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        _ranked_search_slots.release()
 
 
 MAX_RANKED_REQUEST_BYTES = 8192

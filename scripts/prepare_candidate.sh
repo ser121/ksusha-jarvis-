@@ -323,7 +323,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 9,
+    "format_version": 10,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -344,7 +344,8 @@ manifest = {
                "agent_local_service_isolated_container_lifecycle",
                "agent_v4_offline_plan_ledger_staging_and_restore",
                "agent_v5_staged_runtime_activation_execution_restore", "core_durable_attempt_budget_across_processes",
-               "agent_v5_staged_owner_http_isolated_confirmed_run_one"],
+               "agent_v5_staged_owner_http_isolated_confirmed_run_one",
+               "agent_v5_staged_owner_terminal_report_stable_no_replay"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

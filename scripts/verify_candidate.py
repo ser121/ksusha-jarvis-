@@ -39,8 +39,9 @@ CHECKS_V5 = CHECKS_V4 + ("agent_v0_controls_fail_closed", "agent_v2_control_stag
 CHECKS_V6 = CHECKS_V5 + ("agent_local_service_isolated_container_lifecycle",)
 CHECKS_V7 = CHECKS_V6 + ("agent_v4_offline_plan_ledger_staging_and_restore",)
 CHECKS_V8 = CHECKS_V7 + ("agent_v5_staged_runtime_activation_execution_restore", "core_durable_attempt_budget_across_processes")
-CHECKS = CHECKS_V8 + ("agent_v5_staged_owner_http_isolated_confirmed_run_one",)
-CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS_V4, 5: CHECKS_V5, 6: CHECKS_V6, 7: CHECKS_V7, 8: CHECKS_V8, 9: CHECKS}
+CHECKS_V9 = CHECKS_V8 + ("agent_v5_staged_owner_http_isolated_confirmed_run_one",)
+CHECKS = CHECKS_V9 + ("agent_v5_staged_owner_terminal_report_stable_no_replay",)
+CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS_V4, 5: CHECKS_V5, 6: CHECKS_V6, 7: CHECKS_V7, 8: CHECKS_V8, 9: CHECKS_V9, 10: CHECKS}
 FIELDS = {
     "format_version", "source_commit", "image", "image_id", "platform",
     "created_at", "checks", "deployment_authorized",

@@ -44,3 +44,10 @@ The smoke exercises the explicitly enabled **staged** runtime API, not
 production enablement or an always-on worker. It is not yet a mandatory
 candidate verifier/manifest gate until separately integrated into the
 release script and verified on the exact candidate image.
+
+Format10 дополнительно проверяет отдельный /report в том же синтетическом
+HTTP lifecycle: auth, default-off, observe, точный digest, пустой отчёт до
+выполнения, stable terminal metadata/IDs только для завершённых steps,
+неизменность fingerprints и повторную выдачу после restart. Отдельная marker
+строка подтверждает report gate; bootstrap health ограничен monotonic 20s,
+коротким HTTP timeout, никакие mutations не повторяются.

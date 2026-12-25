@@ -35,7 +35,7 @@ def _hashes(root):
 def _candidate(root, corrupt):
     root.mkdir(mode=0o700)
     commit, image_id = "1" * 40, "sha256:" + "2" * 64
-    manifest = {"format_version": 9, "source_commit": commit,
+    manifest = {"format_version": 10, "source_commit": commit,
                 "image": "k01:candidate-" + commit, "image_id": image_id,
                 "platform": "linux/amd64", "created_at": "2026-12-25T00:00:00+00:00",
                 "checks": list(vc.CHECKS), "deployment_authorized": False}

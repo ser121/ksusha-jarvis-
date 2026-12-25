@@ -21,7 +21,9 @@ CAP=BASE+"capabilities"
 STATUS=BASE+"status"
 ACT=BASE+"activate"
 RUN=BASE+"run-one"
+REPORT=BASE+"report"
 MARKER="K-01 staged AGENT v5 owner HTTP default-off/observe/confirmed run-one: OK"
+REPORT_MARKER="K-01 staged AGENT v5 owner terminal report/no-replay: OK"
 
 
 def require(condition,label):
@@ -111,7 +113,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
 
 
-def http(port,path,expected,*,method="GET",body=None,cookie=None,no_store=True):
+def http(port,path,expected,*,method="GET",body=None,cookie=None,no_store=True,timeout=8):
     require(type(port) is int and 1<=port<=65535 and path.startswith("/") and not path.startswith("//"),
             "loopback request only")
     headers={"Accept":"application/json"}
@@ -120,7 +122,7 @@ def http(port,path,expected,*,method="GET",body=None,cookie=None,no_store=True):
         headers["Content-Type"]="application/json";encoded=json.dumps(body).encode("utf-8")
     if cookie:headers["Cookie"]=cookie
     request=urllib.request.Request(f"http://127.0.0.1:{port}{path}",data=encoded,method=method,headers=headers)
-    try:response=OPENER.open(request,timeout=8)
+    try:response=OPENER.open(request,timeout=timeout)
     except urllib.error.HTTPError as error:response=error
     with response:
         require(response.status==expected,"HTTP "+path+" expected "+str(expected))
@@ -149,12 +151,13 @@ def server(root,mode,path,memory_copy=None):
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
         # Only bootstrap health is retried; no mutation or action retry.
-        for _ in range(100):
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline:
             require(child.poll() is None,"isolated API remains running")
             try:
-                _,health=http(port,"/health",200,no_store=False)
+                _,health=http(port,"/health",200,no_store=False,timeout=min(2,max(.05,deadline-time.monotonic())))
             except (OSError,RuntimeError):
-                time.sleep(.2);continue
+                time.sleep(min(.2,max(0,deadline-time.monotonic())));continue
             require(health.get("status")=="healthy" and health.get("ai_configured") is False,
                     "healthy API with no provider configured")
             break
@@ -182,7 +185,7 @@ def login(port):
 class Owner:
     def __init__(self,port,payload):
         self.port=port;self.payload=payload
-        for path in (CAP,STATUS,ACT,RUN):
+        for path in (CAP,STATUS,ACT,RUN,REPORT):
             http(port,path,401,method="GET" if path==CAP else "POST",
                  body=None if path==CAP else payload)
         self.cookie=login(port)
@@ -201,6 +204,11 @@ class Owner:
                 require(set(result)=={"plan_id","activated_at","steps"} and result["plan_id"]==self.payload["plan_id"] and
                         all(set(x)=={"step_id","task_id","status","started_at","finished_at"} for x in result["steps"]),
                         "private status projection is exact metadata")
+            elif path==REPORT:
+                require(set(result)=={"plan_id","activated_at","events","counts"} and result["plan_id"]==self.payload["plan_id"] and
+                        set(result["counts"])=={"tool_succeeded","tool_failed","interruption_resolved"} and
+                        len(result["events"])<=8 and all(set(e)=={"event_id","step_id","task_id","status","outcome","started_at","finished_at","tool_attempt_finished"} for e in result["events"]),
+                        "terminal report exact bounded metadata")
             elif path==ACT:
                 require(set(result)=={"status","plan_id","activated_at"},"activation metadata only")
             else:
@@ -216,6 +224,17 @@ class Owner:
 
 def states(owner):
     return {x["step_id"]:x["status"] for x in owner.post(STATUS)["steps"]}
+
+
+def verified_report(owner,mapping,expected):
+    report=owner.post(REPORT)
+    require(report["counts"]=={"tool_succeeded":len(expected),"tool_failed":0,"interruption_resolved":0},"completed counts only")
+    require({e["step_id"] for e in report["events"]}==set(expected) and len(report["events"])==len(expected),"no future or unexecuted event")
+    require(all(e["task_id"]==mapping[e["step_id"]] and e["event_id"]==e["task_id"]+":tool_succeeded" and
+                e["outcome"]=="tool_succeeded" and e["status"]=="succeeded" and e["tool_attempt_finished"] is True
+                for e in report["events"]),"stable exact tool completion IDs, no private result")
+    require(report["events"]==sorted(report["events"],key=lambda e:(e["finished_at"],e["step_id"])),"durable event order")
+    return report
 
 
 def capabilities(mode,available,memory=False):
@@ -237,7 +256,7 @@ def smoke():
         with server(root,None,missing,root/"not-created-memory.db") as port:
             owner=Owner(port,payload)
             require(owner.get()==capabilities("disabled",False),"default-off capability")
-            for endpoint in (STATUS,ACT,RUN):owner.post(endpoint,503)
+            for endpoint in (STATUS,ACT,RUN,REPORT):owner.post(endpoint,503)
             owner.close()
         require(not missing.exists() and not (root/"not-created-memory.db").exists() and
                 not Path(str(missing)+".worker.lock").exists(),"default-off no implicit creation")
@@ -247,6 +266,8 @@ def smoke():
             require(states(owner)=={"time":"not_activated","count":"not_activated","future":"not_activated"},
                     "inactive staged step metadata")
             owner.post(STATUS,409,intent_sha256="0"*64)
+            owner.post(REPORT,409,intent_sha256="0"*64)
+            require(verified_report(owner,mapping,[])["activated_at"] is None,"unactivated report empty")
             owner.post(ACT,403);owner.post(RUN,403);owner.close()
         require(fingerprint(queue)==initial and not Path(str(queue)+".worker.lock").exists(),"observe no mutation")
         with server(root,"confirmed",queue) as port:
@@ -262,13 +283,16 @@ def smoke():
             activated=fingerprint(queue)
             require(owner.post(ACT)["status"]=="already_activated" and fingerprint(queue)==activated,"activation no duplicate")
             require(states(owner)=={"time":"queued","count":"queued","future":"queued"},"activation executes no step")
+            require(verified_report(owner,mapping,[])["activated_at"] is not None,"activated queued plan report empty")
             owner.post(RUN,422,confirm_run_one=False)
             owner.post(RUN,409,intent_sha256="0"*64)
             require(fingerprint(queue)==activated,"wrong run confirmation unchanged")
             result=owner.post(RUN)
             require(result["events"]==[{"task_id":mapping["time"],"status":"succeeded"}] and result["executed"]==1,
                     "single eligible clock predecessor executes")
-            after_clock=fingerprint(queue);owner.post(RUN,409)
+            after_clock=fingerprint(queue);clock_report=verified_report(owner,mapping,["time"])
+            require(fingerprint(queue)==after_clock,"read-only clock report")
+            owner.post(RUN,409)
             require(fingerprint(queue)==after_clock and states(owner)=={"time":"succeeded","count":"queued","future":"queued"},
                     "missing private memory copy refuses before claiming")
             owner.close()
@@ -276,16 +300,19 @@ def smoke():
             owner=Owner(port,payload)
             require(owner.get()==capabilities("confirmed",True,True),"verified offline memory capability")
             require(states(owner)=={"time":"succeeded","count":"queued","future":"queued"},"state persists across API restart")
+            require(verified_report(owner,mapping,["time"])==clock_report,"clock report stable across restart")
             result=owner.post(RUN)
             require(result["events"]==[{"task_id":mapping["count"],"status":"succeeded"}] and result["executed"]==1,
                     "one memory count after successful prerequisite")
-            finished=fingerprint(queue)
+            finished=fingerprint(queue);terminal=verified_report(owner,mapping,["time","count"])
+            require(fingerprint(queue)==finished,"terminal report read-only")
             require(owner.post(RUN)["executed"]==0 and states(owner)=={"time":"succeeded","count":"succeeded","future":"queued"},
                     "future task remains gated and terminal tasks not replayed")
             require(fingerprint(queue)==finished,"idle request no database mutation");owner.close()
         with server(root,"confirmed",queue,memory) as port:
             owner=Owner(port,payload)
             require(owner.post(RUN)["executed"]==0 and fingerprint(queue)==finished,"restart does not replay terminal tasks")
+            require(verified_report(owner,mapping,["time","count"])==terminal and fingerprint(queue)==finished,"terminal report stable across restart")
             owner.close()
         with closing(sqlite3.connect(queue.as_uri()+"?mode=ro",uri=True)) as db:
             require(set(db.execute("SELECT task_id,status FROM agent_plan_execution"))==
@@ -299,6 +326,7 @@ def smoke():
         require(not (root/"ordinary-memory.db").exists() and not (root/"ordinary-legacy.json").exists(),
                 "ordinary live memory never created or opened")
     print(MARKER)
+    print(REPORT_MARKER)
 
 
 if __name__=="__main__":

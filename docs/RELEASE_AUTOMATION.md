@@ -335,3 +335,17 @@ hardlink refusal, не создаются другие stores. Только сч
 Верификатор строгих checksets поддерживает все девять исторических форматов;
 format 8 нельзя принять за format 9 или наоборот. Гейт не разрешает создание
 или активацию рабочего хранилища, постоянную службу или deployment.
+
+## Artifact manifest format 10 — отдельный stable terminal report AGENT
+
+Все format1–9 gates сохранены. Расширенный `agent_plan_runtime_api_release_smoke.py`
+в том же изолированном non-root network-none/read-only tempfs проверяет явный
+owner POST report: нет событий у unactivated или queued работ, exact digest и
+owner/no-store, только fixed metadata завершённых clock/count, stable event IDs
+и terminal ordering; неизменные fingerprints после отчёта, повторная выборка
+после перезапуска полностью идентична, будущая queued запись не включена.
+Новый check `agent_v5_staged_owner_terminal_report_stable_no_replay`.
+Unit/loopback suite отдельно подтверждает failure и явно resolved interruption
+(не завершённый tool attempt), format6 restore и scope. Исторический format9
+принимается только с его прежним checkset. Это не automatic notification,
+OS push, действующая служба или разрешение на deployment.

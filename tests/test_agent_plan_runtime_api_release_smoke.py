@@ -40,7 +40,7 @@ class PlanRuntimeAPIReleaseSmokeTests(unittest.TestCase):
             result=subprocess.run([sys.executable,"-","--synthetic-only"],input=SCRIPT.read_bytes(),cwd=ROOT,
                                   env=env,capture_output=True,timeout=90)
             self.assertEqual(result.returncode,0,result.stderr.decode("utf-8",errors="replace"))
-            self.assertEqual(result.stdout.decode().strip(),smoke.MARKER)
+            self.assertEqual(result.stdout.decode().splitlines(),[smoke.MARKER,smoke.REPORT_MARKER])
             self.assertEqual(result.stderr,b"")
             self.assertNotIn(private.encode(),result.stdout)
             self.assertNotIn(smoke.SECRET.encode(),result.stdout)

@@ -85,7 +85,7 @@ There is no public password-reset endpoint. To recover owner access, use the hos
 
 - Single-owner authentication only.
 - Process-local login throttling is not a substitute for shared proxy rate limiting.
-- Face ID/Passkeys, voice, persistent client chat history, and live memory UI are not implemented.
+- Face ID/Passkeys and persistent client chat history are not implemented. Live MEMORY review/search and VOICE STT/TTS PWA are prepared in draft PRs; real provider, HTTPS and iPhone are not verified.
 - This guide is deployment preparation, not evidence that a production service has been deployed or verified.
 
 

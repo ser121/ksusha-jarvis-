@@ -50,8 +50,8 @@
     return result.revision===p.body.expected_revision+1;
   }
   class FolderBrowser{
-    constructor({get,element,api,active,openEdit,selectedCategory=()=>null,onNavigate=()=>{}}){
-      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;this.onNavigate=onNavigate;this.selectedCategory=selectedCategory;this.category=null;
+    constructor({get,element,api,active,openEdit,selectedCategory=()=>null,onNavigate=()=>{},onGraph=()=>{}}){
+      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;this.onNavigate=onNavigate;this.selectedCategory=selectedCategory;this.category=null;this.onGraph=onGraph;
       this.opened=false;this.enabled=false;this.generation=0;this.controller=null;this.mutating=false;
       this.trail=[];this.children=null;this.entries=null;this.pending=null;this.rename=null;this.move=null;
       const bind=(id,fn)=>get(id).addEventListener("click",fn);
@@ -86,7 +86,7 @@
       this.trail=[];this.children=null;this.entries=null;this.category=null;this.clearSelection();this.setStatus("");
       this.get("realFoldersScope").textContent="";this.get("realFoldersAll").hidden=true;
       this.get("realFoldersTrail").textContent="";this.get("realFoldersList").replaceChildren();this.get("realEntriesList").replaceChildren();
-      this.get("realFolderMoveStatus").textContent="";this.get("realFoldersPanel").hidden=true;this.get("realFoldersControls").hidden=true;
+      this.get("realFolderMoveStatus").textContent="";this.get("realFoldersPanel").hidden=true;this.get("realFoldersControls").hidden=true;this.onGraph(null,true);
     }
     async open(category=null){
       if(!this.active()||!validCategory(category)||this.mutating)return;
@@ -186,6 +186,22 @@
         g(prefix+"Pager").hidden=!snapshot||!(snapshot.offset>0||snapshot.next_offset!==null);
         g(prefix+"Prev").disabled=!ready||!snapshot?.offset;g(prefix+"Next").disabled=!ready||snapshot?.next_offset===null;
       }
+      this.onGraph(this.graphSnapshot(),false);
+    }
+    graphSnapshot(){
+      if(!this.ready())return null;
+      const metadata=(page,title)=>({total:page.total,offset:page.offset,omitted:page.omitted,
+        received:page.items.length,labels:page.items.slice(0,10).map(row=>row[title]||"Запись")});
+      return {generation:this.generation,folders:metadata(this.children,"name"),entries:metadata(this.entries,"title")};
+    }
+    openGraphNode(key,generation){
+      if(!this.ready()||generation!==this.generation||typeof key!=="string"||! /^(folder|entry):[0-9]$/.test(key))return false;
+      const [kind,index]=key.split(":"),row=(kind==="folder"?this.children:this.entries).items[Number(index)];
+      if(!row)return false;
+      this.clearPending();
+      if(kind==="folder"){this.onNavigate();this.trail.push({id:row.id,name:row.name});void this.load();}
+      else this.openEdit(row.id);
+      return true;
     }
     prepare(p){
       if(this.category!==null||!this.ready())return;

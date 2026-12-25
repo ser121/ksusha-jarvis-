@@ -210,6 +210,17 @@
         <p id="realFoldersScope" class="muted"></p><div class="control-row"><button id="realFoldersAll" type="button" hidden>Все папки · управление</button></div>
         <p id="realFoldersStatus" class="muted" role="status" aria-live="polite"></p>
         <div id="realFoldersControls" hidden>
+          <div class="control-row"><button type="button" id="folderGraphToggle" aria-expanded="false" aria-controls="folderGraphPanel">3D узлы папок</button></div>
+          <section id="folderGraphPanel" class="folder-graph" hidden aria-labelledby="folderGraphTitle">
+            <h3 id="folderGraphTitle">Локальная карта текущей страницы</h3>
+            <p class="muted">Золотые узлы — папки, голубые — записи, зелёный — выбранный узел. Линии показывают только текущую вложенность. Названия не рисуются на полотне.</p>
+            <canvas id="folderGraphCanvas" aria-label="Объёмные узлы текущих папок и записей; вращение и увеличение"></canvas>
+            <div class="control-row" role="group" aria-label="Камера узлов"><button type="button" id="folderGraphLeft" aria-label="Вращать влево">↶</button><button type="button" id="folderGraphRight" aria-label="Вращать вправо">↷</button><button type="button" id="folderGraphIn" aria-label="Приблизить">＋</button><button type="button" id="folderGraphOut" aria-label="Отдалить">−</button><button type="button" id="folderGraphReset">Сбросить</button></div>
+            <p id="folderGraphStatus" class="muted" role="status"></p>
+            <label for="folderGraphChoice">Выбранный узел</label><select id="folderGraphChoice" disabled></select>
+            <div class="control-row"><button type="button" id="folderGraphOpen" disabled>Открыть выбранный узел</button></div>
+            <p class="muted">Граф не загружает другие страницы; полный список ниже остаётся доступным.</p>
+          </section>
           <div class="control-row"><button id="realFoldersBack" type="button">‹ Уровень выше</button><button id="realFoldersRefresh" type="button">Обновить</button></div>
           <p id="realFoldersTrail" class="folder-trail" aria-label="Путь папки"></p>
           <div id="realFolderMutations"><label for="realFolderName">Название папки</label><input id="realFolderName" type="text" maxlength="80" autocomplete="off" placeholder="Например, Проекты">
@@ -349,6 +360,7 @@
   <script src="./neural-map.js" defer></script>
   <script src="./neural-volume.js" defer></script>
   <script src="./folder-browser.js" defer></script>
+  <script src="./folder-graph.js" defer></script>
   <script src="./reminder-ui.js" defer></script>
   <script src="./agent-controls.js" defer></script>
   <script src="./agent-status.js" defer></script>

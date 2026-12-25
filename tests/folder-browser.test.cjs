@@ -157,3 +157,18 @@ test("switching category cancels old scoped pages and detached rows",async()=>{
   assert.equal(f.b.category,"people");assert.equal(f.b.children.category,"people");
   assert.equal(f.b.children.total,0);assert.match(f.get("realFoldersTrail").textContent,/Сведения/);
 });
+test("graph snapshot contains bounded page labels and selection cannot bypass generation or scope",async()=>{
+ const entered=[];
+ const f=fixture(path=>{
+   if(path.endsWith("capabilities"))return {enabled:true,migration_required:false};
+   if(path.includes("/entries?"))return {...listing([{id:"r1",title:"Synthetic",item_type:"project",placement_revision:0}]),category:"projects"};
+   return {...listing([{...row(),folder_count:1,item_count:1}]),category:"projects"};
+ });
+ f.b.openEdit=id=>entered.push(id);await f.b.open("projects");
+ const graph=f.b.graphSnapshot();assert.deepEqual(graph.folders.labels,["Проекты"]);assert.deepEqual(graph.entries.labels,["Synthetic"]);
+ assert.equal(f.b.openGraphNode("entry:0",graph.generation-1),false);
+ assert.equal(f.b.openGraphNode("entry:1",graph.generation),false);
+ assert.equal(f.b.openGraphNode("entry:0",graph.generation),true);
+ assert.deepEqual(entered,["r1"]);assert.equal(f.calls.length,3);
+ f.b.close();assert.equal(f.b.graphSnapshot(),null);assert.equal(f.b.openGraphNode("entry:0",graph.generation),false);
+});

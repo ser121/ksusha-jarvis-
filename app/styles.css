@@ -199,3 +199,5 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 
 @media(max-height:650px){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:170px}.avatar-stage[data-model="morph"] #avatarMorphControls .control-row{margin-top:4px}}
 @media(max-height:430px) and (orientation:landscape){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:115px}}
+
+.folder-graph{padding:10px;border:1px solid #264961;border-radius:12px;margin-bottom:12px}.folder-graph canvas{width:100%;height:230px;display:block;background:radial-gradient(ellipse,#12283a,#08111c);border-radius:8px;touch-action:none}.folder-graph select{width:100%;max-width:100%;min-height:44px;background:#102234;color:#d4edf8;border:1px solid #385b72;border-radius:8px;padding:8px}.folder-graph .control-row button{min-width:40px}@media(max-height:500px){.folder-graph canvas{height:165px}}

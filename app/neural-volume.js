@@ -81,6 +81,21 @@
     // Only decorative intra-category connections. No implied semantic relationship.
     return {clusters,edges};
   }
+  const MAX_FOLDER_NODES=10;
+  function buildFolderScene(folders,entries,selected=null){
+    if(![folders,entries].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX_FOLDER_NODES))throw Error("Invalid folder graph");
+    const center=[0,0,0],clusters=[{key:null,center,count:null,points:[],color:[.5,.7,1,1]}],edges=[];
+    for(const [kind,count,side,color] of [["folder",folders,-1,[.95,.72,.24,1]],["entry",entries,1,[.22,.84,1,1]]]){
+      for(let index=0;index<count;index++){
+        const a=index*TAU/Math.max(1,count),key=kind+":"+index;
+        const p=[side*(.66+.22*Math.cos(a)),.63*Math.sin(a),.58*Math.cos(a)];
+        const c=selected===key?[.75,1,.65,1]:color;
+        clusters.push({key,center:p,count:1,points:[],color:c,selected:selected===key});
+        edges.push({a:center,b:p,seed:index,color:c});
+      }
+    }
+    return {clusters,edges,folderGraph:true};
+  }
   function project(p,camera,width,height){
     const y=camera.yaw*PI/180, x=camera.pitch*PI/180;
     const a=p[0]-camera.focus[0],b=p[1]-camera.focus[1],c=p[2]-camera.focus[2];
@@ -93,7 +108,7 @@
     if(!scene||!Number.isFinite(x)||!Number.isFinite(y))return null;
     const hits=scene.clusters.filter(c=>c.count!==null).map(c=>{
       const p=project(c.center,camera,w,h);return {key:c.key,d:Math.hypot(p.x-x,p.y-y),z:p.z};
-    }).filter(p=>p.d<=Math.max(20,Math.min(w,h)*.075));
+    }).filter(p=>p.d<=(scene.folderGraph?Math.max(12,Math.min(w,h)*.047):Math.max(20,Math.min(w,h)*.075)));
     hits.sort((a,b)=>a.d-b.d||b.z-a.z);
     return hits[0]?.key||null;
   }
@@ -146,8 +161,8 @@ void main(){float a=vColor.a;if(uPoint){float r=length(gl_PointCoord-vec2(.5))*2
         gl.useProgram(program);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE);gl.disable(gl.DEPTH_TEST);
         const loc={};for(const n of ["aPos","aColor","aSize"])loc[n]=gl.getAttribLocation(program,n);
         for(const n of ["uAngle","uAspect","uFocus","uZoom","uPixel","uPoint"])loc[n]=gl.getUniformLocation(program,n);
-        const mesh=shell();
-        for(const [vertices,mode] of [[mesh.triangles,gl.TRIANGLES],[mesh.lines,gl.LINES]]){
+        const mesh=this.scene?.folderGraph?null:shell();
+        for(const [vertices,mode] of mesh?[[mesh.triangles,gl.TRIANGLES],[mesh.lines,gl.LINES]]:[]){
           const b=gl.createBuffer();if(!b)throw Error("mesh buffer");
           staticBuffers.push({buffer:b,count:vertices.length/8,mode});
           gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
@@ -164,6 +179,11 @@ void main(){float a=vColor.a;if(uPoint){float r=length(gl_PointCoord-vec2(.5))*2
       if(key!==this.focusKey){this.focusKey=key;this.target=chosen?[...chosen.center]:[0,0,0];this.targetZoom=chosen?1.55:1;}
       if(!this.active){this.active=true;this.last=-Infinity;}
       this.draw(0);this.schedule();
+    }
+    setFolderGraph(folders,entries,selected=null){
+      this.scene=buildFolderScene(folders,entries,selected);this.animate=false;this.focusKey=null;
+      this.target=[0,0,0];this.camera.focus=[0,0,0];this.targetZoom=this.camera.zoom;
+      this.active=true;this.draw(0);
     }
     schedule(){
       const moving=this.target.some((v,i)=>Math.abs(v-this.camera.focus[i])>.001)||Math.abs(this.targetZoom-this.camera.zoom)>.001;
@@ -191,7 +211,7 @@ void main(){float a=vColor.a;if(uPoint){float r=length(gl_PointCoord-vec2(.5))*2
       gl.uniform2f(loc.uAspect,Math.min(w,h)/w,Math.min(w,h)/h);gl.uniform3fv(loc.uFocus,this.camera.focus);
       gl.uniform1f(loc.uZoom,this.camera.zoom);gl.uniform1f(loc.uPixel,dpr);
       const bind=b=>{gl.bindBuffer(gl.ARRAY_BUFFER,b);for(const [name,size,offset] of [["aPos",3,0],["aColor",4,12],["aSize",1,28]]){gl.enableVertexAttribArray(loc[name]);gl.vertexAttribPointer(loc[name],size,gl.FLOAT,false,32,offset);}};
-      for(const mesh of staticBuffers){bind(mesh.buffer);gl.uniform1i(loc.uPoint,0);gl.drawArrays(mesh.mode,0,mesh.count);}
+      for(const mesh of this.scene.folderGraph?[]:staticBuffers){bind(mesh.buffer);gl.uniform1i(loc.uPoint,0);gl.drawArrays(mesh.mode,0,mesh.count);}
       bind(buffer);
       const draw=(vertices,mode,point)=>{if(vertices.length){gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STREAM_DRAW);gl.uniform1i(loc.uPoint,point?1:0);gl.drawArrays(mode,0,vertices.length/8);}};
       const data=geometry(this.scene,time,this.animate&&!this.reduced());
@@ -205,6 +225,6 @@ void main(){float a=vColor.a;if(uPoint){float r=length(gl_PointCoord-vec2(.5))*2
     }
     fail(){this.stop();this.onFailure();}
   }
-  const api={CENTERS,MAX_PER_AREA,shell,buildClusters,geometry,project,pick,Renderer};
+  const api={CENTERS,MAX_PER_AREA,MAX_FOLDER_NODES,shell,buildClusters,buildFolderScene,geometry,project,pick,Renderer};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.K01NeuralVolume=api;
 })(globalThis);

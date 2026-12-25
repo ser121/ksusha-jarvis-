@@ -47,3 +47,4 @@ VOICE_PROVIDER = os.getenv("VOICE_PROVIDER", "disabled")
 VOICE_YANDEX_API_KEY = os.getenv("VOICE_YANDEX_API_KEY", "")
 VOICE_YANDEX_ALLOW_PAYG = os.getenv("VOICE_YANDEX_ALLOW_PAYG", "") == "true"
 VOICE_YANDEX_VOICE = os.getenv("VOICE_YANDEX_VOICE", "marina")
+VOICE_YANDEX_ALLOW_STT = os.getenv("VOICE_YANDEX_ALLOW_STT", "") == "true"

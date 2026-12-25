@@ -6,6 +6,7 @@ import secrets
 import sqlite3
 import time
 import threading
+from contextlib import contextmanager
 from pathlib import Path
 from collections import defaultdict, deque
 
@@ -19,8 +20,9 @@ from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISI
 from memory.context import select_chat_memory
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
-from voice.service import VoiceService, VoiceUnavailable
+from voice.service import AudioSample, VoiceService, VoiceUnavailable
 from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHARS, MAX_TTS_AUDIO_BYTES
+from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
 from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES
 from .sessions import open_session_store
 
@@ -42,6 +44,7 @@ from .config import (
     MEMORY_LEGACY_JSON_PATH,
     ai_is_configured,
     VOICE_PROVIDER, VOICE_YANDEX_API_KEY, VOICE_YANDEX_ALLOW_PAYG, VOICE_YANDEX_VOICE,
+    VOICE_YANDEX_ALLOW_STT,
 )
 
 
@@ -832,14 +835,20 @@ _voice_busy = False
 
 
 def get_voice_service():
-    if VOICE_PROVIDER == "yandex_tts":
+    tts = stt = None
+    if VOICE_PROVIDER in {"yandex_tts", "yandex_speechkit"}:
         try:
             tts = YandexSpeechKitTTS(VOICE_YANDEX_API_KEY, allow_payg=VOICE_YANDEX_ALLOW_PAYG,
                                     voice=VOICE_YANDEX_VOICE)
-            return VoiceService(tts=tts, max_synthesis_chars=MAX_TTS_CHARS)
         except VoiceUnavailable:
             pass
-    return VoiceService()
+    if VOICE_PROVIDER in {"yandex_stt", "yandex_speechkit"}:
+        try:
+            stt = YandexSpeechKitSTT(VOICE_YANDEX_API_KEY, allow_payg=VOICE_YANDEX_ALLOW_PAYG,
+                                    allow_stt=VOICE_YANDEX_ALLOW_STT)
+        except VoiceUnavailable:
+            pass
+    return VoiceService(tts=tts, stt=stt, max_synthesis_chars=MAX_TTS_CHARS)
 
 
 @app.get("/voice/capabilities", dependencies=[Depends(require_api_token)])
@@ -847,6 +856,10 @@ def voice_capabilities():
     capabilities = get_voice_service().capabilities()
     capabilities["synthesis_audio_type"] = "audio/mpeg" if capabilities["synthesis"] else None
     capabilities["synthesis_external"] = capabilities["synthesis"]
+    capabilities["transcription_external"] = capabilities["transcription"]
+    capabilities["transcription_audio_type"] = "audio/wav" if capabilities["transcription"] else None
+    capabilities["transcription_sample_rate"] = SAMPLE_RATE if capabilities["transcription"] else None
+    capabilities["transcription_max_audio_bytes"] = MAX_WAV_BYTES if capabilities["transcription"] else None
     return capabilities
 
 
@@ -856,36 +869,43 @@ class VoiceSynthesisRequest(BaseModel):
     confirm_external: StrictBool
 
 
-def synthesize_voice(data: VoiceSynthesisRequest):
+@contextmanager
+def voice_request_slot():
+    """Shared process-local limiter across both paid speech operations."""
     global _voice_busy
-    if data.confirm_external is not True or not data.text.strip():
-        raise HTTPException(status_code=422, detail="Explicit synthesis confirmation and text required")
-    service = get_voice_service()
-    if not service.capabilities()["synthesis"]:
-        raise HTTPException(status_code=503, detail="Speech synthesis not configured")
-    # Per-process guard only; a deployment-wide budget/limit still needs approval.
     with _voice_lock:
         now = time.monotonic()
         while _voice_attempts and now - _voice_attempts[0] >= 60:
             _voice_attempts.popleft()
         if _voice_busy or len(_voice_attempts) >= 6:
-            raise HTTPException(status_code=429, detail="Speech synthesis temporarily busy",
+            raise HTTPException(status_code=429, detail="Voice temporarily busy",
                                 headers={"Retry-After": "60"})
         _voice_busy = True
         _voice_attempts.append(now)
     try:
-        audio = service.synthesize(data.text, locale="ru-RU")
-        if audio.content_type != "audio/mpeg" or len(audio.data) > MAX_TTS_AUDIO_BYTES:
-            raise VoiceProviderError("Invalid speech synthesis response")
-        return Response(content=audio.data, media_type="audio/mpeg",
-                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
-    except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid synthesis text") from None
-    except (VoiceProviderError, VoiceUnavailable):
-        raise HTTPException(status_code=502, detail="Speech synthesis unavailable") from None
+        yield
     finally:
         with _voice_lock:
             _voice_busy = False
+
+
+def synthesize_voice(data: VoiceSynthesisRequest):
+    if data.confirm_external is not True or not data.text.strip():
+        raise HTTPException(status_code=422, detail="Explicit synthesis confirmation and text required")
+    service = get_voice_service()
+    if not service.capabilities()["synthesis"]:
+        raise HTTPException(status_code=503, detail="Speech synthesis not configured")
+    with voice_request_slot():
+        try:
+            audio = service.synthesize(data.text, locale="ru-RU")
+            if audio.content_type != "audio/mpeg" or len(audio.data) > MAX_TTS_AUDIO_BYTES:
+                raise VoiceProviderError("Invalid speech synthesis response")
+            return Response(content=audio.data, media_type="audio/mpeg",
+                            headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Invalid synthesis text") from None
+        except (VoiceProviderError, VoiceUnavailable):
+            raise HTTPException(status_code=502, detail="Speech synthesis unavailable") from None
 
 
 @app.post("/voice/synthesize", dependencies=[Depends(require_api_token)])
@@ -902,6 +922,38 @@ async def synthesize_voice_http(request: Request):
     except (ValueError, TypeError, RecursionError):
         raise HTTPException(status_code=422, detail="Invalid synthesis request") from None
     return await run_in_threadpool(synthesize_voice, data)
+
+
+def transcribe_voice(audio: AudioSample):
+    service = get_voice_service()
+    if not service.capabilities()["transcription"]:
+        raise HTTPException(status_code=503, detail="Speech recognition not configured")
+    try:
+        pcm_from_wav(audio)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Expected mono 16 kHz 16-bit PCM WAV") from None
+    with voice_request_slot():
+        try:
+            return {"text": service.transcribe(audio, locale="ru-RU")}
+        except (VoiceProviderError, VoiceUnavailable, ValueError):
+            raise HTTPException(status_code=502, detail="Speech recognition unavailable") from None
+
+
+@app.post("/voice/transcribe", dependencies=[Depends(require_api_token)])
+async def transcribe_voice_http(request: Request):
+    if request.headers.get("x-voice-confirm", "") != "true":
+        raise HTTPException(status_code=422, detail="Explicit audio transfer confirmation required")
+    if request.headers.get("content-type", "").strip().lower() != "audio/wav":
+        raise HTTPException(status_code=415, detail="Expected audio/wav")
+    # Reject disabled mode before receiving potentially personal audio bytes.
+    if not get_voice_service().capabilities()["transcription"]:
+        raise HTTPException(status_code=503, detail="Speech recognition not configured")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_WAV_BYTES:
+            raise HTTPException(status_code=413, detail="Audio request too large")
+        body.extend(chunk)
+    return await run_in_threadpool(transcribe_voice, AudioSample(bytes(body), "audio/wav"))
 
 
 # Serve the mobile PWA from the same origin so its HttpOnly session cookie

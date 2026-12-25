@@ -281,3 +281,20 @@ lock, проверяются alias/refusal. Production worker не устана�
 исторические format 1–5 только с историческими наборами, format 6 только
 с полным новым набором. Степень реальной эксплуатации и независимости
 остаются не измерены до отдельной разрешённой проверки.
+
+## Artifact manifest format 7 — offline v4 ledger gate (not runtime activation)
+
+После всех format6 ворот отдельный disposable non-root `--network none`
+контейнер с read-only root, no caps, private tempfs, без volumes/production
+settings запускает committed `scripts/agent_plan_ledger_release_smoke.py`
+только с `--synthetic-only`. Actual shipped CLI создаёт синтетические
+v0→v2→v3→v4 копии, проверяет preview/отказ без exact confirmation,
+атомарное staged enqueue двух paused tasks, identical retry без изменения
+файла, конфликт изменённого intent, exact dependency/metadata, отказ
+обычного TaskStore, private aggregate backup bundle format5, отдельное
+восстановление и повтор идентичного enqueue; исходные fingerprints не
+изменяются. Ни одна новая задача не выполняется, v4 runtime/API/worker
+остаются выключены. Новый check `agent_v4_offline_plan_ledger_staging_and_restore`
+обязателен до выпуска artifact format7; прежние artifact formats1–6
+принимаются только с их точными историческими списками. Это не live
+deployment и не разрешение на него.

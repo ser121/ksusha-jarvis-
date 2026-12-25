@@ -24,7 +24,7 @@ class CandidateVerifierTest(unittest.TestCase):
         self.root = Path(self.temp.name) / "candidate"
         self.root.mkdir()
         self.manifest = {
-            "format_version": 6, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
+            "format_version": 7, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
             "image_id": IMAGE, "platform": "linux/amd64", "created_at": "2026-12-25T00:00:00+00:00",
             "checks": list(vc.CHECKS), "deployment_authorized": False,
         }
@@ -116,12 +116,15 @@ class CandidateVerifierTest(unittest.TestCase):
         fields = {ast.literal_eval(key):val for key,val in zip(manifest_node.keys,manifest_node.values)}
         self.assertEqual(set(fields),vc.FIELDS)
         self.assertEqual(ast.literal_eval(fields["checks"]),list(vc.CHECKS))
-        self.assertEqual(ast.literal_eval(fields["format_version"]),6)
+        self.assertEqual(ast.literal_eval(fields["format_version"]),7)
         self.assertIs(ast.literal_eval(fields["deployment_authorized"]),False)
         self.assertIn("python scripts/verify_candidate.py",script)
         self.assertIn("--network none --read-only", script)
         self.assertIn("< tests/test_agent_local_service.py", script)
         self.assertIn("result.testsRun != 9 or result.skipped", script)
+        self.assertIn("--network none --read-only --user 10001",script)
+        self.assertIn("--synthetic-only < scripts/agent_plan_ledger_release_smoke.py",script)
+        self.assertLess(script.index("--synthetic-only < scripts/agent_plan_ledger_release_smoke.py"),script.index("mkdir \"$export_dir\""))
         self.assertLess(script.index("K-01 isolated container worker lifecycle 9 tests: OK"), script.index("mkdir \"$export_dir\""))
 
     def test_legacy_manifest_still_verifies_exact_older_check_set(self):
@@ -134,13 +137,13 @@ class CandidateVerifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.verify()
 
 
-    def test_v2_v3_v4_v5_v6_exact_sets_are_not_interchangeable(self):
-        for version, checks in ((1, vc.CHECKS_V1), (2, vc.CHECKS_V2), (3, vc.CHECKS_V3), (4, vc.CHECKS_V4), (5, vc.CHECKS_V5), (6, vc.CHECKS)):
+    def test_v2_v3_v4_v5_v6_v7_exact_sets_are_not_interchangeable(self):
+        for version, checks in ((1, vc.CHECKS_V1), (2, vc.CHECKS_V2), (3, vc.CHECKS_V3), (4, vc.CHECKS_V4), (5, vc.CHECKS_V5), (6, vc.CHECKS_V6), (7, vc.CHECKS)):
             self.manifest["format_version"]=version
             self.manifest["checks"]=list(checks)
             self.write_metadata()
             self.assertEqual(self.verify()["checks"],list(checks))
-        for version, checks in ((2, vc.CHECKS), (3, vc.CHECKS_V2), (1, vc.CHECKS_V2), (4,vc.CHECKS_V3), (3,vc.CHECKS), (5,vc.CHECKS_V4), (4,vc.CHECKS), (5,vc.CHECKS), (6,vc.CHECKS_V5)):
+        for version, checks in ((2, vc.CHECKS), (3, vc.CHECKS_V2), (1, vc.CHECKS_V2), (4,vc.CHECKS_V3), (3,vc.CHECKS), (5,vc.CHECKS_V4), (4,vc.CHECKS), (5,vc.CHECKS), (6,vc.CHECKS_V5), (6,vc.CHECKS), (7,vc.CHECKS_V6)):
             self.manifest["format_version"]=version
             self.manifest["checks"]=list(checks)
             self.write_metadata()

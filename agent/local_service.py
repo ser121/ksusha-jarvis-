@@ -16,6 +16,8 @@ import tempfile
 import threading
 import uuid
 
+from backend.core_budget import require_budget_separation, BudgetStorageConflict
+
 from agent.backup import verify_agent_backup
 from agent.dependency_graph import canonical_id
 from agent.queue_schema import DEPENDENCY_VERSION, schema_version
@@ -60,6 +62,10 @@ def protected_store_paths(*paths):
 def require_separate_store(queue, *protected):
     # Prevent reverse collisions (e.g. SESSION configured as AGENT's journal)
     # as well as direct aliases of the database itself.
+    try:
+        require_budget_separation(queue, agent_worker=True)
+    except BudgetStorageConflict:
+        raise ServiceUnavailable("AGENT storage must be separate from protected stores") from None
     for own in protected_store_paths(queue):
         require_separate_paths(own, *protected_store_paths(*protected))
 

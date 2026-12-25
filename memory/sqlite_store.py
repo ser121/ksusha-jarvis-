@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from backend.core_budget import require_budget_separation
+
 from memory.folder_schema import BASE_TABLES, FOLDER_TABLES, verify_folder_schema
 from memory.attachment_schema import ATTACHMENT_SCHEMA_VERSION, ATTACHMENT_TABLES, verify_attachment_schema
 from memory.link_schema import LINK_COMPATIBLE_VERSIONS, LINK_TABLES, FOLDER_COMPATIBLE_VERSIONS, tables_for_version, verify_link_schema
@@ -126,6 +128,7 @@ def _json_dump(value: Any) -> str:
 
 
 def _connect(db_path: Path | str) -> sqlite3.Connection:
+    require_budget_separation(db_path)
     connection = sqlite3.connect(str(db_path), timeout=5)
     connection.row_factory = sqlite3.Row
     # SQLite's built-in lower() is ASCII-only. Register Unicode-aware casefold
@@ -154,6 +157,7 @@ def _database(db_path: Path | str):
 def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     """Create the schema and default profile without modifying legacy JSON."""
     path = Path(db_path)
+    require_budget_separation(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _database(path) as connection:
         version = connection.execute("PRAGMA user_version").fetchone()[0]

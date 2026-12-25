@@ -5,9 +5,12 @@ import os
 from pathlib import Path
 import sqlite3
 
+from .core_budget import require_budget_separation
+
 
 @contextmanager
 def _db(path: Path):
+    require_budget_separation(path)
     with closing(sqlite3.connect(path, timeout=5)) as connection:
         with connection:
             yield connection
@@ -18,6 +21,7 @@ class SessionStore:
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
+        require_budget_separation(self.path)
         self.path.parent.mkdir(parents=True, mode=0o700, exist_ok=True)
         try:
             fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)

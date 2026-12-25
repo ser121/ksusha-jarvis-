@@ -563,7 +563,7 @@ function clearEditConfirmation() {
   editConfirmPanel.hidden=true;editConfirm.disabled=true;editConfirmText.textContent="";
 }
 function closeMemoryEdit(refresh=false) {
-  const prior=editSelection;editSelection=null;prior?.controller?.abort();memoryLinks.close();$("#linksOpen").disabled=true;
+  const prior=editSelection;editSelection=null;prior?.controller?.abort();memoryLinks.close();memoryAttachments.close();$("#linksOpen").disabled=true;$("#attachmentsOpen").disabled=true;
   editPanel.hidden=true;editFields.hidden=true;editName.value="";editContent.value="";
   editName.disabled=true;editContent.disabled=true;editPrepare.disabled=true;editReload.disabled=true;
   editStatus.textContent="";clearEditConfirmation();
@@ -576,7 +576,7 @@ function editControls() {
   const s=editSelection;
   editName.disabled=editContent.disabled=!(s?.record&&!s.busy&&!s.blocked);
   editPrepare.disabled=editName.disabled;
-  editReload.disabled=!s||s.busy;$("#linksOpen").disabled=!(s?.record&&!s.busy&&!s.blocked);
+  editReload.disabled=!s||s.busy;$("#linksOpen").disabled=$("#attachmentsOpen").disabled=!(s?.record&&!s.busy&&!s.blocked);
 }
 async function requestEdit(selection,method,body) {
   const controller=selection.controller=new AbortController();
@@ -625,7 +625,7 @@ async function saveMemoryEdit() {
   const prepared=s.prepared;
   try{if(editApi.draft(s.record,editName.value,editContent.value).body!==prepared.body){clearEditConfirmation();return;}}
   catch(_){clearEditConfirmation();return;}
-  clearEditConfirmation();memoryLinks.close();clearNeuralSaved();renderNeuralMap();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
+  clearEditConfirmation();memoryLinks.close();memoryAttachments.close();clearNeuralSaved();renderNeuralMap();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
   try{
     const data=await requestEdit(s,"PATCH",prepared.body);
     if(!editCurrent(s))return;
@@ -1099,11 +1099,42 @@ const memoryLinks=new window.K01MemoryLinks.LinksPanel({
   active:s=>editCurrent(s)&&!!s.record&&!s.busy&&!s.blocked,
   openEdit:id=>void openMemoryEdit(id)
 });
-$("#linksOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked)void memoryLinks.open(editSelection);});
+$("#linksOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked){memoryAttachments.close();void memoryLinks.open(editSelection);}});
+
+const attachmentDownloads=new Map();
+function clearAttachmentDownloads(){
+  for(const [url,timer] of attachmentDownloads){clearTimeout(timer);window.URL.revokeObjectURL(url);}
+  attachmentDownloads.clear();
+}
+function deliverAttachment(bytes,filename){
+  const url=window.URL.createObjectURL(new Blob([bytes],{type:"application/octet-stream"}));
+  const timer=setTimeout(()=>{if(attachmentDownloads.delete(url))window.URL.revokeObjectURL(url);},10000);
+  attachmentDownloads.set(url,timer);
+  const a=document.createElement("a");a.href=url;a.download=filename;a.hidden=true;
+  try{document.body.append(a);a.click();}finally{a.remove();}
+}
+async function fetchAttachment(path,signal){
+  const {epoch}=gate.snapshot();
+  if(!gate.valid(epoch)||signal.aborted)return null;
+  const response=await fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",signal,headers:{Accept:"application/octet-stream"}});
+  if(!gate.valid(epoch)||signal.aborted||response.status===401){
+    try{void response.body?.cancel().catch(()=>{});}catch(_){}
+    if(gate.valid(epoch)&&response.status===401)showLogin("Сессия истекла. Войди снова.");
+    return null;
+  }
+  return response;
+}
+const memoryAttachments=new window.K01MemoryAttachments.AttachmentPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,download:fetchAttachment,
+  deliver:deliverAttachment,clearDownloads:clearAttachmentDownloads,
+  active:s=>editCurrent(s)&&!!s.record&&!s.busy&&!s.blocked,
+  subtle:window.isSecureContext?window.crypto?.subtle:null
+});
+$("#attachmentsOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked){memoryLinks.close();void memoryAttachments.open(editSelection);}});
 const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
-  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>memoryLinks.close()
+  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>{memoryLinks.close();memoryAttachments.close();}
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

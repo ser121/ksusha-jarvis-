@@ -1,6 +1,6 @@
 # MEMORY — закрытые вложения (staged v4)
 
-**Статус:** staged v4 backend и owner-authorized HTTP, проверка только на синтетических файлах. Интерфейса и реальных пользовательских файлов пока нет.
+**Статус:** staged v4 backend, owner-authorized HTTP и PWA редактора записи. Проверка только на синтетических файлах; реального Safari/iPhone, файлов владельца и нового Docker пока нет.
 
 - v1–v3 работают без неявного повышения версии. v4 явно создаётся в новый
   staging-файл из исходного v3 (read-only SQLite snapshot). Не запускать на VPS.
@@ -26,8 +26,7 @@
 python -m memory.attachments --source /tmp/synthetic-v3.sqlite3 --staging /tmp/new-synthetic-v4.sqlite3
 ```
 
-Следующий этап: PWA/PDF/photo filename picker, ручной download,
-archive/restore и exact Docker smoke/backup/restore. Перед использованием
+Следующий этап: exact Docker v4 smoke/backup/restore и отдельная согласованная проверка физического iPhone. Перед использованием
 реальных данных требуется отдельное решение о защите базы и резервных копий,
 политике проверки файлов, доступном диске и согласованной миграции.
 
@@ -57,3 +56,37 @@ provider transmission, выдачи общего каталога или пуб�
 Фактические тесты на loopback HTTP и временной SQLite: токен/cookie,
 отказ неавторизованной и чужой записи, exact bytes/headers, stream без
 Content-Length, quota включая archived, stale CAS, corrupt download, timeout.
+
+## PWA: файлы внутри точной записи
+
+Из редактора конкретной записи открывается раздел «Вложения». Capability
+проверяется первым: на v1–3 честное сообщение, без fallback и миграции.
+Страницы по 20 метаданных, строгая проверка item_id/status/UUID/name/size/hash,
+revision parity и уникальности. Активные / архив / обновить / переход страниц.
+
+Локальный файловый picker — PDF/JPEG/PNG/TXT, 2 МиБ. Выбор **не** читает
+содержимое и не отправляет его; только отдельное подтверждение запускает
+arrayBuffer + Web Crypto SHA-256 + canonical base64. Пустой MIME выводится
+только из allowlisted расширения; сервер проверяет базовый envelope.
+Скачивание только по явной кнопке, через fetch no-store: сверяются
+octet-stream, attachment filename, nosniff, no-store, Content-Length,
+SHA-256 и фактические байты под жёстким лимитом. Браузеру передаётся
+inert Blob URL, который удаляется через 10 секунд или при закрытии/навигации.
+При отсутствии secure Web Crypto загрузка и скачивание отключены.
+Архив/restore подтверждают видимую точную CAS-версию; неопределённый ответ
+блокирует повтор до ручного обновления. Смена записи/раздела/папки,
+скрытие страницы и logout сбрасывают метаданные, файловый выбор,
+черновики и URL, отменяют контроллеры. Уже переданная мутация может
+завершиться на сервере. Никакого inline preview и private SW cache.
+
+Chromium 131 synthetic loopback, размеры 390×844, 320×568, 844×390:
+реальный login/upload (сначала выбор без POST), точное скачивание файла,
+архив/restore, очистка при навигации, ровно 3 mutation POST на проход;
+v1 unavailable. Это не физический Safari/iPhone; нативный iOS picker,
+поведение при скрытии страницы и download требуют отдельного теста.
+
+Опциональный воспроизводимый smoke (уже установленный Playwright +
+локальный Chromium; без внешних сервисов и реальных файлов):
+```sh
+python scripts/attachment_browser_smoke.py --chromium /path/to/chromium
+```

@@ -390,3 +390,5 @@ opaque storage, quota/digest/CAS/backup. HTTP/PWA и exact Docker v4 далее;
 реальное развёртывание только отдельно согласованное.
 
 MEMORY v4: [закрытый HTTP attachment API](MEMORY_ATTACHMENTS.md), PWA picker и exact Docker v4 далее.
+
+MEMORY v4: [PWA attachment editor](MEMORY_ATTACHMENTS.md) — confirmed picker, verified download, CAS archive/restore; следующий этап exact Docker v4 и проверка физического iPhone.

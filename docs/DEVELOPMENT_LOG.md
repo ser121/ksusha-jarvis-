@@ -842,3 +842,20 @@ octet-stream/attachment/nosniff/no-store и CAS archive/restore. Auth до чт�
 request body, strict JSON, ошибки без содержимого. Проверки loopback HTTP
 на синтетических файлах; service worker не кэширует private routes.
 Реальные файлы, PWA picker, exact v4 Docker и VPS не использовались.
+
+Exact [PR #55](https://github.com/ser121/ksusha-jarvis-/pull/55)
+2fc01b0bceadab4fc963ba15a8fa76660b625a6d:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51776694677),
+285 Python +99 JS=384, 18 assets. Закрытый synthetic HTTP, не новый Docker.
+
+## MEMORY — PWA вложений
+
+Отдельная панель внутри exact owner record editor, проверенные capability/
+scoped metadata pages, выбор файла локально без чтения/отправки до confirm,
+2 МиБ UTF-8 TXT/PDF/JPEG/PNG, Web Crypto SHA-256, canonical base64, exact
+mutation attestation и CAS archive/restore. Download только явный и inert,
+проверка длины, digest и headers, short-lived blob URL; cleanup на view/
+record/folder/hidden/logout, без preview/cache/real files. Chromium 131
+actual loopback synthetic upload/download exact bytes, CAS archive/restore,
+cleanup 3 viewport sizes (390×844/320×568/844×390); v1 unavailable.
+SW v22, 19 exact assets. Не физический Safari/iPhone, не Docker этого SHA.

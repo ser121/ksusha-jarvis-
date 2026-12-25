@@ -87,7 +87,7 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .avatar-stage[data-state="listening"] .avatar-stage-state{color:#8ef0ba}.avatar-stage[data-state="thinking"] .avatar-stage-state{color:#f1ce92}
 .avatar-stage[data-state="speaking"] .avatar-stage-state{color:#72e8ff;border-color:#72e8ff}
 .room-lines{display:none;position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,#0f1d2b 0 65%,#0a111c 66%);border-bottom:2px solid #3da2d6}
-.avatar-stage[data-room="test-room"] .room-lines{display:block}
+.avatar-stage[data-room="test-room"][data-model="cube"] .room-lines{display:block}
 .room-lines:before,.room-lines:after{content:"";position:absolute;top:17%;width:22%;height:32%;border:1px solid #4094b9;border-radius:4px;background:repeating-linear-gradient(0deg,#142c40 0 7px,#1c4660 8px 9px);box-shadow:0 0 12px #36baff33}
 .room-lines:before{left:5%}.room-lines:after{right:5%}
 .avatar-controls button{min-width:44px}

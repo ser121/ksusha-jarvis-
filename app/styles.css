@@ -154,10 +154,10 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #reminderPanel b,#reminderPanel p{overflow-wrap:anywhere}
 
 #avatarGlbCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:290px}
-.avatar-stage:is([data-model="fixture"],[data-model="morph"]) button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
-.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:clamp(190px,42dvh,360px)}
-@media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:160px}}
+.avatar-stage:is([data-model="fixture"],[data-model="morph"],[data-model="skin"]) .avatar-touch{height:290px}
+.avatar-stage:is([data-model="fixture"],[data-model="morph"],[data-model="skin"]) button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
+.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"],[data-model="skin"]) .avatar-touch{height:clamp(190px,42dvh,360px)}
+@media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"],[data-model="skin"]) .avatar-touch{height:160px}}
 
 /* Private related-record workspace stays within narrow mobile editor. */
 #linksPanel { min-width: 0; margin-top: 12px; }
@@ -197,8 +197,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .terminal-event[data-outcome="failed"]{border-left:3px solid #f1ce92}
 .terminal-event[data-outcome="cancelled"]{border-left:3px solid #8595aa}
 
-@media(max-height:650px){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:170px}.avatar-stage[data-model="morph"] #avatarMorphControls .control-row{margin-top:4px}}
-@media(max-height:430px) and (orientation:landscape){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:115px}}
+@media(max-height:650px){.avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch{height:170px}.avatar-stage:is([data-model="morph"],[data-model="skin"]) #avatarMorphControls .control-row{margin-top:4px}}
+@media(max-height:430px) and (orientation:landscape){.avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch{height:115px}}
 
 .folder-graph{padding:10px;border:1px solid #264961;border-radius:12px;margin-bottom:12px}.folder-graph canvas{width:100%;height:230px;display:block;background:radial-gradient(ellipse,#12283a,#08111c);border-radius:8px;touch-action:none}.folder-graph select{width:100%;max-width:100%;min-height:44px;background:#102234;color:#d4edf8;border:1px solid #385b72;border-radius:8px;padding:8px}.folder-graph .control-row button{min-width:40px}@media(max-height:500px){.folder-graph canvas{height:165px}}
 

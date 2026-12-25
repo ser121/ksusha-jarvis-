@@ -44,7 +44,13 @@
             <div class="control-row"><button id="avatarTimelineStart" type="button">Беззвучный тест 4 с</button><button id="avatarTimelineStop" type="button" disabled>Стоп</button></div>
             <p class="muted" id="avatarTimelineStatus">Нейтральная поза.</p><audio id="avatarTestAudio" preload="none" muted hidden></audio>
           </div>
-          <div class="control-row" role="group" aria-label="Тестовый аватар"><button id="avatarGlbMode" type="button" aria-pressed="false">3D-манекен</button><button id="avatarMorphMode" type="button" aria-pressed="false">Тест движений</button><button id="avatarCubeMode" type="button" aria-pressed="true">Экономичный куб</button></div>
+          <div id="avatarSkinControls" hidden>
+            <div class="control-row"><button id="avatarSkinNeutral" type="button">Нейтрально</button><button id="avatarSkinPose" type="button">Поза сустава</button></div>
+            <div class="control-row"><button id="avatarSkinStart" type="button">Клип скелета 2,4 с</button><button id="avatarSkinStop" type="button" disabled>Стоп</button></div>
+            <p class="muted" id="avatarSkinStatus">Нейтральная поза.</p>
+            <small class="muted">Два тестовых сустава, реальные веса и один GLB-клип. Это не готовый скелет Ксюши.</small>
+          </div>
+          <div class="control-row" role="group" aria-label="Тестовый аватар"><button id="avatarGlbMode" type="button" aria-pressed="false">3D-манекен</button><button id="avatarSkinMode" type="button" aria-pressed="false">Тест скелета</button><button id="avatarMorphMode" type="button" aria-pressed="false">Тест движений</button><button id="avatarCubeMode" type="button" aria-pressed="true">Экономичный куб</button></div>
           <p id="avatarModelStatus" class="muted" role="status">Нейтральный CSS-куб · без WebGL</p>
           <p id="avatarRoomStatus" class="muted" role="status">Нейтральное окружение</p>
           <p class="muted" id="avatarCameraStatus">Поворот 0° · Масштаб 100%</p>
@@ -421,6 +427,8 @@
   <script src="./avatar-stage.js" defer></script>
   <script src="./avatar-fixture.js" defer></script>
   <script src="./avatar-glb.js" defer></script>
+  <script src="./avatar-skin.js" defer></script>
+  <script src="./avatar-skin-fixture.js" defer></script>
   <script src="./avatar-morph.js" defer></script>
   <script src="./avatar-morph-fixture.js" defer></script>
   <script src="./neural-map.js" defer></script>

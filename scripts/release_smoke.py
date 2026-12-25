@@ -187,6 +187,11 @@ def smoke(port, phase):
     require(folder_caps == {"enabled": False, "migration_required": True},
             "fresh v1 container does not auto-migrate folder schema")
 
+    expect_json(port, "/v2/memory/links/capabilities", 401)
+    _, links = expect_json(port, "/v2/memory/links/capabilities", 200, cookie=cookie)
+    require(links == {"enabled": False, "migration_required": True}, "fresh v1 links unavailable")
+    expect_json(port, "/v2/memory/links?item_id="+matches[0]["id"], 503, cookie=cookie)
+
 
     voice_headers, voice = expect_json(port, "/voice/capabilities", 200, cookie=cookie)
     require(voice.get("transcription") is False and voice.get("synthesis") is False, "voice provider deliberately disabled")

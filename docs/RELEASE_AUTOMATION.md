@@ -184,3 +184,32 @@ Manifest format 2 фиксирует дополнительные checks; verifi
 проверить по прежним independent SHA. Никаких SSH/VPS или registry
 push, ни реальных данных/секретов. Не считать candidate разрешением
 на развёртывание или автоматическую live migration.
+
+
+## Кандидат с тремя схемами MEMORY (format_version 3)
+
+На disposable GitHub-hosted Docker runner после всех v1/v2 проверок и v2
+backup/restore создаётся отдельная новая **синтетическая** v3 staging copy.
+Сверяются SHA-256 исходных v1/v2 файлов и непустых WAL/journal до/после
+миграций и после v3 smoke/recovery. Пустой WAL может появиться при read-only
+SQLite access, это не изменение хранимых данных; SHM не включается в hash.
+Никакой in-place migration и никаких реальных данных.
+
+V1/v2 проверяют private link capabilities disabled/503; v3 повторно
+проверяет 18 точных runtime assets, прежние папки/категории/placement
+и оригинальную редакцию. Пара существующих синтетических записей:
+auth, explicit confirm, self/duplicate/unknown endpoint rejection,
+canonical pair, CAS/stale archive & restore, статус, exact scoped previews
+и симметричная навигация. Дополнительная синтетическая связанная запись
+оставляет вторую пару архивной. Проверяются точные active/archived
+link IDs, timestamps, revisions, counterpart title/type, оригинальная
+запись/placement, состояние AGENT и future reminder. SHA-256 digest
+синтетического fixture обязан совпасть before/after container recreate
+и при запуске отдельного контейнера из **новой восстановленной** v3+AGENT
+копии; отдельная новая session database, без повторного запуска задач.
+Данные и snapshots остаются только в disposable volume, не в артефакте.
+Manifest format 3 добавляет links_v3_staging_persistence,
+links_v3_backup_restore_boot, staging_source_fingerprints; verifier
+принимает только точные наборы для форматов 1, 2 и 3. Новый кандидат
+не является разрешением на deploy. Реальная проверка Docker фиксируется
+в PR после фактического завершения exact head runner.

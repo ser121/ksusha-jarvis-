@@ -11,18 +11,25 @@ CHILD_NAME = "Синтетическая вложенная папка CI"
 ARCHIVE_NAME = "Синтетическая пустая папка CI"
 
 
-def smoke_v2(port, phase):
+def smoke_v2(port, phase, schema_version=2):
+    require(schema_version in (2,3) and (schema_version==2 or phase=="after"), "read-only folder regression on v3")
     wait_healthy(port)
     verify_static_assets(port)
     expect_json(port, "/v2/memory/folders/capabilities", 401)
     headers, _ = expect_json(port, "/auth/session", 200, method="POST", body={"password": PASSWORD})
     cookie = authenticated_cookie(headers)
     _, caps = expect_json(port, "/v2/memory/folders/capabilities", 200, cookie=cookie)
-    require(caps == {"enabled": True, "migration_required": False}, "explicit v2 staging enabled")
+    require(caps == {"enabled": True, "migration_required": False}, "explicit folder staging enabled")
     _, page = expect_json(port, "/v2/memory/page?folder=people", 200, cookie=cookie)
     matches = [item for item in page["items"] if item.get("title") == EDIT_TITLE]
     require(len(matches) == 1, "migrated synthetic owner memory")
     memory_id = matches[0]["id"]
+    expect_json(port, "/v2/memory/links/capabilities", 401)
+    _, links = expect_json(port, "/v2/memory/links/capabilities", 200, cookie=cookie)
+    require(links == {"enabled": schema_version==3, "migration_required": schema_version==2},
+            "link capability matches staged schema")
+    if schema_version==2:
+        expect_json(port, "/v2/memory/links?item_id="+memory_id, 503, cookie=cookie)
     if phase == "before":
         expect_json(port, "/v2/memory/folders", 422, method="POST", cookie=cookie,
                     body={"name": ROOT_NAME, "confirm": False})
@@ -76,7 +83,7 @@ def smoke_v2(port, phase):
     require(edited["content_json"]==EDIT_JSON and edited["revision"]==1,"original content and revision unchanged")
     expect_json(port,"/auth/session",200,method="DELETE",cookie=cookie)
     expect_json(port,"/v2/memory/folders",401,cookie=cookie)
-    print(f"K-01 v2 folder loopback smoke ({phase}): OK")
+    print(f"K-01 v{schema_version} folder loopback smoke ({phase}): OK")
 
 
 def main():

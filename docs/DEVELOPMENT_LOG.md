@@ -784,3 +784,27 @@ Chromium 131 + loopback HTTP синтетическая v3: 390×844, 320×568,
 ровно 3 POST. v1 unavailable 390×844. Не реальный Safari/iPhone,
 не Docker нового SHA. Вложения, фактическое 3D представление связей
 и новый Docker candidate остаются открытыми задачами.
+
+
+Exact [PR #52](https://github.com/ser121/ksusha-jarvis-/pull/52)
+5a485885f02ed9e24dd32599ca53f90749684ac8:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51765774954),
+265 Python +99 JS = 364, 18 assets, Docker этого SHA не подтверждён.
+
+## SERVER — интеграционный кандидат v3 с проверкой реального восстановленного снимка
+
+Дополнены v1/v2 unavailable checks; v3 staged copy только из synthetic
+v2 в новый path; v3 folder/category/placement/read-only original revision,
+две явные симметричные пары, одна active revision 2 и одна archived
+revision 1, CAS/ACL/invalid confirm/duplicate/self и exact counterpart.
+Проверяются оригинальный legacy record, edit, placement, AGENT queue,
+queued future reminder, digest точной синтетической фикстуры
+before/after и новый restored v3+AGENT boot. Restore использует
+новую сессию; никакой повтор task. SHA исходных v1/v2 файлов и непустых
+WAL/journal сохраняются. Первый локальный regression обнаружил
+служебный пустой WAL, создаваемый при SQLite read-only access;
+fingerprint теперь нормализует только absent/empty sidecar, но не
+изменение main DB или непустого journal. Повторный локальный regression
+включая реальную копию/restore прошёл; manifest format 3 со строгим
+legacy V1/V2 verify и synthetic rollback rehearsal.
+Docker exact SHA подтверждается только результатом runner; не deploy.

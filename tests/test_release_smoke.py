@@ -73,3 +73,48 @@ class ReleaseSmokeTests(unittest.TestCase):
             self.assertEqual(report["row_counts"]["memory_folder_items"],1)
             rebuilt=restore_bundle(root/"v2-backup",root/"v2-restored")
             self.assertEqual(rebuilt,report)
+
+    def test_v3_link_smoke_recreate_and_boot_restored_exact_fixture(self):
+        import hashlib
+        from memory.folders import create_folder_staging
+        from memory.links import create_link_staging
+        from memory.recovery import export_bundle,restore_bundle
+        from memory.sqlite_store import MemoryStore
+        from scripts.link_release_smoke import smoke_v3
+        from scripts.release_smoke import smoke
+        from scripts.folder_release_smoke import smoke_v2
+
+        def fingerprint(path):
+            return {p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in
+                    (path,Path(str(path)+"-wal"),Path(str(path)+"-journal")) if p.exists() and (p==path or p.stat().st_size)}
+
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            env=env_for(root,K01_LOGIN_PASSWORD=PASSWORD)
+            with local_api(env) as port:smoke(port,"before")
+            v1=root/"memory.sqlite3";v1_original=fingerprint(v1)
+            v2=root/"folders.sqlite3";create_folder_staging(v1,v2)
+            v2env={**env,"MEMORY_DB_PATH":str(v2)}
+            with local_api(v2env) as port:smoke_v2(port,"before")
+            with local_api(v2env) as port:smoke_v2(port,"after")
+            v2_original=fingerprint(v2)
+            v3=root/"links.sqlite3";create_link_staging(v2,v3)
+            v3env={**env,"MEMORY_DB_PATH":str(v3)}
+            with local_api(v3env) as port:before=smoke_v3(port,"before")
+            with local_api(v3env) as port:after=smoke_v3(port,"after")
+            self.assertEqual(before,after)
+            manifest=export_bundle(v3,root/"v3-backup",None,root/"agent.sqlite3")
+            self.assertEqual(manifest["row_counts"]["memory_links"],2)
+            self.assertEqual(manifest["row_counts"]["memory_folders"],3)
+            self.assertEqual(manifest["row_counts"]["memory_folder_items"],1)
+            self.assertEqual(restore_bundle(root/"v3-backup",root/"v3-restored"),manifest)
+            restored_env={**v3env,"MEMORY_DB_PATH":str(root/"v3-restored"/"memory.sqlite3"),
+                          "AGENT_DB_PATH":str(root/"v3-restored"/"agent.sqlite3"),
+                          "SESSION_DB_PATH":str(root/"restored-sessions.sqlite3")}
+            with local_api(restored_env) as port:recovered=smoke_v3(port,"restored")
+            self.assertEqual(before,recovered)
+            self.assertEqual(fingerprint(v1),v1_original)
+            self.assertEqual(fingerprint(v2),v2_original)
+            self.assertEqual(MemoryStore.verify_backup(v1)["schema_version"],1)
+            self.assertEqual(MemoryStore.verify_backup(v2)["schema_version"],2)
+            self.assertEqual(MemoryStore.verify_backup(v3)["schema_version"],3)

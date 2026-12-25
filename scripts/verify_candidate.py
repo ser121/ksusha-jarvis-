@@ -27,9 +27,10 @@ CHECKS_V1 = (
     "private_ranked_search", "owner_memory_review_and_revision_persistence",
     "read_only_memory_tool", "voice_disabled", "container_archive_reload",
 )
-CHECKS = CHECKS_V1 + ("bounded_memory_preview", "local_reminder_persistence",
+CHECKS_V2 = CHECKS_V1 + ("bounded_memory_preview", "local_reminder_persistence",
                       "folder_v2_staging_persistence", "folder_v2_backup_restore", "bounded_local_runner_idle")
-CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS}
+CHECKS = CHECKS_V2 + ("links_v3_staging_persistence", "links_v3_backup_restore_boot", "staging_source_fingerprints")
+CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS}
 FIELDS = {
     "format_version", "source_commit", "image", "image_id", "platform",
     "created_at", "checks", "deployment_authorized",

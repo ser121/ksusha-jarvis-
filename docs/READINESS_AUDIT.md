@@ -23,9 +23,12 @@ e1a3056714050ba5b534df789e6331742136553a:
 [PR #51](https://github.com/ser121/ksusha-jarvis-/pull/51)
 afa2a86cfd4c23bf74be7c8959c8707ec6f63d2b:
 [CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51761933641),
-265 Python +90 JS; v3 links + synthetic backup/restore. Новый PWA links
-инкремент наследует #51 (265 Python +99 JS локально, 18 assets,
-реальный Chromium в трёх мобильных размерах); точный CI/Docker отдельно. Процент установленной системы неизвестен.
+265 Python +90 JS; v3 links + synthetic backup/restore. [PR #52](https://github.com/ser121/ksusha-jarvis-/pull/52),
+5a485885f02ed9e24dd32599ca53f90749684ac8: [exact CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51765774954)
+265 Python +99 JS = 364, 18 assets, реальный Chromium в трёх мобильных
+размерах. Новый integration candidate наследует #52, дополняет
+v3 before/after/restored smoke и manifest 3; Docker gate только
+после фактического exact runner. Процент установленной системы неизвестен.
 
 ## Как читать проценты
 
@@ -82,7 +85,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | Модуль | Проверенная база #48 (плюс #49, где указано) | Что требуется дальше |
 |---|---|---|
 | CORE | Mock HTTP/loopback, отключённый без ключа | Реальная модель/регион и независимость |
-| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | Docker нового SHA с category projection/v3 links; вложения, полная пользовательская память |
+| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | Проверка нового exact Docker SHA с category projection/v3 links; вложения, полная пользовательская память |
 | AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner | Длительный worker, pause/resume, dependencies |
 | TOOLS | Три read-only tool и отказ неподдерживаемым | Расширение инструментов, granular policy |
 | VOICE | Mock STT/TTS, speaker routing policy и UI, disabled by default | Реальный русский голос/микрофон |

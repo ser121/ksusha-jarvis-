@@ -452,3 +452,19 @@ iPhone/production data не использовались.
 
 Локально: 211 Python, 42 JS (8 новых); JS syntax/docs/diff проверены.
 CI нового SHA отдельно.
+
+[PR #36](https://github.com/ser121/ksusha-jarvis-/pull/36), commit f878f8a:
+[CI #133 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51746142680), 211 Python +42 JS.
+
+## AVATAR — bounded offline GLB preflight
+
+Первый узкий self-contained GLB 2.0 subset, no URI/extension/sparse,
+exact chunks, JSON strict/finite, embedded buffers/views/accessors,
+bounded float/index inspection, draw/triangle instances, tree, joints,
+morphs и animation times; PNG signature/IHDR size only, demand budget.
+No decode, network, extraction, writes, renderer approval or rig verification.
+Семь synthetic fixture tests, ни одной модели или внешности владельца.
+Полный Khronos validator, glTF package и реальный renderer ещё впереди.
+
+Локально: 218 Python +42 JS, 7 новых Python; compileall, docs links и diff.
+CI нового SHA отдельно.

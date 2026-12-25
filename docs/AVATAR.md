@@ -191,3 +191,30 @@ avatar instances. Уважать prefers-reduced-motion. Цель проверк
 [Khronos KTX](https://www.khronos.org/ktx/),
 [WebKit fullscreen status](https://bugs.webkit.org/show_bug.cgi?id=206854),
 [Yandex SpeechKit TTS](https://aistudio.yandex.ru/ru/docs/speechkit/tts/).
+
+## A1 — первый offline GLB preflight
+
+`python -m avatar.preflight /private/review/model.glb --profile economy`
+читает один локальный обычный файл в пределах выбранного download
+budget, не извлекает, не декодирует, не выполняет модель, не пишет
+файлы и не обращается к сети. Проверяет GLB magic/version/length,
+единственный JSON и BIN chunks, JSON ≤1 MiB strict duplicate-free,
+finite values и complexity, embedded buffer/view/accessor bounds,
+индексы вершин и finite float geometry, tree/scene/instanced geometry
+и draw calls, joints/morphs/animations в пределах профиля, PNG IHDR
+размеры (совокупно не более четырёх max-square textures). Ограничивает
+общий объём сканирования компонентов. Не допускает URI любых видов,
+extensions, sparse accessors и не-triangle primitives. Первый узкий
+subset поддерживает только PNG header, MAT4 float и одну scene;
+JPEG/KTX2/Draco/Meshopt/glTF offline package и mapping rig —
+последующие отдельные этапы, не выдавать их за готовые.
+
+Результат содержит SHA-256, подсчитанные размеры и
+`preflight_only:true`, `renderer_approved:false`, `rig_verified:false`.
+Это **не** полноценная Khronos validation, не проверка PNG декодером,
+не проверка всех семантических animation/material fields, не
+утверждение внешности/безопасности renderer. Нужен отдельный полный
+validator, renderer compatibility, проверка веса/морфов/клипов и
+согласование перед показом. Тесты только с синтетическим треугольником
+и искусственным PNG header (не настоящая текстура); нет реальной
+модели, изображений или личных материалов.

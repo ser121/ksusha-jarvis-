@@ -15,9 +15,13 @@ memory+AGENT backup/restore, archive verifier. Интеграция **4/5 = 80%*
 [CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51757210082),
 252 Python +86 JS, 17 assets, нейтральный GLB WebGL в Chromium.
 Для #49 подтверждены ворота 1–2 (40%), не Docker данного SHA.
-Текущий инкремент наследует #49 и добавляет фактическую category→folder→record
-навигацию, локально проверенную на v2 и Chromium; CI/Docker по его SHA
-проверяются отдельно. Процент установленной системы неизвестен.
+[PR #50](https://github.com/ser121/ksusha-jarvis-/pull/50)
+e1a3056714050ba5b534df789e6331742136553a:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51757934317),
+255 Python +90 JS, category→folder→record проверена на v2 и Chromium;
+ворота 1–2 (40%), Docker этого SHA ещё не проверен.
+Текущий v3 link backend наследует #50; локальные regression tests
+и новый точный CI/Docker подтверждаются отдельно. Процент установленной системы неизвестен.
 
 ## Как читать проценты
 
@@ -53,7 +57,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | Модуль | Готовность кода | Критерии (1 / ½ / 0) |
 |---|---:|---|
 | CORE | **80%** | 1 сменяемый адаптер и named провайдеры; 1 mock/loopback HTTP contract, timeout/limits; 1 отбор подтверждённого контекста MEMORY; ½ долговременная личность и контекст в длинном диалоге; ½ выбранная реально доступная модель/локальное inference и перенос личности между провайдерами |
-| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, но нет attachments/links |
+| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend, но нет attachments/UI links |
 | AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, но нет полного pause/resume/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика, priority/dependency planner |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
 | VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
@@ -61,7 +65,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | INTERFACE | **80%** | 1 owner PWA и пять разделов, nav fix; 1 real MEMORY search/review/exact edit; 1 чат, очередь, explicit voice UI; ½ 3 graphics modes, neutral avatar and memory WebGL, нет финальных 3D assets; ½ mobile Chromium layouts/fallback, iPhone/Safari/VoiceOver не проверены |
 | SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #48, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
 | AVATAR | **40%** | 1 утверждённые эталон/архитектура/ТЗ; ½ narrow offline GLB preflight, нет полного Khronos intake; ½ neutral CSS/GLB WebGL orbit/immersive/state, нет rigged realistic renderer; 0 rigged model, emotions/body/animation; 0 Russian viseme timing и iPhone asset runtime |
-| NEURAL | **70%** | 1 actual categories/counts/ranked highlight/list fallback; 1 actual local procedural 3D mesh, orbit/pinch/pulses; ½ area focus → scoped реальный путь и editor, нет визуальных 3D узлов вложенных папок/files; ½ bounded growth from counts, нет подтверждённых межзаписных links/CRUD; ½ reduced motion/visibility budget/WebGL context fallback/Chromium, нет финальной анатомии и mobile battery/Safari measurements |
+| NEURAL | **70%** | 1 actual categories/counts/ranked highlight/list fallback; 1 actual local procedural 3D mesh, orbit/pinch/pulses; ½ area focus → scoped реальный путь и editor, нет визуальных 3D узлов вложенных папок/files; ½ bounded growth from counts, подтверждённые links/CRUD есть в v3 API, нет фактической 3D graph integration; ½ reduced motion/visibility budget/WebGL context fallback/Chromium, нет финальной анатомии и mobile battery/Safari measurements |
 | VIRTUAL ENVIRONMENT | **40%** | 1 архитектура scene/lighting/fallback; ½ тестовый CSS room toggle; ½ home→immersive chat переход, не общий AVATAR/MEMORY/WORK shell; 0 утверждённое объёмное окружение; 0 user-editable scene/real mobile performance |
 
 **Итого по коду: 760/1100 = 69,1%** при равном весе 11 направлений.
@@ -99,7 +103,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 безопасные работы над кодом.
 
 Следующие независимые задачи: 3D-визуализация вложенных folder nodes;
-link/attachment schema с revision/backup, AGENT priorities/dependencies/
+PWA links и attachment schema с revision/backup, AGENT priorities/dependencies/
 notifications, тесты fault injection и нагрузочные лимиты,
 rig/morph/viseme AVATAR adapter только с нейтральным тестовым материалом,
 полноценные scene transitions и улучшение 3D мозговой геометрии.

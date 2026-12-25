@@ -16,6 +16,7 @@ from memory.folder_schema import (
     MAX_REVISION, SCHEMA_STATEMENTS, normalize_name, verify_tree,
 )
 from memory.sqlite_store import MEMORY_PAGE_FOLDERS, MemoryStore, _database, utc_now
+from memory.link_schema import FOLDER_COMPATIBLE_VERSIONS, tables_for_version
 
 
 MAX_LIST_LIMIT = 20
@@ -68,11 +69,11 @@ def create_folder_staging(source: Path | str, destination: Path | str) -> dict:
 
 @contextmanager
 def _folder_db(path):
-    # Existing v2 DB only, no implicit create even if path disappears.
+    # Existing v2/v3 DB only, no implicit create even if path disappears.
     with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=rw",uri=True,timeout=5)) as c:
         c.row_factory=sqlite3.Row
         c.execute("PRAGMA foreign_keys=ON")
-        if c.execute("PRAGMA user_version").fetchone()[0]!=FOLDER_SCHEMA_VERSION:
+        if c.execute("PRAGMA user_version").fetchone()[0] not in FOLDER_COMPATIBLE_VERSIONS:
             raise FolderUnavailable("Folder schema unavailable")
         with c:yield c
 
@@ -105,7 +106,7 @@ def _audit(connection, owner, action, entity, entity_id, details):
 
 
 class FolderStore:
-    """Existing v2 DB only. Constructor never migrates or creates a database."""
+    """Existing v2/v3 DB only. Constructor never migrates or creates a database."""
     def __init__(self, path: Path | str):
         self.path=Path(path)
         if not self.path.is_file():
@@ -114,7 +115,7 @@ class FolderStore:
         with closing(sqlite3.connect(self.path.resolve().as_uri()+"?mode=ro",uri=True)) as c:
             version=c.execute("PRAGMA user_version").fetchone()[0]
             tables={row[0] for row in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-        if version!=FOLDER_SCHEMA_VERSION or tables!=BASE_TABLES|FOLDER_TABLES:
+        if version not in FOLDER_COMPATIBLE_VERSIONS or tables!=tables_for_version(version):
             raise FolderUnavailable("Folder schema unavailable")
 
     @staticmethod

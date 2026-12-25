@@ -609,3 +609,21 @@ back, separate full edit >4000 chars, exact aggregate counts, no full
 legacy requests, clear on leaving. Actual comparison initial payload
 for that fixture: legacy 493266 bytes; bounded 16349 bytes (96.7%
 smaller; not a universal compression estimate). No live iPhone/VPS.
+
+[PR #44](https://github.com/ser121/ksusha-jarvis-/pull/44), 788125e:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51754083897),
+231 Python +68 JS.
+
+## MEMORY — реальная вложенная иерархия backend v2
+
+[Контракт папок](MEMORY_FOLDERS.md): отдельные owner folders/placements
+в SQLite, depth≤8/500 folders per profile, normalized unique sibling
+names, CAS rename/move/archive(empty only)/assign, transaction+audit,
+no content rewrite/deletion. Auth и strict confirm, bounded child/entry
+list. Migration только read-only verified v1→new staging copy, v1
+capability false, no implicit startup migration or downgrade; backup
+verifier признаёт обе схемы, exact table counts+FK+tree semantics.
+10 synthetic regressions including source hash, failed DDL rollback,
+real HTTP owner scope, backup/export/restore v2, concurrency/CAS.
+UI real folders, attachment/files/links и live rollout остаются дальше.
+Новое CI отдельно для SHA; никакого VPS изменения.

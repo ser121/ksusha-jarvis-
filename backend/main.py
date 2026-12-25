@@ -18,6 +18,7 @@ from starlette.concurrency import run_in_threadpool
 
 from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads, MAX_MEMORY_PAGE_BYTES
 from memory.context import select_chat_memory
+from memory.folders import FolderStore, FolderUnavailable, FolderConflict
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from voice.service import AudioSample, VoiceService, VoiceUnavailable
@@ -84,7 +85,10 @@ def get_memory_store() -> MemoryStore:
     with _memory_store_lock:
         if _memory_store is not None:
             return _memory_store
-        candidate = MemoryStore(MEMORY_DB_PATH)
+        try:
+            candidate = MemoryStore(MEMORY_DB_PATH)
+        except (OSError,ValueError,sqlite3.DatabaseError):
+            raise HTTPException(status_code=503,detail="Memory storage unavailable or unsupported schema") from None
         try:
             migration = candidate.legacy_json_migration_status(MEMORY_LEGACY_JSON_PATH)
         except (OSError, ValueError) as error:
@@ -565,6 +569,119 @@ def memory_preview_page(folder: str = "all", offset: int = 0, limit: int = 20):
     if len(payload) > MAX_MEMORY_PAGE_BYTES:
         raise HTTPException(status_code=503, detail="Memory page unavailable")
     return Response(content=payload, media_type="application/json")
+
+
+# Real folders are available only on explicitly prepared v2 staging schema.
+# No schema migration runs from an API request or normal startup.
+class FolderCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    name: str = Field(min_length=1, max_length=80)
+    parent_id: str | None = Field(default=None, max_length=128)
+    confirm: StrictBool
+
+
+class FolderRevisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0, le=MAX_EDIT_REVISION)
+    confirm: StrictBool
+
+
+class FolderRenameRequest(FolderRevisionRequest):
+    name: str = Field(min_length=1, max_length=80)
+
+
+class FolderMoveRequest(FolderRevisionRequest):
+    parent_id: str | None = Field(max_length=128)
+
+
+class FolderPlacementRequest(FolderRevisionRequest):
+    item_id: str = Field(min_length=1, max_length=128)
+    folder_id: str | None = Field(max_length=128)
+
+
+def get_folder_store():
+    return FolderStore(get_memory_store().db_path)
+
+
+def folder_operation(operation, *args, **kwargs):
+    try:
+        return getattr(get_folder_store(), operation)(MEMORY_PROFILE_ID, *args, **kwargs)
+    except FolderUnavailable:
+        raise HTTPException(status_code=503, detail="Folder schema is not enabled") from None
+    except FolderConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Folder or record not found") from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid folder request") from None
+    except (OSError, sqlite3.DatabaseError):
+        raise HTTPException(status_code=503, detail="Folder storage unavailable") from None
+
+
+def require_folder_confirmation(confirm):
+    if confirm is not True:
+        raise HTTPException(status_code=422, detail="Explicit folder confirmation required")
+
+
+@app.get("/v2/memory/folders/capabilities", dependencies=[Depends(require_api_token)])
+def folder_capabilities():
+    try:
+        get_folder_store()
+    except FolderUnavailable:
+        return {"enabled": False, "migration_required": True}
+    except (OSError, sqlite3.DatabaseError):
+        raise HTTPException(status_code=503, detail="Folder storage unavailable") from None
+    return {"enabled": True, "migration_required": False}
+
+
+@app.get("/v2/memory/folders", dependencies=[Depends(require_api_token)])
+def list_real_folders(parent_id: str | None = None, offset: int = 0, limit: int = 20):
+    return folder_operation("list_children", parent_id, offset, limit)
+
+
+@app.get("/v2/memory/folders/entries", dependencies=[Depends(require_api_token)])
+def list_real_folder_entries(folder_id: str | None = None, offset: int = 0, limit: int = 20):
+    return folder_operation("list_entries", folder_id, offset, limit)
+
+
+@app.get("/v2/memory/folders/placement/{item_id}", dependencies=[Depends(require_api_token)])
+def read_folder_placement(item_id: str):
+    return folder_operation("placement", item_id)
+
+
+@app.post("/v2/memory/folders", dependencies=[Depends(require_api_token)])
+def create_real_folder(request: FolderCreateRequest):
+    require_folder_confirmation(request.confirm)
+    return folder_operation("create", request.name, request.parent_id)
+
+
+@app.get("/v2/memory/folders/{folder_id}", dependencies=[Depends(require_api_token)])
+def read_real_folder(folder_id: str):
+    return folder_operation("get", folder_id)
+
+
+@app.post("/v2/memory/folders/{folder_id}/rename", dependencies=[Depends(require_api_token)])
+def rename_real_folder(folder_id: str, request: FolderRenameRequest):
+    require_folder_confirmation(request.confirm)
+    return folder_operation("rename", folder_id, request.name, request.expected_revision)
+
+
+@app.post("/v2/memory/folders/{folder_id}/move", dependencies=[Depends(require_api_token)])
+def move_real_folder(folder_id: str, request: FolderMoveRequest):
+    require_folder_confirmation(request.confirm)
+    return folder_operation("move", folder_id, request.parent_id, request.expected_revision)
+
+
+@app.post("/v2/memory/folders/{folder_id}/archive", dependencies=[Depends(require_api_token)])
+def archive_real_folder(folder_id: str, request: FolderRevisionRequest):
+    require_folder_confirmation(request.confirm)
+    return folder_operation("archive_empty", folder_id, request.expected_revision)
+
+
+@app.post("/v2/memory/folders/placement", dependencies=[Depends(require_api_token)])
+def assign_real_folder(request: FolderPlacementRequest):
+    require_folder_confirmation(request.confirm)
+    return folder_operation("assign", request.item_id, request.folder_id, request.expected_revision)
 
 
 MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024

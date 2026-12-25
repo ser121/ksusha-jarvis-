@@ -15,6 +15,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from memory.folder_schema import BASE_TABLES, FOLDER_TABLES, FOLDER_SCHEMA_VERSION, verify_folder_schema
+
 from memory.ranked_search import (
     MAX_RANKED_CANDIDATES, MAX_KEY_CHARS, MAX_TITLE_CHARS, MAX_BODY_CHARS,
     MAX_RANKED_RESPONSE_BYTES, ranked_json_bytes, query_terms, rank_candidates,
@@ -149,6 +151,15 @@ def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _database(path) as connection:
+        version = connection.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1, FOLDER_SCHEMA_VERSION):
+            raise ValueError("Unsupported Memory Engine schema version")
+        tables = {row[0] for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        if version == FOLDER_SCHEMA_VERSION and tables != BASE_TABLES | FOLDER_TABLES:
+            raise ValueError("Incomplete folder schema")
+        if version != FOLDER_SCHEMA_VERSION and tables & FOLDER_TABLES:
+            raise ValueError("Folder schema version mismatch")
         connection.execute("PRAGMA journal_mode = WAL")
         connection.executescript(
             """
@@ -251,9 +262,9 @@ def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
             """,
             (now, now),
         )
-        connection.execute(
-            "PRAGMA user_version = 1"
-        )
+        # A v2 staging copy must never be downgraded by ordinary startup.
+        if version != FOLDER_SCHEMA_VERSION:
+            connection.execute("PRAGMA user_version = 1")
 
 
 class MemoryStore:
@@ -1182,10 +1193,7 @@ class MemoryStore:
         path = Path(backup_path)
         if not path.is_file():
             raise ValueError("Backup file does not exist")
-        required_tables = {
-            "profiles", "memory_items", "memory_suggestions",
-            "memory_item_versions", "audit_log", "migration_runs",
-        }
+        required_tables = set(BASE_TABLES)
         try:
             uri = path.resolve().as_uri() + "?mode=ro"
             with sqlite3.connect(uri, uri=True) as connection:
@@ -1200,14 +1208,18 @@ class MemoryStore:
                         "SELECT name FROM sqlite_master WHERE type = 'table'"
                     )
                 }
+                schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
+                if schema_version == FOLDER_SCHEMA_VERSION:
+                    required_tables |= FOLDER_TABLES
+                elif schema_version != 1:
+                    raise ValueError(f"Unsupported Memory Engine schema version: {schema_version}")
                 missing = sorted(required_tables - tables)
                 if missing:
-                    raise ValueError(
-                        "Backup is missing required tables: " + ", ".join(missing)
-                    )
-                schema_version = connection.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version != 1:
-                    raise ValueError(f"Unsupported Memory Engine schema version: {schema_version}")
+                    raise ValueError("Backup is missing required tables: " + ", ".join(missing))
+                if {name for name in tables if not name.startswith("sqlite_")} != required_tables:
+                    raise ValueError("Memory snapshot contains unrecognized tables; keep other data separate")
+                if schema_version == FOLDER_SCHEMA_VERSION:
+                    verify_folder_schema(connection)
                 counts = {
                     table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                     for table in sorted(required_tables)

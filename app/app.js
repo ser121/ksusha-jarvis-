@@ -7,7 +7,7 @@ const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logout
 const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
-let memoryLoaded = false, searchTimer = null, searchController = null, rankedState = null;
+let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
 let reviewOpen = false, reviewBusy = false, reviewSnapshot = null, reviewChoice = null;
 let reviewController = null, reviewRenderVersion = 0;
@@ -181,14 +181,14 @@ $("#voiceUseDraft").addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { closeAvatarMode(); voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else {syncAvatarStage(); if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}} });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { resetNeuralCamera(); renderNeuralMap(); closeAvatarMode(); voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else {syncAvatarStage(); renderNeuralMap(); if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}} });
 
 function resetPrivate() {
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
-  memoryRecords = []; memoryLoaded = false; activeFolder = null; cancelMemorySearch(); memoryAttempt++; agentAttempt++; agentBusy = false;
+  memoryRecords = []; memoryLoaded = false; memoryLoadStatus="unloaded"; activeFolder = null; cancelMemorySearch(); clearNeuralSaved(); resetNeuralCamera(); renderNeuralMap(); memoryAttempt++; agentAttempt++; agentBusy = false;
   setAgentButtons(false); clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
@@ -284,10 +284,10 @@ function showView(name) {
   avatarCamera.clearPointers();
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
-    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
+    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
-  currentView = name; syncAvatarStage();
+  currentView = name; syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
     button.classList.toggle("active", button.dataset.view === name);
@@ -414,6 +414,7 @@ function scheduleMemorySearch() {
 let memoryRenderVersion=0;
 function renderMemory() {
   const version=++memoryRenderVersion, {epoch}=gate.snapshot();
+  renderNeuralMap();
   const query = search.value.trim();
   $("#memoryCount").textContent = memoryLoaded ? russianCount(memoryRecords.length,"активная запись","активные записи","активных записей") : "Не загружено";
   document.querySelectorAll(".branch").forEach(button => {
@@ -473,21 +474,27 @@ function renderMemory() {
 }
 async function loadMemory() {
   const {epoch} = gate.snapshot(), attempt = ++memoryAttempt;
+  memoryLoadStatus="loading";renderNeuralMap();
   $("#memoryStatus").textContent = "Загрузка…";
   try {
     const data = await api("/v2/memory");
     if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
     if (!Array.isArray(data)) throw new Error("Некорректный ответ памяти.");
-    memoryRecords = memoryItems(data); memoryLoaded = true; renderMemory();
+    memoryRecords = memoryItems(data); memoryLoaded = true; memoryLoadStatus="loaded"; renderMemory();
     $("#memoryStatus").textContent = "Актуально";
     state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = russianCount(memoryRecords.length,"активная запись","активные записи","активных записей");
   } catch (error) {
     if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
-    memoryRecords = []; memoryLoaded = false; renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
+    memoryRecords = []; memoryLoaded = false; memoryLoadStatus="error"; clearNeuralSaved(); renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
     state("#memoryState", "Недоступна", "warn"); $("#memoryDetail").textContent = "Проверь сервер";
   }
 }
-document.querySelectorAll(".branch").forEach(button => button.addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); search.value = ""; activeFolder = button.dataset.folder; renderMemory(); }));
+function openMemoryCategory(key){
+  if(!gate.active||currentView!=="memory"||document.hidden||!Object.prototype.hasOwnProperty.call(FOLDERS,key))return;
+  closeMemoryEdit(true); cancelMemorySearch(); search.value="";activeFolder=key;renderMemory();
+  panel.scrollIntoView({block:"start",behavior:"auto"});
+}
+document.querySelectorAll(".branch").forEach(button => button.addEventListener("click",()=>openMemoryCategory(button.dataset.folder)));
 $("#folderBack").addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
 search.addEventListener("input", () => { closeMemoryEdit(true); activeFolder = null; scheduleMemorySearch(); });
 $("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { closeMemoryEdit(); void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
@@ -569,12 +576,13 @@ async function saveMemoryEdit() {
   const prepared=s.prepared;
   try{if(editApi.draft(s.record,editName.value,editContent.value).body!==prepared.body){clearEditConfirmation();return;}}
   catch(_){clearEditConfirmation();return;}
-  clearEditConfirmation();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
+  clearEditConfirmation();clearNeuralSaved();renderNeuralMap();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
   try{
     const data=await requestEdit(s,"PATCH",prepared.body);
     if(!editCurrent(s))return;
     s.record=editApi.validateResult(data,s.record,prepared.payload);
     editName.value=editApi.normalized(s.record.title);editContent.value=editApi.normalized(s.record.content_json);
+    if(data.changed)markNeuralSaved(s.record.id);
     editStatus.textContent=data.changed?"Сохранено. Версия "+data.revision+".":"Запись уже совпадает. Версия "+data.revision+".";
   }catch(error){
     if(!editCurrent(s))return;
@@ -701,6 +709,7 @@ async function loadReview(message = "") {
 }
 async function submitReviewDecision(choice) {
   if (!reviewIsActive() || reviewBusy || reviewChoice !== choice || !reviewSnapshot?.items.includes(choice.item)) return;
+  clearNeuralSaved();renderNeuralMap();
   const {controller,valid} = beginReviewRequest("Отправка решения…");
   let message = "";
   try {
@@ -712,6 +721,7 @@ async function submitReviewDecision(choice) {
         (choice.approve ? typeof data.memory_item_id !== "string" || !data.memory_item_id : data.memory_item_id !== null)) {
       throw new Error("Unconfirmed decision response");
     }
+    if(choice.approve)markNeuralSaved(data.memory_item_id);
     message = choice.approve ? "Одобрено сервером." : "Отклонено сервером.";
   } catch (error) {
     if (!valid()) return;
@@ -773,6 +783,73 @@ async function agentAction(path, options) {
 $("#agentAdd").addEventListener("click", () => void agentAction("/agent/tasks", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
 $("#agentRun").addEventListener("click", () => void agentAction("/agent/tasks/run-one",{method:"POST"}));
 $("#agentRefresh").addEventListener("click", () => void loadTasks());
+
+const neuralApi=window.K01NeuralMap, neuralCamera=new window.K01AvatarStage.OrbitCamera();
+const neuralSurface=$("#neuralSurface");
+let neuralSavedId=null;
+function neuralVisible(){return gate.active&&currentView==="memory"&&!document.hidden;}
+function resetNeuralCamera(){neuralCamera.reset();drawNeuralCamera();}
+function clearNeuralSaved(){neuralSavedId=null;}
+function markNeuralSaved(id){if(neuralVisible())neuralSavedId=id;}
+function clampNeuralZoom(){neuralCamera.zoom=Math.max(.85,Math.min(1.12,neuralCamera.zoom));}
+function drawNeuralCamera(){
+  clampNeuralZoom();const {yaw,pitch,zoom}=neuralCamera.snapshot();
+  for(const point of neuralApi.projection(yaw,pitch,zoom)){
+    const node=$("#neuralNode-"+point.key),line=$("#neuralLine-"+point.key);
+    node.style.left=point.x+"%";node.style.top=point.y+"%";
+    line.setAttribute("x2",String(point.x));line.setAttribute("y2",String(point.y));
+  }
+  $("#neuralCameraStatus").textContent="Поворот "+Math.round(yaw)%360+"° · Масштаб "+Math.round(zoom*100)+"%";
+}
+function renderNeuralMap(){
+  const visible=neuralVisible(), query=search.value.trim();
+  const ranked=visible&&rankedState?.query===query&&rankedState.mode==="ranked";
+  const map=neuralApi.model({status:visible?memoryLoadStatus:"unloaded",records:visible?memoryRecords:[],
+    searchMode:ranked?"ranked":null,searchItems:ranked?rankedState.data.items:[],
+    selected:visible?activeFolder:null,savedId:visible?neuralSavedId:null});
+  const summary=map.status==="loaded"?
+    "Получено "+map.received+" · на карте "+map.counted+
+      (map.truncated?" · карта ограничена первым "+neuralApi.LIMIT+" объектами.":"")+
+      (map.skipped?" · пропущено "+map.skipped+" дубликатов/неизвестных записей.":"")+
+      " · не полный размер хранилища.":
+    map.status==="loading"?"Загружаю записи…":map.status==="error"?"Не удалось загрузить память.":"Память ещё не загружена.";
+  $("#neuralSummary").textContent=summary;$("#neuralCoreCount").textContent=map.counted===null?"—":String(map.counted);
+  const saved=map.nodes.find(n=>n.saved);
+  $("#neuralHighlights").textContent=(map.matched!==null?"Подсветка: "+map.matched+" полученных совпадений серверного поиска. ":
+    query&&visible?"Подсветка ожидает подтверждённый серверный ответ. ":"")+
+    (saved?"Сервер подтвердил сохранение в области «"+saved.label+"».":"");
+  for(const n of map.nodes){
+    const node=$("#neuralNode-"+n.key),line=$("#neuralLine-"+n.key);
+    $("#neuralCount-"+n.key).textContent=n.count===null?"—":String(n.count);
+    node.disabled=!visible||map.status!=="loaded";
+    node.dataset.highlight=n.matches>0?"yes":"no";node.dataset.saved=n.saved?"yes":"no";
+    node.dataset.selected=n.selected?"yes":"no";node.dataset.loaded=n.count===null?"no":"yes";
+    node.dataset.nonempty=n.count>0?"yes":"no";
+    line.dataset.highlight=n.matches>0?"yes":"no";line.dataset.nonempty=n.count>0?"yes":"no";
+    node.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" загружено")+
+      (n.matches!==null?", совпадений "+n.matches:""));
+    node.setAttribute("aria-pressed",String(n.selected));
+  }
+}
+for(const {key} of neuralApi.AREAS)$("#neuralNode-"+key).addEventListener("click",()=>{
+  if(neuralVisible()&&memoryLoadStatus==="loaded")openMemoryCategory(key);
+});
+neuralSurface.addEventListener("pointerdown",event=>{
+  if(neuralVisible()&&!event.target?.closest?.("button")&&neuralCamera.down(event.pointerId,event.clientX,event.clientY)){
+    try{neuralSurface.setPointerCapture?.(event.pointerId);}catch(_){}
+  }
+});
+neuralSurface.addEventListener("pointermove",event=>{
+  if(neuralVisible()&&neuralCamera.pointers.has(event.pointerId)){
+    neuralCamera.move(event.pointerId,event.clientX,event.clientY);drawNeuralCamera();
+  }
+});
+for(const event of ["pointerup","pointercancel","lostpointercapture"])neuralSurface.addEventListener(event,e=>neuralCamera.up(e.pointerId));
+for(const [id,action] of Object.entries({neuralLeft:()=>neuralCamera.rotate(-30),neuralRight:()=>neuralCamera.rotate(30),
+  neuralZoomOut:()=>neuralCamera.scale(1/1.1),neuralZoomIn:()=>neuralCamera.scale(1.1),neuralReset:()=>neuralCamera.reset()}))
+  $("#"+id).addEventListener("click",()=>{if(neuralVisible()){action();drawNeuralCamera();}});
+$("#neuralList").addEventListener("click",()=>{if(neuralVisible())(activeFolder||search.value.trim()?panel:branches).scrollIntoView({block:"start",behavior:"auto"});});
+drawNeuralCamera();renderNeuralMap();
 
 const avatarApi=window.K01AvatarStage, avatarCamera=new avatarApi.OrbitCamera();
 const avatarStage=$("#avatarStage"),avatarTouch=$("#avatarTouch"),avatarCube=$("#avatarCube");

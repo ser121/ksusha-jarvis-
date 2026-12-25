@@ -509,3 +509,22 @@ Actual Chromium 131: 390×844, 320×568, 844×390; home/immersive camera, room,
 quick message/stage navigation, exit, zero extra network requests; synthetic
 local pinned backend. Screenshots private, not Safari/iPhone.
 Local tests: 218 Python +50 JS (6 new), syntax/docs/diff. CI отдельно.
+
+[PR #39](https://github.com/ser121/ksusha-jarvis-/pull/39), commit 4f4bf0c:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51748351797),
+218 Python +50 JS.
+
+## NEURAL — интерактивная карта фактических категорий
+
+Bounded local model: 1500 полученных active rows, 20 ranked results,
+dedup/unknown exclusion, unknown while loading/error, actual loaded counts,
+нет текстов/ID в графике. Шесть узлов открывают существующий список,
+360°/zoom/pinch и клавиатура, подтверждённый save, safe cleanup,
+нет frame loop и новых API. SVG/CSS карта/декоративные связи,
+не 3D мозг, не нейронные вычисления. Папки/файлы ещё не реализованы.
+SW v13.
+
+Actual Chromium 131: 390×844, 320×568, 844×390, 14 synthetic records,
+rotation/zoom/no overlap/actual ranked highlight/category navigation/cleanup.
+Локально: 218 Python +57 JS (7 новых), CI отдельно. Скриншоты
+синтетической памяти; не реальный iPhone, не VPS.

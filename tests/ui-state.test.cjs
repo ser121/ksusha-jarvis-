@@ -9,6 +9,7 @@ const pcm = require("../app/voice-pcm.js");
 const output = require("../app/voice-output.js");
 const edit = require("../app/memory-edit.js");
 const avatarStage = require("../app/avatar-stage.js");
+const neuralMap = require("../app/neural-map.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -37,7 +38,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -51,7 +52,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12"]);
 });
 
 class Element {
@@ -120,7 +121,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01NeuralMap:neuralMap,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -535,6 +536,7 @@ test("owner edit loads full record, two-step confirmation preserves exact JSON/l
   f.elements.get("#editConfirm").handlers.click();assert.equal(f.edits.length,2);
   patch.resolve({...row,title:"Новое название",revision:3,changed:true});await tick();await tick();
   assert.match(f.elements.get("#editStatus").textContent,/Сохранено.*3/);
+  assert.equal(f.elements.get("#neuralNode-projects").dataset.saved,"yes");
 });
 test("changed draft invalidates confirm; conflict blocks mutation until explicit reload",async()=>{
   const f=browserFixture();await openEdit(f); f.edits[0].resolve(editable()); await tick();await tick();
@@ -662,4 +664,45 @@ test("stage speaks only on actual playing event, not answer, synthesis, play or 
   preview.paused=false;preview.handlers.playing();assert.equal(stage.dataset.state,"speaking");
   f.elements.get("#avatarStopSpeech").handlers.click();assert.equal(preview.currentTime,0);
   assert.equal(stage.dataset.state,"idle");assert.equal(f.syntheses.length,1);
+});
+
+
+test("neural map reflects loaded records only, navigates existing category, and clears on logout",async()=>{
+  const f=browserFixture({extraMemory:[{id:"2",status:"active",item_type:"fact",title:"PRIVATE NAME",content:"PRIVATE TEXT"}]});
+  await f.windowEvents.load();await tick();
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");
+  f.nav[2].handlers.click();await tick();
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"2");
+  assert.equal(f.elements.get("#neuralCount-people").textContent,"1");
+  assert.equal(f.elements.get("#neuralCount-tasks").textContent,"0");
+  assert.doesNotMatch(f.elements.get("#neuralSummary").textContent,/PRIVATE/);
+  const before=f.requests.length;f.elements.get("#neuralRight").handlers.click();
+  assert.match(f.elements.get("#neuralCameraStatus").textContent,/30°/);
+  f.elements.get("#neuralNode-people").handlers.click();
+  assert.equal(f.elements.get("#folderTitle").textContent,"Сведения и люди");
+  assert.equal(f.elements.get("#folderItems").children[0].children[0].textContent,"PRIVATE NAME");
+  assert.equal(f.requests.length,before);
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");
+  assert.equal(f.elements.get("#neuralNode-people").disabled,true);
+});
+test("neural search highlights only current confirmed ranked result, fallback not falsely highlighted",async()=>{
+  const f=browserFixture();await openMemory(f);
+  typeSearch(f,"тест");f.flushTimers();await tick();
+  assert.equal(f.elements.get("#neuralNode-people").dataset.highlight,"no");
+  f.searches[0].resolve(ranked("Тест"));await tick();await tick();
+  assert.equal(f.elements.get("#neuralNode-people").dataset.highlight,"yes");
+  assert.equal(f.elements.get("#neuralNode-projects").dataset.highlight,"no");
+  typeSearch(f,"другой");f.flushTimers();await tick();
+  assert.equal(f.elements.get("#neuralNode-people").dataset.highlight,"no");
+  f.searches[1].reject(new Error("network"));await tick();await tick();
+  assert.equal(f.elements.get("#neuralNode-people").dataset.highlight,"no");
+  f.document.hidden=true;f.documentEvents.visibilitychange();
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");
+});
+test("map distinguishes failed load from zero records and clears on leaving",async()=>{
+  const f=browserFixture({memoryError:true});await openMemory(f);
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");
+  assert.match(f.elements.get("#neuralSummary").textContent,/Не удалось/);
+  f.nav[0].handlers.click();assert.equal(f.elements.get("#neuralNode-projects").disabled,true);
 });

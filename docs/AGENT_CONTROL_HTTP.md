@@ -53,4 +53,5 @@ size/content type; 408 timeout; 503 unsupported/corrupt queue.
 v3 token и реальная cookie, concurrent CAS, bounded page, blocked/
 ready и отдельный resume, cycle rollback, corrupt schema/graph/payload
 fail closed, strict JSON и фактические stream limits, no-store.
-Новые PWA-кнопки, exact Docker и физический iPhone ещё не проверены.
+Следующий [PWA controls](AGENT_CONTROLS_PWA.md) проверен в Chromium с
+синтетическими v0/v2/v3. Exact Docker и физический iPhone отдельно.

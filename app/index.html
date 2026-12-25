@@ -237,6 +237,26 @@
         <div class="control-row"><button id="agentAdd" type="button">Задача: время</button><button id="agentRun" type="button">Выполнить одну</button><button id="agentRefresh" type="button">Обновить</button></div>
         <div id="agentTaskList" class="task-list" aria-live="polite"></div>
       </div>
+      <section id="taskControlPanel" class="control-panel" aria-labelledby="taskControlHeading" hidden>
+        <h2 id="taskControlHeading">Управление задачей</h2>
+        <p id="taskControlTitle" class="task-control-detail"></p>
+        <div class="control-row"><button id="taskControlRefresh" type="button">Проверить заново</button><button id="taskControlClose" type="button">Закрыть</button></div>
+        <p id="taskControlStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="taskControlFields" hidden>
+          <p id="taskControlMeta" class="task-control-detail"></p>
+          <label for="taskPriority">Приоритет</label><select id="taskPriority"><option value="0">Обычный</option><option value="1">Повышенный</option><option value="2">Высокий</option></select>
+          <div class="control-row"><button id="taskPriorityPrepare" type="button">Изменить приоритет</button><button id="taskPausePrepare" type="button">Приостановить</button></div>
+          <p id="taskDependencyUnavailable" class="muted" hidden>Зависимости недоступны на этой схеме. Нужна отдельно согласованная staging-миграция v3.</p>
+          <div id="taskDependencyFields" hidden>
+            <h3>Зависимости</h3><p id="taskDependencyState" class="muted"></p><p id="taskSelectedHeading" class="muted">Выбранные предшественники (до 8):</p>
+            <div id="taskSelectedDeps" class="task-list"></div>
+            <div class="control-row"><button id="taskDependenciesPrepare" type="button">Проверить новый набор</button><button id="taskDependencyReset" type="button">Сбросить черновик</button></div>
+            <div class="control-row"><button id="taskCandidateFirst" type="button">Выбрать из очереди</button><button id="taskCandidateNext" type="button">Следующая страница</button></div>
+            <p id="taskCandidateStatus" class="muted"></p><div id="taskCandidateList" class="task-list"></div>
+          </div>
+          <div id="taskControlConfirmPanel" class="folder-confirm" hidden><p id="taskControlConfirmText" class="task-control-detail"></p><div class="control-row"><button id="taskControlConfirm" type="button" disabled>Подтвердить</button><button id="taskControlCancel" type="button">Отмена</button></div></div>
+        </div>
+      </section>
       <section id="reminderPanel" class="control-panel" aria-labelledby="reminderTitle">
         <h2 id="reminderTitle">Напоминания K-01</h2>
         <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone и постоянный runner не включены.</p>
@@ -289,6 +309,7 @@
   <script src="./neural-volume.js" defer></script>
   <script src="./folder-browser.js" defer></script>
   <script src="./reminder-ui.js" defer></script>
+  <script src="./agent-controls.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

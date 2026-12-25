@@ -7,6 +7,7 @@ const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logout
 const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
+let agentCancelButtons=[];
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -185,7 +186,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkSe
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     resetNeuralCamera();closeAvatarMode();voice.reset();
-    if(currentView==="work"){reminders.close();agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
+    if(currentView==="work"){taskControls.close();reminders.close();agentCancelButtons=[];agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
@@ -198,7 +199,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function resetPrivate() {
-  reminders.close();realFolderBrowser.close();
+  taskControls.close();reminders.close();realFolderBrowser.close();agentCancelButtons=[];
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -302,7 +303,7 @@ function showView(name) {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
-  if(currentView==="work"&&name!=="work"){reminders.close();agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}
+  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();agentCancelButtons=[];agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}
   currentView = name; syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
@@ -794,9 +795,14 @@ $("#reviewOpen").addEventListener("click", () => {
 $("#reviewRefresh").addEventListener("click", () => { if (reviewIsActive() && !reviewBusy) void loadReview(); });
 $("#reviewClose").addEventListener("click", clearSuggestionReview);
 
-function setAgentButtons(disabled) { ["#agentAdd","#agentRun","#agentRefresh"].forEach(sel => { $(sel).disabled = disabled; }); }
+function setAgentButtons(disabled) {
+  const locked=disabled||taskControls.opened;
+  ["#agentAdd","#agentRun"].forEach(sel=>{$(sel).disabled=locked;});
+  $("#agentRefresh").disabled=disabled;
+  for(const button of agentCancelButtons)button.disabled=locked;
+}
 function renderTasks(tasks) {
-  const list = $("#agentTaskList"); list.replaceChildren();
+  const list = $("#agentTaskList"); list.replaceChildren(); agentCancelButtons=[];
   if (!tasks.length) { const el=document.createElement("p"); el.className="muted"; el.textContent="Очередь пуста."; list.append(el); }
   for (const task of tasks) {
     const row=document.createElement("article"); row.className="task-row";
@@ -804,13 +810,26 @@ function renderTasks(tasks) {
     const status=document.createElement("small"); status.textContent=taskLabels[task.status] || "Неизвестный статус";
     row.append(title,status);
     if (task.result) { const result=document.createElement("small"); result.textContent=textValue(task.result); row.append(result); }
-    if (task.status === "queued") { const cancel=document.createElement("button"); cancel.type="button"; cancel.textContent="Отменить"; cancel.addEventListener("click", () => void agentAction("/agent/tasks/"+encodeURIComponent(task.id), {method:"DELETE"})); row.append(cancel); }
+    if (task.status === "queued") {
+      const rowActions=document.createElement("div");rowActions.className="control-row";
+      const {epoch}=gate.snapshot(),attempt=agentAttempt;
+      if(window.K01AgentControls.uuid(task.id)&&window.K01AgentControls.tool(task.tool)){
+        const control=document.createElement("button");control.type="button";control.textContent="Управлять";
+        control.addEventListener("click",()=>{if(!agentBusy&&gate.valid(epoch)&&attempt===agentAttempt&&currentView==="work"&&!document.hidden)void taskControls.open({id:task.id,tool:task.tool,epoch});});
+        rowActions.append(control);
+      }
+      const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отменить";cancel.disabled=agentBusy||taskControls.opened;
+      cancel.addEventListener("click", () => {if(gate.valid(epoch)&&attempt===agentAttempt)void agentAction("/agent/tasks/"+encodeURIComponent(task.id), {method:"DELETE"});});
+      agentCancelButtons.push(cancel);rowActions.append(cancel);row.append(rowActions);
+    }
     list.append(row);
   }
 }
 async function loadTasks() {
   if(currentView!=="work"||document.hidden)return;
+  taskControls.close();
   const {epoch}=gate.snapshot(), attempt=++agentAttempt;
+  $("#agentTaskList").replaceChildren();agentCancelButtons=[];
   $("#agentStatus").textContent="Загрузка…";
   try {
     const data=await api("/agent/tasks");
@@ -824,7 +843,7 @@ async function loadTasks() {
 }
 async function agentAction(path, options) {
   const {epoch}=gate.snapshot();
-  if (agentBusy||!gate.valid(epoch)) return;
+  if (agentBusy||taskControls.opened||!gate.valid(epoch)||currentView!=="work"||document.hidden) return;
   agentBusy=true; setAgentButtons(true);
   try { const result=await api(path,options); if (result&&gate.valid(epoch)&&currentView==="work"&&!document.hidden) {await loadTasks();if(path==="/agent/tasks/run-one"||options.method==="DELETE")reminders.refresh();} }
   catch (error) { if (gate.valid(epoch)) $("#agentStatus").textContent=error.message; }
@@ -1135,6 +1154,11 @@ const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
   openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>{memoryLinks.close();memoryAttachments.close();}
+});
+const taskControls=new window.K01AgentControls.TaskControlPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,
+  active:selection=>gate.valid(selection.epoch)&&currentView==="work"&&!document.hidden,
+  onLock:()=>setAgentButtons(agentBusy),onClose:()=>{if(gate.active&&currentView==="work"&&!document.hidden)void loadTasks();}
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

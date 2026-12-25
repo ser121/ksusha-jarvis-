@@ -176,3 +176,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .attachment-file-select:focus-within { outline:2px solid #8be5f5; outline-offset:2px; }
 .attachment-file-select:has(input:disabled) { opacity:.5; cursor:default; }
 .attachment-picker small { display:block; line-height:1.5; }
+
+#taskControlPanel select{width:100%;min-height:44px;background:#132638;color:#d9f6ff;border:1px solid #385c77;border-radius:9px;padding:8px;font-size:16px;margin:6px 0}
+#taskControlPanel .task-control-detail{white-space:pre-wrap;overflow-wrap:anywhere}
+#taskControlPanel h3{margin:12px 0 5px;font-size:13px;color:#bcecff}
+#taskControlPanel .task-list{margin:6px 0}

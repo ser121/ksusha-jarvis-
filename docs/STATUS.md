@@ -3,11 +3,22 @@
 Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
-Последний подтверждённый exact Docker — [PR #53](https://github.com/ser121/ksusha-jarvis-/pull/53),
-[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311) +
-[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364):
-267 Python +99 JS = 366, 18 assets, v3 recreate и независимое v3+AGENT restore.
-[PR #54](https://github.com/ser121/ksusha-jarvis-/pull/54) — [CI 376 tests](https://github.com/ser121/ksusha-jarvis-/actions/runs/51773010629), staged v4 storage/backup. [PR #55](https://github.com/ser121/ksusha-jarvis-/pull/55) — [CI 384 tests](https://github.com/ser121/ksusha-jarvis-/actions/runs/51776694677), закрытый HTTP. Новый [PWA v4](MEMORY_ATTACHMENTS.md) проверяется синтетически, без Docker/iPhone.
+Последний подтверждённый exact Docker — [PR #57](https://github.com/ser121/ksusha-jarvis-/pull/57),
+c0a984ecd9e1a5047777098c2577068a43f9235f,
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055134) +
+[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055139):
+286 Python +107 JS = 393, 19 exact assets; staged v4 attachments,
+v1–v3 source unchanged, recreated и restored v4 boot. Новые AGENT v2/v3
+после этого Docker не проверены.
+[PR #60](https://github.com/ser121/ksusha-jarvis-/pull/60)
+ad1a1d092fd55bfb3053556146b50daf63a39628,
+[CI success 423](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795100448):
+owner-only HTTP controls. [PR #61](https://github.com/ser121/ksusha-jarvis-/pull/61)
+9a672e5d74607cd2e079e8c1b1f7b764823c75f8,
+[CI success 424](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795562626):
+исправлен native timer записи в Chromium; фактический synthetic browser smoke
+3 размеров. Следующая ветка — [PWA controls](AGENT_CONTROLS_PWA.md).
+Установленная система и физический iPhone не измерены.
 
 ## Модули
 
@@ -15,9 +26,9 @@
 |---|---|---|
 | CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, Yandex named modes (mock contract), лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
 | MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, staged v4 bounded attachments storage, synthetic restore, закрытый HTTP API и PWA вложений из editor; локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, реальный iPhone/3D-граф связей и вложений, семантический поиск, эксплуатационное восстановление |
-| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker и opt-in bounded scheduler, [локальные напоминания](AGENT_REMINDERS.md), переносимый backup, ручное разрешение interrupted | Постоянный планировщик, push/Siri уведомления, мониторинг worker и эксплуатационная проверка |
+| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker и opt-in bounded scheduler, [локальные напоминания](AGENT_REMINDERS.md), переносимый backup, ручное разрешение interrupted, staged priority/pause/DAG с отдельным HTTP и PWA подтверждением | Постоянный планировщик, push/Siri уведомления, мониторинг worker и эксплуатационная проверка |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY, локальный reminder), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
-| VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, явный STT-черновик и ручное TTS, выключен по умолчанию; speaker routing contract (synthetic only) | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, speaker enrollment/model, Siri |
+| VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, actual Chromium synthetic mic capture/playback, явный STT-черновик и ручное TTS, выключен по умолчанию; speaker routing contract (synthetic only) | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, speaker enrollment/model, Siri |
 | INTERFACE | PWA-чаты, активная память и ранжированный POST-поиск без текста в URL, очередь, голосовая запись, явное PWA review предложений и активное редактирование с подтверждением, очистка личного состояния, отдельная scrollable область и 3 локальных графических режима | Проверка на iPhone, реальный тест редактирования на iPhone, интеграция реальной AVATAR-модели |
 | AVATAR | Архитектура, формализованный профиль GLB/glTF и узкий offline GLB preflight, CSS 3D test cube с rotate/pinch/zoom, immersive PWA stage и actual speech/recording state, узкий встроенный WebGL GLB mannequin | Полный GLB/glTF validation/import/rig renderer, модель владельца, эмоции/движения/lipsync, iPhone |
 | NEURAL VISUALIZATION | Bounded local view model, шесть узлов фактических типов, SVG/CSS интерактивная карта, rotate/zoom, ranked подсветка и подтверждённый save, list fallback; первый локальный WebGL 3D procedural mesh, bounded clusters/pulses, focus, fallback, переход области в реальные scoped папки и exact editor | 3D внутренних папок/файлы и отображение подтверждённых v3 связей, точность формы и iPhone |
@@ -114,3 +125,8 @@ Docker ещё отдельно. Последний проверенный Docker
 мобильных размерах, запись/локальный preview/playback/cleanup, ноль
 внешних запросов. Реальный voice provider и физический iPhone ещё
 не проверены.
+
+AGENT PWA: точное управление выбранной queued задачей, priority/pause,
+bounded выбор предшественников с отдельной заменой и resume; actual
+Chromium v0/v2/v3, 3 mobile sizes, explicit run-one gate. Exact Docker
+новой ветки и физический iPhone не проведены.

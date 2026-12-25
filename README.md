@@ -158,3 +158,12 @@ python -m memory.migrate_legacy --apply --backup /safe/path/k01-before-migration
 [Фактический статус](docs/STATUS.md), [план](docs/MASTER_PLAN.md),
 [журнал](docs/DEVELOPMENT_LOG.md) и [Требуется участие Сергея](docs/SERGEY_ACTIONS.md).
 Согласование установки и реальных данных отдельно от разработки и CI.
+
+### Дополнительные утверждённые направления
+
+- [AVATAR](docs/AVATAR.md) и [ТЗ финального образа](docs/AVATAR_MODEL_SPEC.md)
+- [NEURAL VISUALIZATION](docs/NEURAL_VISUALIZATION.md)
+- [VIRTUAL ENVIRONMENT](docs/VIRTUAL_ENVIRONMENT.md)
+- [IDEAS](IDEAS/README.md) — архив будущих идей, не активный backlog.
+
+Реальные личные изображения и данные не публикуются в репозитории.

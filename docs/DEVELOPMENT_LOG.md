@@ -468,3 +468,24 @@ No decode, network, extraction, writes, renderer approval or rig verification.
 
 Локально: 218 Python +42 JS, 7 новых Python; compileall, docs links и diff.
 CI нового SHA отдельно.
+
+[PR #37](https://github.com/ser121/ksusha-jarvis-/pull/37), commit 4c2d9de:
+[CI #134 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51746410113),
+218 Python +42 JS.
+
+## Комплексное распоряжение / INTERFACE mobile polish
+
+Владелец утвердил три приватных референса будущего человеческого
+аватара. Не публиковать фото и не изменять образ. ТЗ отдельным
+документом, AVATAR, NEURAL VISUALIZATION и VIRTUAL ENVIRONMENT —
+отдельные направления. Все новые приоритеты, условия, blockers и
+возможные расходы отражены в MASTER_PLAN/SERGEY_ACTIONS.
+Fix: отдельная scrollable view и nav flex row, русский plural count,
+экономичный/стандартный/максимальный режим (только локальные
+декоративные эффекты), no network/API/AVATAR renderer, SW v11.
+
+Actual Chromium131 test: 15 combinations (5 views × 3 viewports), exact
+view/nav bounding geometry and internal scroll, graphics mode buttons.
+Fixture local pinned FastAPI/synthetic only; no real phone/VPS.
+Local tests: 218 Python +44 JS (2 new), JS syntax/docs/diff.
+CI нового SHA отдельно.

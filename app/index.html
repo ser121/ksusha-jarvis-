@@ -14,7 +14,7 @@
 </head>
 <body>
   <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
-  <main class="app" id="mainApp" hidden>
+  <main class="app" id="mainApp" data-graphics="economy" hidden>
     <header class="topbar">
       <a class="brand" href="#home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></a>
       <div class="top-actions"><span class="system-state"><i></i> SERVER</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
@@ -138,6 +138,17 @@
     <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
       <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
       <div class="settings-list"><article><b>Подключение сервера</b><small>Статус проверяется на главной · требуется HTTPS</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>Просмотр через защищённый SQLite API; резервирование отдельно</small></article><article><b>Голос и устройства</b><small>Локальная запись; реальные провайдеры не включены</small></article><article><b>Журнал действий</b><small>Очередь AGENT доступна на рабочей станции</small></article></div>
+      <section class="control-panel" aria-labelledby="graphicsTitle">
+        <h2 id="graphicsTitle">Графический режим</h2>
+        <p class="muted">Экономичный отключает декоративную анимацию. Стандартный и максимальный меняют оформление; 3D ещё не подключено.</p>
+        <div class="control-row graphics-options" role="group" aria-label="Графическое качество">
+          <button id="graphicsEconomy" type="button" aria-pressed="true">Экономичный</button>
+          <button id="graphicsBalanced" type="button" aria-pressed="false">Стандартный</button>
+          <button id="graphicsQuality" type="button" aria-pressed="false">Максимальный</button>
+        </div>
+        <p id="graphicsStatus" class="muted" role="status">Экономичный · без декоративной анимации</p>
+        <small class="muted">Выбор действует в текущей сессии страницы. Режим не запускает загрузку модели или внешние сервисы.</small>
+      </section>
       <div class="notice"><b>Безопасность</b><p>Никогда не вводи AI_API_KEY или APP_API_TOKEN в приложение. Клиент работает через короткоживущую пользовательскую сессию.</p></div>
       <button class="logout-button" id="logoutButton" type="button">Выйти из K-01</button>
     </section>

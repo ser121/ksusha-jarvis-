@@ -154,10 +154,10 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #reminderPanel b,#reminderPanel p{overflow-wrap:anywhere}
 
 #avatarGlbCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-.avatar-stage[data-model="fixture"] .avatar-touch{height:290px}
-.avatar-stage[data-model="fixture"] button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
-.app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:clamp(190px,42dvh,360px)}
-@media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:160px}}
+.avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:290px}
+.avatar-stage:is([data-model="fixture"],[data-model="morph"]) button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
+.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:clamp(190px,42dvh,360px)}
+@media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="fixture"],[data-model="morph"]) .avatar-touch{height:160px}}
 
 /* Private related-record workspace stays within narrow mobile editor. */
 #linksPanel { min-width: 0; margin-top: 12px; }
@@ -196,3 +196,6 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .terminal-event[data-outcome="succeeded"]{border-left:3px solid #5ecdbb}
 .terminal-event[data-outcome="failed"]{border-left:3px solid #f1ce92}
 .terminal-event[data-outcome="cancelled"]{border-left:3px solid #8595aa}
+
+@media(max-height:650px){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:170px}.avatar-stage[data-model="morph"] #avatarMorphControls .control-row{margin-top:4px}}
+@media(max-height:430px) and (orientation:landscape){.avatar-stage[data-model="morph"] .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage[data-model="morph"] .avatar-touch{height:115px}}

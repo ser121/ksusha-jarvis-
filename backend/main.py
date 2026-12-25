@@ -41,9 +41,12 @@ from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODE
 from .sessions import open_session_store
 from .chat_capacity import CHAT_CAPACITY, ChatCapacityUnavailable
 from .core_budget import require_budget_separation, BudgetStorageConflict
+from .plan_runtime_api import (runtime_capabilities, runtime_action, require_mode,
+    RuntimeAPIUnavailable, RuntimeAPIForbidden, RuntimeAPIConflict, RuntimeAPIBusy)
 
 from .config import (
     AGENT_DB_PATH,
+    AGENT_PLAN_RUNTIME_MODE, AGENT_PLAN_RUNTIME_PATH, AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH,
     SESSION_DB_PATH,
     AI_API_KEY,
     AI_BASE_URL,
@@ -1405,6 +1408,98 @@ async def agent_plan_preview(request: Request):
         return parse_plan_draft(bytes(body))
     except InvalidPlan as error:
         raise HTTPException(status_code=422,detail={"code":error.code}) from None
+
+
+# Separate default-off v5 bridge. No ordinary queue access or model invocation.
+MAX_PLAN_RUNTIME_REQUEST_BYTES=1024
+
+
+def configured_plan_runtime():
+    return (AGENT_PLAN_RUNTIME_MODE,AGENT_PLAN_RUNTIME_PATH,AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH,
+            (AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH))
+
+
+@contextmanager
+def plan_runtime_errors():
+    try:
+        yield
+    except RuntimeAPIForbidden:
+        raise HTTPException(status_code=403,detail="Staged plan runtime is observation-only") from None
+    except RuntimeAPIConflict:
+        raise HTTPException(status_code=409,detail="Staged plan operation refused; inspect state and configuration") from None
+    except RuntimeAPIBusy:
+        raise HTTPException(status_code=503,detail="Staged plan runtime busy") from None
+    except RuntimeAPIUnavailable:
+        raise HTTPException(status_code=503,detail="Staged plan runtime unavailable") from None
+
+
+async def read_plan_runtime_json(request: Request, action: str):
+    if request.query_params:
+        raise HTTPException(status_code=422,detail="Invalid staged plan query")
+    if request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json":
+        raise HTTPException(status_code=415,detail="Expected application/json")
+    if request.headers.get("content-encoding","identity").strip().lower()!="identity":
+        raise HTTPException(status_code=415,detail="Unsupported content encoding")
+    declared=request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isascii() or not declared.isdecimal() or len(declared)>10:
+            raise HTTPException(status_code=400,detail="Invalid content length")
+        if int(declared)>MAX_PLAN_RUNTIME_REQUEST_BYTES:
+            raise HTTPException(status_code=413,detail="Staged plan request too large")
+    body=bytearray()
+    try:
+        async with asyncio.timeout(CONTROL_REQUEST_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body)+len(chunk)>MAX_PLAN_RUNTIME_REQUEST_BYTES:
+                    raise HTTPException(status_code=413,detail="Staged plan request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408,detail="Staged plan request timed out") from None
+    try:
+        data=strict_json_loads(body.decode("utf-8",errors="strict"))
+        confirm_key={"activate":"confirm_activation","run-one":"confirm_run_one"}.get(action)
+        fields={"plan_id","intent_sha256"}|({confirm_key} if confirm_key else set())
+        if (type(data) is not dict or set(data)!=fields or not canonical_id(data["plan_id"]) or
+                type(data["intent_sha256"]) is not str or len(data["intent_sha256"])!=64 or
+                any(char not in "0123456789abcdef" for char in data["intent_sha256"]) or
+                (confirm_key and data[confirm_key] is not True)):
+            raise ValueError("Invalid request")
+        return data["plan_id"],data["intent_sha256"],bool(confirm_key)
+    except (ValueError,TypeError,RecursionError,OverflowError):
+        raise HTTPException(status_code=422,detail="Invalid staged plan request or confirmation") from None
+
+
+@app.get("/agent/plan-runtime/capabilities",dependencies=[Depends(require_api_token)])
+def plan_runtime_capabilities(request: Request):
+    if request.query_params:
+        raise HTTPException(status_code=422,detail="Invalid staged plan query")
+    with plan_runtime_errors():
+        return runtime_capabilities(*configured_plan_runtime())
+
+
+async def configured_plan_runtime_action(request: Request,action: str):
+    config=configured_plan_runtime()
+    # Refuse disabled/observation-only mutation before reading input.
+    with plan_runtime_errors():
+        require_mode(config[0],action)
+    pid,digest,confirmed=await read_plan_runtime_json(request,action)
+    with plan_runtime_errors():
+        return await run_in_threadpool(runtime_action,*config,action,pid,digest,confirmed=confirmed)
+
+
+@app.post("/agent/plan-runtime/status",dependencies=[Depends(require_api_token)])
+async def plan_runtime_status(request: Request):
+    return await configured_plan_runtime_action(request,"status")
+
+
+@app.post("/agent/plan-runtime/activate",dependencies=[Depends(require_api_token)])
+async def plan_runtime_activate(request: Request):
+    return await configured_plan_runtime_action(request,"activate")
+
+
+@app.post("/agent/plan-runtime/run-one",dependencies=[Depends(require_api_token)])
+async def plan_runtime_run_one(request: Request):
+    return await configured_plan_runtime_action(request,"run-one")
 
 
 @app.get("/agent/task-controls/capabilities",dependencies=[Depends(require_api_token)])

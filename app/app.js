@@ -1288,10 +1288,15 @@ const memoryAttachments=new window.K01MemoryAttachments.AttachmentPanel({
   subtle:window.isSecureContext?window.crypto?.subtle:null
 });
 $("#attachmentsOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked){memoryLinks.close();void memoryAttachments.open(editSelection);}});
+const folderGraph=new window.K01FolderGraph.FolderGraph({
+  get:id=>$("#"+id),element:name=>document.createElement(name),
+  current:()=>realFolderBrowser.graphSnapshot(),openNode:(key,gen)=>realFolderBrowser.openGraphNode(key,gen),
+  active:neuralVisible,volume:volumeApi,Camera:avatarApi.OrbitCamera,win:window
+});
 const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
-  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>{memoryLinks.close();memoryAttachments.close();}
+  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>{memoryLinks.close();memoryAttachments.close();},onGraph:(data,closed)=>folderGraph.update(data,closed)
 });
 const taskControls=new window.K01AgentControls.TaskControlPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

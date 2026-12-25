@@ -47,3 +47,16 @@ test("volume camera keeps wider tilt and touch zoom without changing avatar defa
   camera.down(1,0,0);camera.down(2,30,0);camera.move(2,300,0);assert.equal(camera.zoom,2.4);
   const old=new OrbitCamera();old.rotate(450,125);old.scale(9);assert.deepEqual(old.snapshot(),{yaw:90,pitch:45,zoom:1.8});
 });
+test("folder scene contains only exact current-page counts and actual root-child containment",()=>{
+  const graph=v.buildFolderScene(3,2);
+  assert.equal(graph.clusters.length,6);assert.equal(graph.edges.length,5);
+  assert.equal(graph.clusters[0].key,null);assert.ok(graph.edges.every(e=>e.a.every(x=>x===0)));
+  const c={yaw:0,pitch:12,zoom:1,focus:[0,0,0]};
+  for(const node of graph.clusters.slice(1)){
+    assert.equal(node.count,1);const p=v.project(node.center,c,390,230);
+    assert.equal(v.pick(graph,c,390,230,p.x,p.y),node.key);
+  }
+  assert.equal(v.geometry(graph,123,false).pulses.length,0);
+  assert.equal(v.buildFolderScene(0,0).edges.length,0);
+  assert.throws(()=>v.buildFolderScene(11,0));assert.throws(()=>v.buildFolderScene(-1,0));
+});

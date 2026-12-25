@@ -1,0 +1,68 @@
+# K-01 — фактический статус разработки
+
+Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
+интеграционной цепочке GitHub, а не к установленной системе на VPS.
+
+## Модули
+
+| Модуль | Проверено в коде | Не проверено / следующий этап |
+|---|---|---|
+| CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
+| MEMORY | SQLite, подтверждения/версии/архив, поиск, актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, семантический поиск, эксплуатационное восстановление |
+| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker | Постоянный планировщик, резервирование очереди, восстановление после аварии |
+| TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
+| VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, Siri |
+| INTERFACE | PWA-чаты, активная память, очередь, голосовая запись, очистка личного состояния | Проверка на iPhone, редактирование/одобрение памяти, 3D-аватар |
+| SECURITY | Single-owner auth, cookie/токен, no-store, запрет redirects, CI c read-only правами | Реальный HTTPS и прокси, серверная ревокация, multi-user права |
+| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
+| TESTS | Локальные Python и JS тесты, mock DOM, HTTP интеграция, Docker-кандидат | Реальное устройство, нагрузка, отказоустойчивость всех хранилищ |
+| IDEAS | Архив концепций в общей дорожной карте | Не активная разработка до решения владельца |
+
+Проект не считается полностью независимым от ChatGPT. Прототип VPS,
+отмеченный владельцем ранее, не подтверждает, что эта ветка там
+развёрнута. Ни один этап этого цикла не выполнял рабочие SSH-команды,
+не менял права, не использовал реальные ключи/данные или платный AI API.
+
+## Цепочка изменений
+
+Исходный репозиторий: [ser121/ksusha-jarvis-](https://github.com/ser121/ksusha-jarvis-).
+Начальные PR #1 (SQLite), #2 (PWA), #3 (сессии), #4 (интеграция) и #5
+(переносимый MEMORY) остаются для ревью. Интеграционный кандидат #6
+базируется на #4 и **включает** #5; #7–#12 наращивают его зависимыми
+ветками. Не объединять все PR параллельно без проверки зависимостей.
+
+| PR | Коммит | Результат |
+|---|---|---|
+| [#1 SQLite](https://github.com/ser121/ksusha-jarvis-/pull/1) | [4b3e4fd](https://github.com/ser121/ksusha-jarvis-/commit/4b3e4fd47a77a459bfbea6c57e84479f73ff6f75) | [58 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50738196035) |
+| [#2 PWA shell](https://github.com/ser121/ksusha-jarvis-/pull/2) | [27a2b84](https://github.com/ser121/ksusha-jarvis-/commit/27a2b84d698718bf6dbab8b7b0a82bdb9dc05559) | [58 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50738956054) |
+| [#3 Sessions](https://github.com/ser121/ksusha-jarvis-/pull/3) | [44e263d](https://github.com/ser121/ksusha-jarvis-/commit/44e263d36792908793aa56524b160647fd1367dc) | [66 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50739329541) |
+| [#4 Integration](https://github.com/ser121/ksusha-jarvis-/pull/4) | [03a2233](https://github.com/ser121/ksusha-jarvis-/commit/03a22336b5fb87b3048fbd188d3d1b8f1cb4bfda) | [70 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50740424174) |
+| [#5 MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/5) | [992070f](https://github.com/ser121/ksusha-jarvis-/commit/992070f77360917139aa542e69d86360e0201ae3) | [67 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/51687038736) |
+| [#6 RELEASE](https://github.com/ser121/ksusha-jarvis-/pull/6) | [5bef2b9](https://github.com/ser121/ksusha-jarvis-/commit/5bef2b9ddfaf007b42b2bd5656b9d867f4764bfd) | [79 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51696514977) |
+| [#7 Audit](https://github.com/ser121/ksusha-jarvis-/pull/7) | [47c4c83](https://github.com/ser121/ksusha-jarvis-/commit/47c4c83f2eff8803791bc0da75dbefea1d13b192) | [87 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697003227) |
+| [#8 CORE/MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/8) | [778cb9a](https://github.com/ser121/ksusha-jarvis-/commit/778cb9ae87627c3a60b58d6a31248c4951f3ff21) | [99 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697295068) |
+| [#9 AGENT/TOOLS](https://github.com/ser121/ksusha-jarvis-/pull/9) | [5a1e2b9](https://github.com/ser121/ksusha-jarvis-/commit/5a1e2b982aa282c093e47a6ab95c71be68b12387) | [109 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697608238) |
+| [#10 VOICE](https://github.com/ser121/ksusha-jarvis-/pull/10) | [adbec8d](https://github.com/ser121/ksusha-jarvis-/commit/adbec8d8ba68a7f45943efa14916f0bef9f5e565) | [113 Python, 5 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697872562) |
+| [#11 INTERFACE](https://github.com/ser121/ksusha-jarvis-/pull/11) | [f057ee1](https://github.com/ser121/ksusha-jarvis-/commit/f057ee179965cffc21e4a7b07d8216fea2ecf708) | [113 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698378451) |
+| [#12 TESTS](https://github.com/ser121/ksusha-jarvis-/pull/12) | [58e2390](https://github.com/ser121/ksusha-jarvis-/commit/58e2390901996122a401b154131369fb9a5ef257) | 121 Python, 9 JS локально; [CI #98](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698653999) |
+
+Последний проверенный контейнер на момент составления статуса: #11,
+[артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698378451).
+Он не разрешён к установке и хранится ограниченный срок. Проверки разных
+PR не суммируются; число тестов — покрытие всего соответствующего коммита.
+Статус проверки последующего коммита нужно сверять отдельно.
+
+## Приоритеты дальнейшего безопасного развития
+
+До разрешения на VPS остаются полезные независимые задачи: отдельное
+backup/restore AGENT, тесты сценариев сбоя, серверная ревокация сессий,
+репродуцируемые зависимости и сборки, отбор/поиск MEMORY и расширение
+только безопасных инструментов. Не добавлять внешние полномочия.
+
+После согласования разрешённой инвентаризации VPS подготовить отдельный
+план установки с точным SHA, артефактом, резервированием всех реальных
+хранилищ, HTTPS, контролем здоровья и откатом. Прямой SSH-probe этого
+не даёт.
+
+Детали: [MASTER_PLAN.md](MASTER_PLAN.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md),
+[TESTING.md](TESTING.md), [RELEASE_AUTOMATION.md](RELEASE_AUTOMATION.md).

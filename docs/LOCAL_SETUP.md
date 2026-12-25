@@ -1,21 +1,48 @@
 # Local setup and security notes
 
-1. Install Python 3.12 or newer.
-2. Install dependencies with `pip install -r requirements.txt`.
-3. Set `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL`, and a separate random `APP_API_TOKEN` in the process environment.
-4. Start locally with `uvicorn backend.main:app --host 127.0.0.1 --port 8000`.
-5. Check `/health` and use `/docs` for API exploration.
+Use Python 3.12+ and Node.js 20+ for browser-module tests. Install Python
+dependencies in a virtual environment. For offline development do not
+configure real provider credentials. For an explicitly approved live
+model use protected environment configuration.
 
-## API authentication
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+uvicorn backend.main:app --host 127.0.0.1 --port 8000
+```
 
-The `/chat` and `/memory` routes require the `X-API-Key` header matching `APP_API_TOKEN`. If `APP_API_TOKEN` is missing, these private routes fail closed with HTTP 503. Missing or invalid tokens receive HTTP 401. The `/` and `/health` routes are public.
+If using a private `.env` file, pass `--env-file .env` to uvicorn
+or set variables in the process environment; merely creating the file
+does not load it automatically. Never commit secrets, memory data,
+agent data or backup artifacts. Do not execute shell instructions
+copied from untrusted files.
 
-## Do not expose the current API publicly
+## Authentication and endpoints
 
-Before remote/mobile deployment, implement HTTPS, rate limiting, secure secret storage, monitoring, and a deliberate backup/restore strategy. An API token alone does not replace HTTPS.
+Public: GET / and /health. Health indicates process status and whether
+model configuration exists, not provider connectivity.
 
-## Memory behavior
+Private: /chat, /memory, /v2/memory, /agent, /voice/capabilities and
+session status. A valid separate `APP_API_TOKEN` via X-API-Key or a
+single-owner 12-hour Secure HttpOnly SameSite=Strict cookie is required.
+Browser authentication requires a password of at least 16 characters,
+a separate session signing secret of at least 32 characters and HTTPS.
+Invalid or missing credentials fail closed. Logout clears browser
+cookie/UI state; server-side token revocation is not implemented yet.
 
-Saved memory currently lives in `memory/data.json` and is included as bounded reference context in chat. The current version does not autonomously write new facts from conversations; this is intentional until a user-confirmation flow exists. Never store API keys, passwords, access tokens, or other credentials in memory.
+## Data
 
-See [MASTER_PLAN.md](MASTER_PLAN.md) for the unified architecture and roadmap.
+SQLite is authoritative. API and migration CLI both use the same
+`MEMORY_DB_PATH` and `MEMORY_LEGACY_JSON_PATH`, and the AGENT queue
+uses a distinct `AGENT_DB_PATH`. Container defaults are /data/k01.sqlite3,
+/data/data.json and /data/agent.sqlite3. Set protected values consistently
+when running migrations (or pass explicit --db and --source). Use dry-run
+and a verified backup before any actual migration; the API blocks
+unmigrated legacy memory. See [MEMORY_RECOVERY.md](MEMORY_RECOVERY.md).
+
+No background runner, external voice provider or deployment starts
+automatically. Do not expose a production service without the approved
+[deployment plan](RELEASE_AUTOMATION.md), HTTPS, shared proxy rate limiting,
+protected data and recovery plan. [TESTING.md](TESTING.md) covers offline
+verification. [STATUS.md](STATUS.md) is the current readiness record.

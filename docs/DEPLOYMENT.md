@@ -1,6 +1,6 @@
 # K-01 deployment guide
 
-This guide prepares a single-owner K-01 deployment. It does not create a hosting account or publish the service.
+This guide prepares a single-owner K-01 deployment. Do not execute the deployment examples on a working VPS without separate owner approval and a verified preflight/rollback. This guide does not publish the service.
 
 ## Container
 
@@ -20,6 +20,7 @@ docker run --name k01 \
   -e PORT=8000 \
   -e MEMORY_DB_PATH=/data/k01.sqlite3 \
   -e MEMORY_LEGACY_JSON_PATH=/data/data.json \
+  -e AGENT_DB_PATH=/data/agent.sqlite3 \
   -e AI_API_KEY \
   -e AI_BASE_URL \
   -e AI_MODEL \
@@ -28,7 +29,7 @@ docker run --name k01 \
   k01:latest
 ```
 
-Pass secrets through the host's secret manager or protected environment configuration. Do not put real values in shell history, source control, container build arguments, or this document. The application container runs as an unprivileged user. The SQLite database and its WAL files must remain on persistent storage mounted at `/data`.
+Pass secrets through the host's secret manager or protected environment configuration. Do not put real values in shell history, source control, container build arguments, or this document. The application container runs as an unprivileged user. The separate SQLite MEMORY and AGENT databases and WAL/journal files must remain on protected persistent storage mounted at `/data`. The current MEMORY snapshot does not include AGENT; backup/restore for the queue is a separate production prerequisite.
 
 The PWA is served by FastAPI at `/app/`. It uses same-origin requests for `/auth/session` and `/chat`; keep the PWA and API behind the same HTTPS origin. The root `/` endpoint remains a small API status response.
 

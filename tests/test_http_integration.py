@@ -528,5 +528,74 @@ MemoryStore.ranked_search_items = hold
         self.assertIn("GitHub-hosted runner",result.stderr)
 
 
+class MemoryOwnerEditHttpTests(unittest.TestCase):
+    def test_owner_edit_private_complete_and_conflict(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            store = MemoryStore(root / "memory.sqlite3")
+            store.create_profile("other","Other")
+            item = store.add_item("sergio","fact","Before",{"n":9007199254740993})
+            foreign = store.add_item("other","fact","Foreign","private")
+            archived = store.add_item("sergio","fact","Archived","old")
+            store.archive_item(archived,changed_by="sergio")
+            big = store.add_item("sergio","fact","Big","x"*70000)
+            route = f"/v2/memory/items/{item}/edit"
+            with local_api(env_for(root)) as port:
+                edit = {"title":"After","content_json":"null","expected_revision":0}
+                for method,body in (("GET",None),("PATCH",edit)):
+                    code,headers,_ = request(port,route,method=method,body=body,auth=False)
+                    self.assertEqual(code,401)
+                    self.assertEqual(headers["Cache-Control"],"no-store")
+                    for target,status in ((foreign,404),(archived,409),(big,409)):
+                        code,headers,_ = request(port,f"/v2/memory/items/{target}/edit",method=method,body=body)
+                        self.assertEqual(code,status)
+                        self.assertEqual(headers["Cache-Control"],"no-store")
+                code,headers,first = request(port,route)
+                self.assertEqual(code,200)
+                self.assertEqual(headers["Cache-Control"],"no-store")
+                self.assertEqual(first["content_json"],'{"n":9007199254740993}')
+                self.assertEqual(first["revision"],0)
+                for bad,expected in (({**edit,"expected_revision":True},422),
+                                     ({**edit,"profile_id":"other"},422),
+                                     ({**edit,"content_json":'{"x":1,"x":2}'},422),
+                                     ({**edit,"content_json":"x"*70000},413)):
+                    code,headers,result = request(port,route,method="PATCH",body=bad)
+                    self.assertEqual(code,expected)
+                    self.assertEqual(headers["Cache-Control"],"no-store")
+                    self.assertNotIn("other",json.dumps(result))
+                code,headers,_ = request(port,"/auth/session",method="POST",body={"password":PASSWORD},auth=False)
+                self.assertEqual(code,200)
+                cookies=SimpleCookie(); cookies.load(headers["Set-Cookie"])
+                cookie="k01_session="+cookies["k01_session"].value
+                self.assertEqual(request(port,route,auth=False,cookie=cookie)[2],first)
+                code,headers,result = request(port,route,method="PATCH",body=edit,auth=False,cookie=cookie)
+                self.assertEqual(code,200)
+                self.assertTrue(result["changed"])
+                self.assertEqual(result["revision"],1)
+                self.assertEqual(result["content_json"],"null")
+                self.assertEqual(headers["Cache-Control"],"no-store")
+                self.assertEqual(request(port,route,method="PATCH",body=edit)[0],409)
+                code,_,result = request(port,route,method="PATCH",body={**edit,"expected_revision":1})
+                self.assertEqual(code,200)
+                self.assertFalse(result["changed"])
+                self.assertEqual(store.get_editable_item(item,"sergio")["revision"],1)
+                self.assertEqual(request(port,"/auth/session",method="DELETE",auth=False,cookie=cookie)[0],200)
+                self.assertEqual(request(port,route,method="PATCH",body=edit,auth=False,cookie=cookie)[0],401)
+                import http.client
+                conn = http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                try:
+                    for raw,expected in (([b'{"title":"secret-marker","title":"duplicate","content_json":"null","expected_revision":1}'],422),
+                                         ([b"x"*4096 for _ in range(17)],413)):
+                        conn.request("PATCH",route,body=iter(raw),encode_chunked=True,
+                                     headers={"Content-Type":"application/json","X-API-Key":TOKEN})
+                        reply = conn.getresponse()
+                        self.assertEqual(reply.status,expected)
+                        self.assertEqual(reply.getheader("Cache-Control"),"no-store")
+                        self.assertNotIn(b"secret-marker",reply.read())
+                finally:
+                    conn.close()
+                self.assertEqual(store.get_editable_item(item,"sergio")["revision"],1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -203,3 +203,24 @@ logout/pagehide; после success/409/uncertain перечитываем се�
 cookie loopback, реальные данные и рабочий VPS не использованы.
 
 Локально: 169/169 Python (1 новый HTTP regression) в hash-locked venv, 21/21 JS (5 новых); синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #24](https://github.com/ser121/ksusha-jarvis-/pull/24), commit `a5d0e6d`:
+169 Python + 21 JS локально; CI №17–24 на 08:15 МСК не отображается.
+
+## MEMORY — безопасное редактирование активной записи
+
+Изучены update_item, legacy upsert, archive, существующие таблицы
+версий и audit. Добавлены owner-only bounded GET/PATCH edit,
+полный исходный content_json (без округления больших чисел), строгий
+JSON, CAS по revision, 404 чужой ID, 409 архив/конфликт/unsafe row.
+BEGIN IMMEDIATE, owner/active/revision UPDATE, snapshot и audit атомарны;
+повтор текущего неизменённого текста — no-op, stale — конфликт.
+Legacy upsert и доверенный update сериализованы; update/archive
+ограничены владельцем. Проверены гонки, rollback при сбое audit,
+no-op, точное content_json, запрет переписывания oversized/invalid
+legacy, backup/restore, реальный loopback HTTP. Не изменены схема,
+рабочий VPS или полномочия; UI отдельным PR.
+
+Локально: 178/178 Python (9 новых тестов) в hash-locked venv, 21/21 JS;
+синтаксис и ссылки документации проверены. CI отдельно.

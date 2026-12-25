@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from memory.sqlite_store import MemoryStore
+from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads
 from memory.context import select_chat_memory
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
@@ -537,6 +537,62 @@ def list_memory_v2(include_archived: bool = False):
         MEMORY_PROFILE_ID, include_shared=False,
         status="archived" if include_archived else "active",
     )
+
+
+MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024
+
+
+class MemoryEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0, le=MAX_EDIT_REVISION)
+    title: str = Field(min_length=1, max_length=500)
+    # The complete JSON text, rather than a JS-decoded object, preserves
+    # large integer values and exact textual representation across an edit.
+    content_json: str
+
+
+@app.get("/v2/memory/items/{item_id}/edit", dependencies=[Depends(require_api_token)])
+def read_memory_edit(item_id: str):
+    try:
+        return Response(content=ranked_json_bytes(
+            get_memory_store().get_editable_item(item_id, MEMORY_PROFILE_ID)), media_type="application/json")
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Memory item not found") from None
+    except MemoryEditConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+def apply_memory_edit(item_id: str, edit: MemoryEditRequest):
+    try:
+        result = get_memory_store().edit_owned_item(
+            item_id, MEMORY_PROFILE_ID, expected_revision=edit.expected_revision,
+            title=edit.title, content_json=edit.content_json,
+        )
+        return Response(content=ranked_json_bytes(result), media_type="application/json")
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Memory item not found") from None
+    except MemoryEditConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid memory edit request") from None
+
+
+@app.patch("/v2/memory/items/{item_id}/edit", dependencies=[Depends(require_api_token)],
+           openapi_extra={"requestBody": {"required": True, "content": {
+               "application/json": {"schema": MemoryEditRequest.model_json_schema()}}}})
+async def edit_memory_http(item_id: str, request: Request):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_MEMORY_EDIT_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="Memory edit request too large")
+        body.extend(chunk)
+    try:
+        edit = MemoryEditRequest.model_validate(strict_json_loads(bytes(body)))
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid memory edit request") from None
+    return await run_in_threadpool(apply_memory_edit, item_id, edit)
 
 
 def create_memory_suggestion(request: MemorySuggestionRequest):

@@ -1,0 +1,13 @@
+{
+  "id": "./",
+  "name": "K-01 — Ксюша",
+  "short_name": "K-01",
+  "description": "Личный цифровой ассистент",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "orientation": "portrait"
+}

@@ -19,6 +19,7 @@ docker run --name k01 \
   -v k01-data:/data \
   -e PORT=8000 \
   -e MEMORY_DB_PATH=/data/k01.sqlite3 \
+  -e MEMORY_LEGACY_JSON_PATH=/data/data.json \
   -e AI_API_KEY \
   -e AI_BASE_URL \
   -e AI_MODEL \
@@ -72,7 +73,7 @@ Do not expose the service publicly until HTTPS, persistent storage, server secre
 
 The image intentionally excludes `memory/data.json` and local SQLite files. Do not bake personal memory into a public container image.
 
-If an existing deployment has legacy JSON memory, transfer it through a protected channel to the persistent volume, inspect the dry run, and follow the backup-first procedure in the root README. Do not run `--apply` until the source keys, count, checksum, and backup destination have been reviewed. Keep the original JSON and the backup.
+If an existing deployment has legacy JSON memory, its source must be in the protected persistent volume. The container defaults to `MEMORY_LEGACY_JSON_PATH=/data/data.json` and `MEMORY_DB_PATH=/data/k01.sqlite3`; the migration CLI reads the same configured paths. The working API refuses memory access while that configured JSON source needs migration. After explicit approval, inspect the dry run and follow the backup-first procedure in the root README. An absent legacy file is allowed on a fresh instance, but invoking the migration command on a missing file is an error. Do not run `--apply` until the source keys, count, checksum, and backup destination have been reviewed. Keep the original JSON and the backup.
 
 ## Recovery
 

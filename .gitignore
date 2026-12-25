@@ -14,3 +14,6 @@ htmlcov/
 memory/*.sqlite3
 memory/*.sqlite3-wal
 memory/*.sqlite3-shm
+
+# Local candidate artifacts (never commit or build into an image)
+candidate-output/

@@ -16,3 +16,6 @@ memory/*.sqlite3-wal
 memory/*.sqlite3-shm
 memory/data.json
 tests
+
+# Local candidate artifacts (never commit or build into an image)
+candidate-output/

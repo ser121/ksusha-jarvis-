@@ -84,3 +84,8 @@ There is no public password-reset endpoint. To recover owner access, use the hos
 - Process-local login throttling is not a substitute for shared proxy rate limiting.
 - Face ID/Passkeys, voice, persistent client chat history, and live memory UI are not implemented.
 - This guide is deployment preparation, not evidence that a production service has been deployed or verified.
+
+
+## Подготовка кандидата в GitHub Actions
+
+До любой установки используйте отдельный workflow [подготовки кандидата](RELEASE_AUTOMATION.md). Он строит и проверяет образ в одноразовой среде, но не изменяет VPS. Ограниченный SSH-probe не предоставляет права развёртывания.

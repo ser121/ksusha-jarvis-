@@ -28,6 +28,7 @@ from memory.attachment_schema import MAX_ATTACHMENT_BYTES, MAX_OWNER_BYTES, MAX_
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from agent.owner_status import worker_observation, queue_page, parse_page_parameters
+from agent.notifications import notifications_page, parse_notification_parameters
 from agent.tools import MAX_REMINDER_CHARS
 from agent.tasks import ControlConflict, ControlUnavailable
 from agent.queue_schema import MAX_REVISION, PRIORITY_MAX
@@ -1331,6 +1332,19 @@ def agent_queue_page(request: Request):
     path, protected = observational_agent_paths()
     try:
         return queue_page(path, protected, scope=scope, after=after)
+    except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError, RecursionError):
+        raise HTTPException(status_code=503, detail="AGENT observation unavailable") from None
+
+
+@app.get("/agent/notifications/page", dependencies=[Depends(require_api_token)])
+def agent_notifications_page(request: Request):
+    try:
+        scope, after = parse_notification_parameters(request.query_params.multi_items())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid AGENT notification query") from None
+    path, protected = observational_agent_paths()
+    try:
+        return notifications_page(path, protected, scope=scope, after=after)
     except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError, RecursionError):
         raise HTTPException(status_code=503, detail="AGENT observation unavailable") from None
 

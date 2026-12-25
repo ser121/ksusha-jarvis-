@@ -907,3 +907,23 @@ HTTP принимает только прежние поля schedule, list/run-
 состояние; control mutation route отсутствует. Синтетические тесты storage,
 гонок, legacy guard, actual HTTP, recovery. Зависимости и UI — следующие
 этапы; новый точный Docker пока не проведён.
+
+Exact [PR #58](https://github.com/ser121/ksusha-jarvis-/pull/58)
+5c9f6cf61f3f71a32e80ef129a1c4c4207b57426:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51787460333),
+296 Python +107 JS=403, 19 exact assets; local same. Staged AGENT v2 controls,
+legacy writer guard, CAS и очередь, exact backup/restore. Docker остаётся #57.
+
+## AGENT — зависимости задач (staged v3)
+
+Отдельный staged v3 snapshot только из v2; writable table переименована
+для защиты от старого v2 SQL, legacy guard read-only. Bounded DAG до 8 на
+задачу и 1000 всего, только локальные clock.now/memory.search_count, strict
+UUID/CAS/explicit confirm, полный набор меняется только у paused queued.
+Claim gate требует все predecessors succeeded; waiting/blocked metadata;
+failed/cancelled не вызывают retry или bypass. Cycle/orphan/unknown/oversize
+fail closed, concurrent resume/CAS/claim и corrupt graph проверены.
+Владелец может отдельно заменить набор после pause и возобновить по новой
+revision. Actual HTTP list/run-one synthetic тесты без нового mutation
+route; manifest format4 для AGENT v3 и точный MEMORY v4+AGENT v3 restore,
+старые форматы 1–3. UI/API mutation и Docker exact head отдельно.

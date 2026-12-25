@@ -125,3 +125,10 @@ rig/morph/viseme AVATAR adapter только с нейтральным тест�
 v1–3 source fingerprints unchanged. Интеграция для #57 4/5=80%, live
 неизвестна. Новый staged AGENT v2 storage/claim и backup format 3 — следующий
 кандидат, без нового Docker, dependency graph и UI не готовы.
+
+[PR #58](https://github.com/ser121/ksusha-jarvis-/pull/58)
+5c9f6cf61f3f71a32e80ef129a1c4c4207b57426,
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51787460333),
+296 Python +107 JS=403. AGENT v2 priority/pause CAS synthetic verified.
+Новый v3 DAG storage/claim и MEMORY v4+AGENT v3 synthetic recovery
+подготовлены; отдельные API/UI и exact Docker остаются. Live неизвестна.

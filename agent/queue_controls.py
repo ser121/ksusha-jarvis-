@@ -6,15 +6,15 @@ from pathlib import Path
 import sqlite3
 
 from agent.backup import verify_agent_backup
-from agent.queue_schema import install_controls, LEGACY_VERSION, CONTROL_VERSION, schema_version
+from agent.queue_schema import install_controls, install_dependencies, LEGACY_VERSION, CONTROL_VERSION, DEPENDENCY_VERSION, schema_version
 
 
-def stage_queue_controls(source: Path | str, staging: Path | str) -> dict:
+def _stage_queue(source: Path | str, staging: Path | str, from_version, to_version, install) -> dict:
     source, staging = Path(source), Path(staging)
     if source.is_symlink() or not source.is_file() or source.resolve() == staging.resolve():
         raise ValueError("Use separate regular source and new staging paths")
-    if verify_agent_backup(source)["schema_version"] != LEGACY_VERSION:
-        raise ValueError("Source must be a legacy AGENT queue")
+    if verify_agent_backup(source)["schema_version"] != from_version:
+        raise ValueError("AGENT staging source schema does not match")
     if any(os.path.lexists(str(staging)+suffix) for suffix in ("-journal","-wal","-shm")):
         raise ValueError("Staging sidecars already exist")
     fd = os.open(staging, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
@@ -29,8 +29,8 @@ def stage_queue_controls(source: Path | str, staging: Path | str) -> dict:
                     raise ValueError("Cannot create standalone AGENT staging snapshot")
                 with target:
                     target.execute("BEGIN IMMEDIATE")
-                    install_controls(target)
-                    if schema_version(target) != CONTROL_VERSION:
+                    install(target)
+                    if schema_version(target) != to_version:
                         raise ValueError("AGENT staging version mismatch")
         return verify_agent_backup(staging)
     except BaseException:
@@ -40,13 +40,22 @@ def stage_queue_controls(source: Path | str, staging: Path | str) -> dict:
         raise
 
 
+def stage_queue_controls(source: Path | str, staging: Path | str) -> dict:
+    return _stage_queue(source,staging,LEGACY_VERSION,CONTROL_VERSION,install_controls)
+
+
+def stage_queue_dependencies(source: Path | str, staging: Path | str) -> dict:
+    return _stage_queue(source,staging,CONTROL_VERSION,DEPENDENCY_VERSION,install_dependencies)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--staging", type=Path, required=True)
+    parser.add_argument("--dependencies",action="store_true",help="Stage explicitly from v2 to v3")
     args = parser.parse_args()
     try:
-        report = stage_queue_controls(args.source,args.staging)
+        report = (stage_queue_dependencies if args.dependencies else stage_queue_controls)(args.source,args.staging)
     except (OSError,ValueError,sqlite3.DatabaseError):
         parser.exit(1,"AGENT staging refused; original queue unchanged.\n")
     import json

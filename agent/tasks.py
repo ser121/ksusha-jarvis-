@@ -1,4 +1,5 @@
 """Durable, single-owner scheduled jobs for explicitly allowed read-only tools."""
+from __future__ import annotations
 from contextlib import contextmanager, closing
 from datetime import datetime, timedelta, timezone
 import json
@@ -8,7 +9,8 @@ import sqlite3
 import uuid
 
 from agent.tools import ToolRegistry
-from agent.queue_schema import (LEGACY_VERSION, CONTROL_VERSION, LEGACY_TABLE, CONTROL_TABLE,
+from agent.dependency_graph import canonical_id, dependency_state, read_graph, MAX_PREDECESSORS, MAX_EDGES
+from agent.queue_schema import (LEGACY_VERSION, CONTROL_VERSION, CONTROL_VERSIONS, DEPENDENCY_VERSION, LEGACY_TABLE, CONTROL_TABLE, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE,
     CONTROL_TOOLS, CREATE_LEGACY, CREATE_DUE_INDEX, MAX_REVISION, PRIORITY_MAX, schema_version)
 
 
@@ -41,6 +43,7 @@ def due_text(value: datetime | str | None) -> str:
 def _db(path: Path):
     with closing(sqlite3.connect(path, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys=ON")
         with connection:
             yield connection
 
@@ -66,11 +69,15 @@ class TaskStore:
                 connection.execute(CREATE_LEGACY)
                 connection.execute(CREATE_DUE_INDEX)
             self.version = schema_version(connection)
-            self.table = CONTROL_TABLE if self.version == CONTROL_VERSION else LEGACY_TABLE
+            self.table = (DEPENDENCY_TASK_TABLE if self.version == DEPENDENCY_VERSION
+                          else CONTROL_TABLE if self.version == CONTROL_VERSION else LEGACY_TABLE)
 
     def control_capability(self):
-        return {"enabled": self.version == CONTROL_VERSION,
+        return {"enabled": self.version in CONTROL_VERSIONS,
                 "migration_required": self.version == LEGACY_VERSION}
+
+    def dependency_capability(self):
+        return {"enabled":self.version==DEPENDENCY_VERSION, "migration_required":self.version!=DEPENDENCY_VERSION}
 
     @staticmethod
     def _row(row):
@@ -90,6 +97,15 @@ class TaskStore:
             task["paused"] = bool(task["paused"])
         return task
 
+    def _task_row(self, connection, row, graph=None):
+        task = self._row(row)
+        if task is not None and self.version == DEPENDENCY_VERSION:
+            if graph is None:
+                graph, _ = read_graph(connection)
+            task["dependencies"] = graph.get(task["id"], [])
+            task["dependency_state"] = dependency_state(task["dependencies"])
+        return task
+
     def schedule(self, tool: str, arguments: dict, due_at: datetime | str | None = None,
                  *, now: datetime | None = None) -> dict:
         args = ToolRegistry().validate(tool, arguments)
@@ -106,6 +122,9 @@ class TaskStore:
         else:due=due_text(due_at)
         task_id = str(uuid.uuid4())
         with _db(self.path) as connection:
+            if self.version == DEPENDENCY_VERSION:
+                connection.execute("BEGIN IMMEDIATE")
+                read_graph(connection)
             connection.execute(
                 f"""INSERT INTO {self.table}(id, tool, arguments_json, due_at, status, created_at)
                    VALUES (?, ?, ?, ?, 'queued', ?)""",
@@ -115,16 +134,19 @@ class TaskStore:
 
     def get(self, task_id: str) -> dict | None:
         with _db(self.path) as connection:
-            return self._row(connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone())
+            connection.execute("BEGIN")
+            return self._task_row(connection, connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone())
 
     def list(self, limit: int = 50) -> list[dict]:
         if not 1 <= limit <= 100:
             raise ValueError("Task list limit must be 1–100")
         with _db(self.path) as connection:
+            connection.execute("BEGIN")
             rows = connection.execute(
                 f"SELECT * FROM {self.table} ORDER BY created_at DESC LIMIT ?", (limit,),
             ).fetchall()
-            return [self._row(row) for row in rows]
+            graph = read_graph(connection)[0] if self.version == DEPENDENCY_VERSION else None
+            return [self._task_row(connection,row,graph) for row in rows]
 
     def list_reminders(self, *, now: datetime | None = None) -> dict:
         """Bounded local inbox; a queued due item is not proof of delivery."""
@@ -163,7 +185,10 @@ class TaskStore:
 
     def cancel(self, task_id: str) -> dict:
         with _db(self.path) as connection:
-            if self.version == CONTROL_VERSION:
+            if self.version == DEPENDENCY_VERSION:
+                connection.execute("BEGIN IMMEDIATE")
+                read_graph(connection)
+            if self.version in CONTROL_VERSIONS:
                 cursor = connection.execute(
                     f"""UPDATE {self.table} SET status='cancelled', finished_at=?, paused=0,
                         control_revision=control_revision+paused
@@ -184,7 +209,7 @@ class TaskStore:
     def set_control(self, task_id: str, *, priority: int, paused: bool,
                     expected_revision: int, confirm: bool) -> dict:
         """Explicit queued-task control; do not interrupt a running worker."""
-        if self.version != CONTROL_VERSION:
+        if self.version not in CONTROL_VERSIONS:
             raise ValueError("AGENT control schema requires explicit staging")
         if (confirm is not True or type(priority) is not int or not 0 <= priority <= PRIORITY_MAX or
                 type(paused) is not bool or type(expected_revision) is not int or
@@ -202,14 +227,59 @@ class TaskStore:
                 raise KeyError("Task not found")
             if cursor.rowcount != 1:
                 raise ValueError("Task control is stale, unchanged, unsupported or not queued")
-            return self._row(row)
+            return self._task_row(connection,row)
+
+    def set_dependencies(self, task_id: str, *, predecessor_ids: list[str],
+                         expected_revision: int, confirm: bool) -> dict:
+        """Replace the bounded set only on a paused queued task, in one CAS."""
+        if self.version != DEPENDENCY_VERSION:
+            raise ValueError("AGENT dependency schema requires explicit staging")
+        if (confirm is not True or not canonical_id(task_id) or type(predecessor_ids) is not list or
+                len(predecessor_ids)>MAX_PREDECESSORS or not all(canonical_id(p) for p in predecessor_ids) or
+                len(set(predecessor_ids))!=len(predecessor_ids) or task_id in predecessor_ids or
+                type(expected_revision) is not int or not 0<=expected_revision<MAX_REVISION):
+            raise ValueError("Invalid AGENT dependency input or confirmation")
+        with _db(self.path) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            graph,counts=read_graph(connection)
+            row=connection.execute(f"SELECT * FROM {self.table} WHERE id=?",(task_id,)).fetchone()
+            if row is None:
+                raise KeyError("Task not found")
+            if (row["status"]!="queued" or row["paused"]!=1 or row["tool"] not in CONTROL_TOOLS or
+                    row["control_revision"]!=expected_revision):
+                raise ValueError("Dependency target must be the exact paused queued task")
+            current={p["id"] for p in graph.get(task_id,[])}
+            if current==set(predecessor_ids):
+                raise ValueError("Dependency set is unchanged")
+            if counts["edge_count"]-len(current)+len(predecessor_ids)>MAX_EDGES:
+                raise ValueError("AGENT dependency edge limit exceeded")
+            for predecessor in predecessor_ids:
+                candidate=connection.execute(f"SELECT tool FROM {self.table} WHERE id=?",(predecessor,)).fetchone()
+                if candidate is None:
+                    raise KeyError("Predecessor task not found")
+                if candidate["tool"] not in CONTROL_TOOLS:
+                    raise ValueError("Unsupported predecessor tool")
+            connection.execute(f"DELETE FROM {DEPENDENCY_TABLE} WHERE task_id=?",(task_id,))
+            connection.executemany(f"INSERT INTO {DEPENDENCY_TABLE}(task_id,predecessor_id) VALUES(?,?)",
+                                   [(task_id,p) for p in predecessor_ids])
+            # Validate entire bounded graph; cycle, broken endpoints or limit
+            # roll back deletion, insertion and revision together.
+            graph,_=read_graph(connection)
+            changed=connection.execute(f"""UPDATE {self.table} SET control_revision=control_revision+1
+                 WHERE id=? AND status='queued' AND paused=1 AND control_revision=?""",(task_id,expected_revision))
+            if changed.rowcount!=1:
+                raise ValueError("Stale dependency revision")
+            return self._task_row(connection,connection.execute(f"SELECT * FROM {self.table} WHERE id=?",(task_id,)).fetchone(),graph)
 
     def claim_due(self, *, now: datetime | None = None) -> dict | None:
         now_text = due_text(now)
         with _db(self.path) as connection:
             # One runner claims one queued task, even with concurrent workers.
             connection.execute("BEGIN IMMEDIATE")
-            if self.version == CONTROL_VERSION:
+            graph = None
+            if self.version == DEPENDENCY_VERSION:
+                graph,_ = read_graph(connection)
+            if self.version in CONTROL_VERSIONS:
                 # After one hour overdue, oldest eligible work outranks any
                 # non-aged priority. Due reminders join the age tier, not lower
                 # priorities. No claim before due time or while paused.
@@ -218,8 +288,15 @@ class TaskStore:
                     cutoff = due_text(instant - PRIORITY_AGING)
                 except OverflowError:
                     cutoff = ""  # no valid timestamp is older than datetime.min
+                gate = ""
+                if self.version == DEPENDENCY_VERSION:
+                    gate = f"""AND NOT EXISTS (
+                        SELECT 1 FROM {DEPENDENCY_TABLE} d
+                        LEFT JOIN {self.table} p ON p.id=d.predecessor_id
+                        WHERE d.task_id={self.table}.id AND (p.id IS NULL OR p.status<>'succeeded')
+                    )"""
                 row = connection.execute(
-                    f"""SELECT id FROM {self.table} WHERE status='queued' AND paused=0 AND due_at<=?
+                    f"""SELECT id FROM {self.table} WHERE status='queued' AND paused=0 AND due_at<=? {gate}
                        ORDER BY CASE WHEN tool='reminder.local' OR due_at<=? THEN 3 ELSE priority END DESC,
                        due_at, created_at, id LIMIT 1""", (now_text, cutoff)).fetchone()
             else:
@@ -233,7 +310,7 @@ class TaskStore:
                 (now_text, row["id"]),
             )
             task = connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (row["id"],)).fetchone()
-            return self._row(task)
+            return self._task_row(connection,task,graph)
 
     def resolve_interrupted(
         self, task_id: str, expected_started_at: str, *, confirm_worker_stopped: bool,
@@ -264,7 +341,7 @@ class TaskStore:
                 raise KeyError("Task not found")
             if cursor.rowcount != 1:
                 raise ValueError("Task is not the selected running claim or is less than 15 minutes old")
-            return self._row(row)
+            return self._task_row(connection,row)
 
     def finish(self, task_id: str, *, result: dict | None = None, failed: bool = False) -> dict:
         if not failed and not isinstance(result, dict):
@@ -283,9 +360,9 @@ class TaskStore:
                 row = connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone()
                 # A late worker completion must never overwrite an owner decision.
                 if row is not None and row["status"] == "failed" and row["error_code"] == INTERRUPTED_CODE:
-                    return self._row(row)
+                    return self._task_row(connection,row)
                 raise ValueError("Task is not running")
-            return self._row(connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone())
+            return self._task_row(connection, connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone())
 
     def run_one(self, registry: ToolRegistry, *, now: datetime | None = None) -> dict | None:
         task = self.claim_due(now=now)

@@ -58,3 +58,6 @@ manifest не может скрыть v2. Restore в новый каталог �
 конкурентный claim/CAS, просрочка, reminder, старый worker не пишет,
 повреждения и exact backup/restore. Docker этой ветки, live migration,
 зависимости и UI предстоит проверить отдельно.
+
+Следующий отдельный этап — [AGENT staged v3 dependencies](AGENT_DEPENDENCIES.md).
+Priority/pause v2 и старые backups сохраняют совместимость.

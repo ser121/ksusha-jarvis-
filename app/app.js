@@ -1,6 +1,6 @@
 "use strict";
 const $ = selector => document.querySelector(selector);
-const {FOLDERS, memoryItems, textValue, SessionGate, taskLabels} = window.K01UI;
+const {FOLDERS, memoryItems, textValue, russianCount, SessionGate, taskLabels} = window.K01UI;
 const gate = new SessionGate();
 const loginScreen = $("#loginScreen"), mainApp = $("#mainApp"), loginForm = $("#loginForm");
 const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logoutButton = $("#logoutButton");
@@ -200,7 +200,7 @@ function resetPrivate() {
   state("#voiceState", "Не проверено", "muted"); $("#voiceDetail").textContent = "Проверка возможностей";
   speechCapabilities = null;
   $("#voiceNotice").textContent = "Возможности речи не проверены.";
-  voice.reset();
+  voice.reset(); setGraphicsMode("economy");
 }
 function showLogin(message = "") {
   gate.end(); resetPrivate();
@@ -291,7 +291,8 @@ function showView(name) {
     button.classList.toggle("active", button.dataset.view === name);
     if (button.dataset.view === name) button.setAttribute("aria-current", "page"); else button.removeAttribute("aria-current");
   });
-  window.scrollTo({top:0, behavior:"smooth"});
+  $("#"+name+"View").scrollTop=0;
+  window.scrollTo({top:0, behavior:"auto"});
   if (gate.active && name === "memory") void loadMemory();
   if (gate.active && name === "work") void loadTasks();
 }
@@ -412,10 +413,10 @@ let memoryRenderVersion=0;
 function renderMemory() {
   const version=++memoryRenderVersion, {epoch}=gate.snapshot();
   const query = search.value.trim();
-  $("#memoryCount").textContent = memoryLoaded ? memoryRecords.length + " активных записей" : "Не загружено";
+  $("#memoryCount").textContent = memoryLoaded ? russianCount(memoryRecords.length,"активная запись","активные записи","активных записей") : "Не загружено";
   document.querySelectorAll(".branch").forEach(button => {
     button.querySelector("small").textContent = memoryLoaded ?
-      memoryItems(memoryRecords, button.dataset.folder).length + " записей" : "Не загружено";
+      russianCount(memoryItems(memoryRecords, button.dataset.folder).length,"запись","записи","записей") : "Не загружено";
   });
   const detail = activeFolder || query;
   panel.hidden = !detail; branches.hidden = !!detail;
@@ -450,7 +451,7 @@ function renderMemory() {
     items = currentLocalItems(query);
     status.textContent = "Серверный поиск недоступен. Локальный поиск только по загруженным записям; полнота и актуальность не гарантированы.";
   }
-  count.textContent = items.length + " записей";
+  count.textContent = russianCount(items.length,"запись","записи","записей");
   if (!items.length) { const el = document.createElement("p"); el.className = "muted"; el.textContent = emptyLabel; list.append(el); }
   for (const item of items.slice(0,100)) {
     const row = document.createElement("article"); row.className = "folder-item";
@@ -477,7 +478,7 @@ async function loadMemory() {
     if (!Array.isArray(data)) throw new Error("Некорректный ответ памяти.");
     memoryRecords = memoryItems(data); memoryLoaded = true; renderMemory();
     $("#memoryStatus").textContent = "Актуально";
-    state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = memoryRecords.length + " активных записей";
+    state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = russianCount(memoryRecords.length,"активная запись","активные записи","активных записей");
   } catch (error) {
     if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
     memoryRecords = []; memoryLoaded = false; renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
@@ -753,7 +754,7 @@ async function loadTasks() {
     const data=await api("/agent/tasks");
     if (!gate.valid(epoch)||attempt!==agentAttempt) return;
     if (!Array.isArray(data)) throw new Error("Некорректный ответ очереди.");
-    renderTasks(data); $("#agentStatus").textContent=data.length+" задач";
+    renderTasks(data); $("#agentStatus").textContent=russianCount(data.length,"задача","задачи","задач");
   } catch (error) {
     if (!gate.valid(epoch)||attempt!==agentAttempt) return;
     $("#agentTaskList").replaceChildren(); $("#agentStatus").textContent=error.message||"Очередь недоступна";
@@ -770,6 +771,21 @@ async function agentAction(path, options) {
 $("#agentAdd").addEventListener("click", () => void agentAction("/agent/tasks", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
 $("#agentRun").addEventListener("click", () => void agentAction("/agent/tasks/run-one",{method:"POST"}));
 $("#agentRefresh").addEventListener("click", () => void loadTasks());
+
+const graphicsModes={
+  economy:{button:"#graphicsEconomy",label:"Экономичный · без декоративной анимации"},
+  balanced:{button:"#graphicsBalanced",label:"Стандартный · обычные декоративные эффекты"},
+  quality:{button:"#graphicsQuality",label:"Максимальный · усиленное оформление, 3D ещё не подключено"}
+};
+function setGraphicsMode(mode) {
+  if(!Object.prototype.hasOwnProperty.call(graphicsModes,mode))return;
+  mainApp.dataset.graphics=mode;
+  Object.entries(graphicsModes).forEach(([key,value])=>$(value.button).setAttribute("aria-pressed",String(key===mode)));
+  $("#graphicsStatus").textContent=graphicsModes[mode].label;
+}
+for(const [mode,config] of Object.entries(graphicsModes))
+  $(config.button).addEventListener("click",()=>{if(gate.active&&currentView==="more")setGraphicsMode(mode);});
+setGraphicsMode("economy");
 
 const installButton=$("#installButton"); let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstall=event;installButton.hidden=false;});

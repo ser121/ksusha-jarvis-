@@ -17,6 +17,11 @@
       return terms.every(term => text.includes(term));
     });
   }
+  function russianCount(count,one,few,many) {
+    if(!Number.isSafeInteger(count)||count<0)return "—";
+    const tail=count%100, last=count%10;
+    return count+" "+(tail>=11&&tail<=14?many:last===1?one:last>=2&&last<=4?few:many);
+  }
   class SessionGate {
     constructor() { this.epoch = 0; this.active = false; this.controller = null; }
     start() { this.end(); this.active = true; this.controller = new AbortController(); return this.epoch; }
@@ -25,7 +30,7 @@
     valid(epoch) { return this.active && this.epoch === epoch; }
   }
   const taskLabels = {queued: "В очереди", running: "Выполняется", succeeded: "Завершено", failed: "Ошибка", cancelled: "Отменено"};
-  const moduleApi = {FOLDERS, textValue, memoryItems, SessionGate, taskLabels};
+  const moduleApi = {FOLDERS, textValue, memoryItems, russianCount, SessionGate, taskLabels};
   if (typeof module !== "undefined" && module.exports) module.exports = moduleApi;
   else root.K01UI = moduleApi;
 })(globalThis);

@@ -36,7 +36,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -50,7 +50,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10"]);
 });
 
 class Element {
@@ -134,7 +134,7 @@ test("authenticated PWA loads actual memory and task queue; ignores late private
   assert.equal(f.requests.length,0);
   await f.windowEvents.load(); await tick();
   f.nav[2].handlers.click(); await tick();
-  assert.equal(f.elements.get("#memoryCount").textContent,"1 активных записей");
+  assert.equal(f.elements.get("#memoryCount").textContent,"1 активная запись");
   f.folders[1].handlers.click();
   const row=f.elements.get("#folderItems").children[0];
   assert.equal(row.children[0].textContent,"Синтетический проект");
@@ -584,4 +584,24 @@ test("detached row and stale PATCH after folder change cannot restore private da
   f.edits[1].resolve({...editable(),changed:false});await tick();await tick();
   assert.equal(f.elements.get("#editPanel").hidden,true);
   assert.equal(f.elements.get("#editContent").value,"");
+});
+
+
+test("Russian count labels handle 0,1,2,5,11,21,24,112",()=>{
+  assert.deepEqual([0,1,2,5,11,21,24,112].map(n=>ui.russianCount(n,"запись","записи","записей")),
+    ["0 записей","1 запись","2 записи","5 записей","11 записей","21 запись","24 записи","112 записей"]);
+  assert.equal(ui.russianCount(1,"задача","задачи","задач"),"1 задача");
+});
+test("local graphics mode is user-selected only, no network/auto-loading and reset on logout",async()=>{
+  const f=browserFixture();await f.windowEvents.load();await tick();
+  const app=f.elements.get("#mainApp");
+  assert.equal(app.dataset.graphics,"economy");
+  f.nav[4].handlers.click();const before=f.requests.length;
+  f.elements.get("#graphicsBalanced").handlers.click();
+  assert.equal(app.dataset.graphics,"balanced");
+  f.elements.get("#graphicsQuality").handlers.click();
+  assert.equal(app.dataset.graphics,"quality");assert.equal(f.requests.length,before);
+  f.nav[0].handlers.click();f.elements.get("#graphicsEconomy").handlers.click();
+  assert.equal(app.dataset.graphics,"quality");
+  await f.elements.get("#logoutButton").handlers.click();assert.equal(app.dataset.graphics,"economy");
 });

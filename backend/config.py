@@ -41,3 +41,9 @@ AGENT_DB_PATH = os.getenv("AGENT_DB_PATH", str(_MEMORY_DIR.parent / "agent" / "t
 
 # Browser-session hash allowlist; must be separate and persistent.
 SESSION_DB_PATH = os.getenv("SESSION_DB_PATH", str(_MEMORY_DIR.parent / "backend" / "sessions.sqlite3"))
+
+# Voice billing and credential are separate from CORE. Disabled by default.
+VOICE_PROVIDER = os.getenv("VOICE_PROVIDER", "disabled")
+VOICE_YANDEX_API_KEY = os.getenv("VOICE_YANDEX_API_KEY", "")
+VOICE_YANDEX_ALLOW_PAYG = os.getenv("VOICE_YANDEX_ALLOW_PAYG", "") == "true"
+VOICE_YANDEX_VOICE = os.getenv("VOICE_YANDEX_VOICE", "marina")

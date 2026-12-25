@@ -300,3 +300,23 @@ Generic адаптер совместим. Health проверяет тольк�
 
 Локально: 186/186 Python (6 новых mock/regression), 21/21 JS;
 compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+
+[PR #28](https://github.com/ser121/ksusha-jarvis-/pull/28), commit `6cfa7bc`:
+[CI #124 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731566713),
+186 Python +21 JS.
+
+## VOICE — узкий русский TTS, безопасные границы
+
+Официальный SpeechKit v1: фиксированный HTTPS, form-urlencoded,
+Api-Key отдельный от CORE, ru-RU женские marina/jane/omazh, MP3 output.
+Отдельный flag PAYG и строгий confirm_external для каждого запроса;
+по умолчанию выключено. 500 chars, 8 KiB JSON/form, 2 MiB output,
+6 attempts/min и 1 in-flight process-local. Generic errors, no
+redirect/retry/env proxy, no-store, nosniff, logging opt-out.
+Синтетические mock/HTTP fixtures, нет реального аудио или сторонней
+связи. Проверены ограничения и официальный тариф; STT и PWA playback
+следующим PR, реальные аккаунт/бюджет/iPhone/качество в списке владельца.
+
+Локально: 192/192 Python (6 новых regressions), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.

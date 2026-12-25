@@ -4,6 +4,7 @@
   const LIMIT=20,MAX_OFFSET=100000,BYTES=96*1024;
   const CATEGORIES=typeof module!=="undefined"&&module.exports?require("./ui-state.js").FOLDERS:root.K01UI.FOLDERS;
   const validCategory=x=>x===null||(typeof x==="string"&&Object.hasOwn(CATEGORIES,x));
+  const relationPage=typeof module!=="undefined"&&module.exports?require("./memory-links.js").validatePage:root.K01MemoryLinks.validatePage;
   const TYPES=["fact","event","preference","decision","task","project","conversation_note"];
   const TYPE_LABELS={fact:"Сведения",event:"Событие",preference:"Предпочтение",decision:"Решение",task:"Задача",project:"Проект",conversation_note:"Разговор"};
   const int=x=>Number.isSafeInteger(x)&&x>=0;
@@ -193,6 +194,25 @@
       const metadata=(page,title)=>({total:page.total,offset:page.offset,omitted:page.omitted,
         received:page.items.length,labels:page.items.slice(0,10).map(row=>row[title]||"Запись")});
       return {generation:this.generation,folders:metadata(this.children,"name"),entries:metadata(this.entries,"title")};
+    }
+    async graphRelations(key,generation,signal){
+      const valid=()=>this.ready()&&this.generation===generation&&!signal?.aborted;
+      if(!valid()||typeof key!=="string"||!/^entry:[0-9]$/.test(key))return null;
+      const rows=this.entries.items.slice(0,10),index=Number(key.slice(6)),source=rows[index];
+      if(!source)return null;
+      const cap=await this.api("/v2/memory/links/capabilities",{signal,redirect:"error"},4096);
+      if(!valid())return null;
+      if(!exact(cap,["enabled","migration_required"])||typeof cap.enabled!=="boolean"||cap.migration_required!==!cap.enabled)throw Error("Invalid link capability");
+      if(!cap.enabled)return {available:false,pairs:[],total:0,received:0,omitted:0,more:false};
+      const data=await this.api("/v2/memory/links?item_id="+encodeURIComponent(source.id)+"&status=active&offset=0&limit=20",{signal,redirect:"error"},96*1024);
+      if(!valid())return null;
+      const page=relationPage(data,source.id,"active",0);
+      const pairs=[];
+      for(const row of page.items){
+        const target=rows.findIndex(entry=>entry.id===row.related_id);
+        if(target>=0&&target!==index)pairs.push([key,"entry:"+target]);
+      }
+      return {available:true,pairs,total:page.total,received:page.items.length,omitted:page.omitted,more:page.next_offset!==null||page.pagination_limited};
     }
     openGraphNode(key,generation){
       if(!this.ready()||generation!==this.generation||typeof key!=="string"||! /^(folder|entry):[0-9]$/.test(key))return false;

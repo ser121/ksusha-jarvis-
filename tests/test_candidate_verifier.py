@@ -24,7 +24,7 @@ class CandidateVerifierTest(unittest.TestCase):
         self.root = Path(self.temp.name) / "candidate"
         self.root.mkdir()
         self.manifest = {
-            "format_version": 13, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
+            "format_version": 14, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
             "image_id": IMAGE, "platform": "linux/amd64", "created_at": "2026-12-25T00:00:00+00:00",
             "checks": list(vc.CHECKS), "deployment_authorized": False,
         }
@@ -116,7 +116,7 @@ class CandidateVerifierTest(unittest.TestCase):
         fields = {ast.literal_eval(key):val for key,val in zip(manifest_node.keys,manifest_node.values)}
         self.assertEqual(set(fields),vc.FIELDS)
         self.assertEqual(ast.literal_eval(fields["checks"]),list(vc.CHECKS))
-        self.assertEqual(ast.literal_eval(fields["format_version"]),13)
+        self.assertEqual(ast.literal_eval(fields["format_version"]),14)
         self.assertIs(ast.literal_eval(fields["deployment_authorized"]),False)
         self.assertIn("python scripts/verify_candidate.py",script)
         self.assertIn("--network none --read-only", script)
@@ -128,7 +128,8 @@ class CandidateVerifierTest(unittest.TestCase):
         self.assertIn("--synthetic-only < scripts/agent_plan_runtime_api_release_smoke.py",script)
         for name in ("core_readiness_release_smoke.py", "agent_plan_artifact_release_smoke.py",
                      "chat_export_release_smoke.py", "agent_plan_scheduler_release_smoke.py",
-                     "chat_export_stage_release_smoke.py", "text_stats_release_smoke.py"):
+                     "chat_export_stage_release_smoke.py", "text_stats_release_smoke.py",
+                     "chat_export_reconcile_release_smoke.py"):
             gate="--synthetic-only < scripts/"+name
             self.assertIn(gate,script)
             self.assertLess(script.index(gate),script.index("mkdir \"$export_dir\""))
@@ -146,10 +147,10 @@ class CandidateVerifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.verify()
 
 
-    def test_all_thirteen_exact_sets_are_not_interchangeable(self):
+    def test_all_fourteen_exact_sets_are_not_interchangeable(self):
         versions = ((1, vc.CHECKS_V1), (2, vc.CHECKS_V2), (3, vc.CHECKS_V3),
                     (4, vc.CHECKS_V4), (5, vc.CHECKS_V5), (6, vc.CHECKS_V6),
-                    (7, vc.CHECKS_V7), (8, vc.CHECKS_V8), (9, vc.CHECKS_V9), (10, vc.CHECKS_V10), (11, vc.CHECKS_V11), (12, vc.CHECKS_V12), (13, vc.CHECKS))
+                    (7, vc.CHECKS_V7), (8, vc.CHECKS_V8), (9, vc.CHECKS_V9), (10, vc.CHECKS_V10), (11, vc.CHECKS_V11), (12, vc.CHECKS_V12), (13, vc.CHECKS_V13), (14, vc.CHECKS))
         for version, own_checks in versions:
             self.manifest["format_version"] = version
             self.manifest["checks"] = list(own_checks)

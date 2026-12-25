@@ -244,3 +244,24 @@ and explicit source-record association), define collision/branch review,
 retention, authorization, backup/rollback and exact source reconstruction for
 each draft. No live merge is authorized by this preflight, and it cannot verify
 real export origin or consent. Only synthetic history has been tested.
+
+### Isolated reconciliation/union release smoke
+
+`python - --synthetic-only < scripts/chat_export_reconcile_release_smoke.py`
+runs actual synthetic private draft review/emission and creates four separate
+private dedicated-profile stages plus one byte-identical copy in a fixed
+private `/tmp` directory. It verifies exact reconciliation counts for identical,
+disjoint and conflicting reviewed provenance, independently computes the
+canonical union manifest hash from the synthetic draft record bindings, checks
+order invariance and identical deduplication, and refuses changed/shared
+provenance, divergent conversation branches, aliases, wrong digests, missing
+confirmation, ordinary configured storage and an output path.
+
+The only receipt is `K-01 offline synthetic chat reconciliation/read-only union: OK`.
+Subprocesses have a whitelisted synthetic environment, outbound socket connect
+refusal and SQLite confinement to the isolated temporary paths. Comparison
+connections must use an immutable read-only URI. Fingerprints of all generated
+stages and the ordinary-store sentinel are unchanged after comparison; no
+union materialization exists. This is designed for nonroot, network-none,
+read-only candidate containers with writable `/tmp`, and uses no real export,
+provider, production merge, or activation.

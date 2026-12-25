@@ -43,8 +43,9 @@ CHECKS_V9 = CHECKS_V8 + ("agent_v5_staged_owner_http_isolated_confirmed_run_one"
 CHECKS_V10 = CHECKS_V9 + ("agent_v5_staged_owner_terminal_report_stable_no_replay",)
 CHECKS_V11 = CHECKS_V10 + ("core_owner_readiness_read_only_default_off_rollover", "agent_reviewed_plan_artifact_stdin_exact_digest_no_queue")
 CHECKS_V12 = CHECKS_V11 + ("memory_chat_export_metadata_and_reviewed_private_draft_synthetic", "agent_v5_finite_local_scheduler_isolated_no_replay")
-CHECKS = CHECKS_V12 + ("memory_chat_export_create_only_stage_backup_restore_synthetic", "tools_standalone_text_stats_exact_unicode_no_agent_grant")
-CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS_V4, 5: CHECKS_V5, 6: CHECKS_V6, 7: CHECKS_V7, 8: CHECKS_V8, 9: CHECKS_V9, 10: CHECKS_V10, 11: CHECKS_V11, 12: CHECKS_V12, 13: CHECKS}
+CHECKS_V13 = CHECKS_V12 + ("memory_chat_export_create_only_stage_backup_restore_synthetic", "tools_standalone_text_stats_exact_unicode_no_agent_grant")
+CHECKS = CHECKS_V13 + ("memory_chat_export_reconcile_union_read_only_synthetic",)
+CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS_V4, 5: CHECKS_V5, 6: CHECKS_V6, 7: CHECKS_V7, 8: CHECKS_V8, 9: CHECKS_V9, 10: CHECKS_V10, 11: CHECKS_V11, 12: CHECKS_V12, 13: CHECKS_V13, 14: CHECKS}
 FIELDS = {
     "format_version", "source_commit", "image", "image_id", "platform",
     "created_at", "checks", "deployment_authorized",

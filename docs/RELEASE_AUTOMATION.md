@@ -416,3 +416,27 @@ format 12 и 13 не взаимозаменяемы. Neutral skeletal fixture an
 browser TTS assets in image are verified by exact static checks; actual WebGL
 and device-reported speech UI tested separately in Chromium, not actual iPhone
 or real Russian speech. No real history/provider or deployment authorized.
+
+## Artifact manifest format 14 — offline memory reconciliation and union preflight
+
+Все format1–13 exact gates сохранены. Новый отдельно изолированный
+одноразовый контейнер UID10001, network-none, read-only root, private
+limited tmpfs, без host ports, volumes, provider/production settings и
+capabilities. `chat_export_reconcile_release_smoke.py` получает только
+синтетический stdin script с явным `--synthetic-only` и проверяет actual
+CLI на отдельных dedicated offline chat stage copies: exact reviewed SHA,
+совпадающие/новые/конфликтующие записи, order-independent read-only union
+manifest digest, отказ несовместимого или небезопасного источника, отсутствие
+materialization и неизменные fingerprints. Новый check
+`memory_chat_export_reconcile_union_read_only_synthetic`. Верификатор
+поддерживает точные исторические наборы 1–13 и новый 14; прежний набор
+не принимается за новый. Схема v1 не представляет безопасное объединение
+разных исходных provenance digests; никакого live merge/import/activation.
+
+В этой сборке также privacy fix offline logout→reconnect login lock и
+ручной русский reminder draft. Точные static assets, server auth/logout
+и JS regression проверяются в CI/Docker; actual browser cases на трёх
+Chromium размерах проверены отдельно, не Docker-WebGL или native iPhone.
+Browser-local guard не может отозвать удалённую сессию без сети; не хранит
+токены/приватные данные. Reminder parser не создаёт задачу автоматически,
+не включает OS notifications или production worker.

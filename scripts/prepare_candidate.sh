@@ -34,6 +34,7 @@ cleanup() {
     d rm -f "$name-scheduler" >/dev/null 2>&1 || true
     d rm -f "$name-chat-stage" >/dev/null 2>&1 || true
     d rm -f "$name-text-stats" >/dev/null 2>&1 || true
+    d rm -f "$name-chat-reconcile" >/dev/null 2>&1 || true
     d volume rm "$volume" >/dev/null 2>&1 || true
     rm -rf -- "$scratch"
 }
@@ -346,6 +347,13 @@ d run --rm -i --name "$name-text-stats" --network none --read-only --user 10001 
     --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
     --entrypoint python "$image" - --synthetic-only < scripts/text_stats_release_smoke.py
 
+# Reviewed synthetic dedicated offline chat copies: counts/manifest only.
+# Separate nonroot/network-none/read-only tmpfs, no production data/config.
+d run --rm -i --name "$name-chat-reconcile" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/chat_export_reconcile_release_smoke.py
+
 mkdir "$export_dir"
 image_id="$(d image inspect --format '{{.Id}}' "$image")"
 platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
@@ -362,7 +370,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 13,
+    "format_version": 14,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -390,7 +398,8 @@ manifest = {
                "memory_chat_export_metadata_and_reviewed_private_draft_synthetic",
                "agent_v5_finite_local_scheduler_isolated_no_replay",
                "memory_chat_export_create_only_stage_backup_restore_synthetic",
-               "tools_standalone_text_stats_exact_unicode_no_agent_grant"],
+               "tools_standalone_text_stats_exact_unicode_no_agent_grant",
+               "memory_chat_export_reconcile_union_read_only_synthetic"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

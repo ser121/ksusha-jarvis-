@@ -74,10 +74,12 @@ class ReleaseSmokeTests(unittest.TestCase):
             rebuilt=restore_bundle(root/"v2-backup",root/"v2-restored")
             self.assertEqual(rebuilt,report)
 
-    def test_v3_link_smoke_recreate_and_boot_restored_exact_fixture(self):
+    def test_v3_v4_smoke_recreate_and_boot_restored_exact_fixture(self):
         import hashlib
         from memory.folders import create_folder_staging
         from memory.links import create_link_staging
+        from memory.attachments import create_attachment_staging
+        from scripts.attachment_release_smoke import refuse_old, smoke_v4
         from memory.recovery import export_bundle,restore_bundle
         from memory.sqlite_store import MemoryStore
         from scripts.link_release_smoke import smoke_v3
@@ -91,17 +93,23 @@ class ReleaseSmokeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
             env=env_for(root,K01_LOGIN_PASSWORD=PASSWORD)
-            with local_api(env) as port:smoke(port,"before")
+            with local_api(env) as port:
+                smoke(port,"before")
+                refuse_old(port,1)
             v1=root/"memory.sqlite3";v1_original=fingerprint(v1)
             v2=root/"folders.sqlite3";create_folder_staging(v1,v2)
             v2env={**env,"MEMORY_DB_PATH":str(v2)}
             with local_api(v2env) as port:smoke_v2(port,"before")
-            with local_api(v2env) as port:smoke_v2(port,"after")
+            with local_api(v2env) as port:
+                smoke_v2(port,"after")
+                refuse_old(port,2)
             v2_original=fingerprint(v2)
             v3=root/"links.sqlite3";create_link_staging(v2,v3)
             v3env={**env,"MEMORY_DB_PATH":str(v3)}
             with local_api(v3env) as port:before=smoke_v3(port,"before")
-            with local_api(v3env) as port:after=smoke_v3(port,"after")
+            with local_api(v3env) as port:
+                after=smoke_v3(port,"after")
+                refuse_old(port,3)
             self.assertEqual(before,after)
             manifest=export_bundle(v3,root/"v3-backup",None,root/"agent.sqlite3")
             self.assertEqual(manifest["row_counts"]["memory_links"],2)
@@ -118,3 +126,25 @@ class ReleaseSmokeTests(unittest.TestCase):
             self.assertEqual(MemoryStore.verify_backup(v1)["schema_version"],1)
             self.assertEqual(MemoryStore.verify_backup(v2)["schema_version"],2)
             self.assertEqual(MemoryStore.verify_backup(v3)["schema_version"],3)
+            v3_original=fingerprint(v3)
+            v4=root/"attachments.sqlite3"
+            create_attachment_staging(v3,v4)
+            self.assertEqual(fingerprint(v3),v3_original)
+            v4env={**env,"MEMORY_DB_PATH":str(v4)}
+            with local_api(v4env) as port:v4_before=smoke_v4(port,"before")
+            with local_api(v4env) as port:v4_after=smoke_v4(port,"after")
+            self.assertEqual(v4_before,v4_after)
+            v4_manifest=export_bundle(v4,root/"v4-backup",None,root/"agent.sqlite3")
+            self.assertEqual(v4_manifest["row_counts"]["memory_attachments"],2)
+            self.assertEqual(v4_manifest["row_counts"]["memory_links"],2)
+            self.assertEqual(v4_manifest["row_counts"]["memory_folders"],3)
+            self.assertEqual(restore_bundle(root/"v4-backup",root/"v4-restored"),v4_manifest)
+            restored_v4={**v4env,"MEMORY_DB_PATH":str(root/"v4-restored"/"memory.sqlite3"),
+                          "AGENT_DB_PATH":str(root/"v4-restored"/"agent.sqlite3"),
+                          "SESSION_DB_PATH":str(root/"v4-restored-sessions.sqlite3")}
+            with local_api(restored_v4) as port:v4_recovered=smoke_v4(port,"restored")
+            self.assertEqual(v4_before,v4_recovered)
+            self.assertEqual(fingerprint(v1),v1_original)
+            self.assertEqual(fingerprint(v2),v2_original)
+            self.assertEqual(fingerprint(v3),v3_original)
+            self.assertEqual(MemoryStore.verify_backup(v4)["schema_version"],4)

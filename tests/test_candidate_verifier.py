@@ -24,7 +24,7 @@ class CandidateVerifierTest(unittest.TestCase):
         self.root = Path(self.temp.name) / "candidate"
         self.root.mkdir()
         self.manifest = {
-            "format_version": 3, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
+            "format_version": 4, "source_commit": COMMIT, "image": "k01:candidate-" + COMMIT,
             "image_id": IMAGE, "platform": "linux/amd64", "created_at": "2026-12-25T00:00:00+00:00",
             "checks": list(vc.CHECKS), "deployment_authorized": False,
         }
@@ -116,7 +116,7 @@ class CandidateVerifierTest(unittest.TestCase):
         fields = {ast.literal_eval(key):val for key,val in zip(manifest_node.keys,manifest_node.values)}
         self.assertEqual(set(fields),vc.FIELDS)
         self.assertEqual(ast.literal_eval(fields["checks"]),list(vc.CHECKS))
-        self.assertEqual(ast.literal_eval(fields["format_version"]),3)
+        self.assertEqual(ast.literal_eval(fields["format_version"]),4)
         self.assertIs(ast.literal_eval(fields["deployment_authorized"]),False)
         self.assertIn("python scripts/verify_candidate.py",script)
 
@@ -130,13 +130,13 @@ class CandidateVerifierTest(unittest.TestCase):
         with self.assertRaises(ValueError):self.verify()
 
 
-    def test_v2_and_v3_exact_sets_are_not_interchangeable(self):
-        for version, checks in ((1, vc.CHECKS_V1), (2, vc.CHECKS_V2), (3, vc.CHECKS)):
+    def test_v2_v3_and_v4_exact_sets_are_not_interchangeable(self):
+        for version, checks in ((1, vc.CHECKS_V1), (2, vc.CHECKS_V2), (3, vc.CHECKS_V3), (4, vc.CHECKS)):
             self.manifest["format_version"]=version
             self.manifest["checks"]=list(checks)
             self.write_metadata()
             self.assertEqual(self.verify()["checks"],list(checks))
-        for version, checks in ((2, vc.CHECKS), (3, vc.CHECKS_V2), (1, vc.CHECKS_V2)):
+        for version, checks in ((2, vc.CHECKS), (3, vc.CHECKS_V2), (1, vc.CHECKS_V2), (4,vc.CHECKS_V3), (3,vc.CHECKS)):
             self.manifest["format_version"]=version
             self.manifest["checks"]=list(checks)
             self.write_metadata()

@@ -12,7 +12,7 @@ ARCHIVE_NAME = "Синтетическая пустая папка CI"
 
 
 def smoke_v2(port, phase, schema_version=2):
-    require(schema_version in (2,3) and (schema_version==2 or phase=="after"), "read-only folder regression on v3")
+    require(schema_version in (2,3,4) and (schema_version==2 or phase=="after"), "read-only folder regression on v3/v4")
     wait_healthy(port)
     verify_static_assets(port)
     expect_json(port, "/v2/memory/folders/capabilities", 401)
@@ -26,7 +26,7 @@ def smoke_v2(port, phase, schema_version=2):
     memory_id = matches[0]["id"]
     expect_json(port, "/v2/memory/links/capabilities", 401)
     _, links = expect_json(port, "/v2/memory/links/capabilities", 200, cookie=cookie)
-    require(links == {"enabled": schema_version==3, "migration_required": schema_version==2},
+    require(links == {"enabled": schema_version>=3, "migration_required": schema_version==2},
             "link capability matches staged schema")
     if schema_version==2:
         expect_json(port, "/v2/memory/links?item_id="+memory_id, 503, cookie=cookie)

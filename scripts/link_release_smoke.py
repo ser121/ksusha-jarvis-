@@ -15,10 +15,11 @@ THIRD_TITLE = "Синтетический проект связи CI"
 THIRD_CONTENT = {"fixture": "relation archive"}
 
 
-def smoke_v3(port, phase):
+def smoke_v3(port, phase, schema_version=3):
+    require(schema_version in (3,4) and (schema_version==3 or phase=="after"), "read-only v3 link regression on v4")
     # Reuse the read-only folder regression on v3, including exact
     # original placement, category projection and record edit revision.
-    smoke_v2(port, "after", schema_version=3)
+    smoke_v2(port, "after", schema_version=schema_version)
     expect_json(port, LINKS + "/capabilities", 401)
     headers, _ = expect_json(port, "/auth/session", 200, method="POST", body={"password": PASSWORD})
     cookie = authenticated_cookie(headers)

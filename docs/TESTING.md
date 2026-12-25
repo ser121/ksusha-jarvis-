@@ -64,3 +64,11 @@ links/folders. Storage-stage tests do not upload real documents.
 Attachment HTTP: `python -m unittest discover -s tests -p test_memory_attachment_http.py -v` — loopback synthetic auth, stream bound/timeout, CAS, quota, digest corruption, opaque download, v1–3 compatibility. SW exclusion in ui-state.test.cjs.
 
 Attachment PWA: `node --test tests/memory-attachments.test.cjs` (strict scope/result, no read before confirm, stale cleanup, SHA-256/download/header). Optional real synthetic Chromium smoke: `python scripts/attachment_browser_smoke.py --chromium /path/to/chromium`. No physical iPhone or real user files.
+
+### Интеграция MEMORY v4
+`tests/test_release_smoke.py` теперь запускает реальные изолированные HTTP
+процессы v1→v2→v3→v4, повторный запуск и независимый restored boot.
+`scripts/prepare_candidate.sh` выполняет тот же сценарий на disposable
+Docker runner, включая архивные bytes после явного restore только на
+синтетической восстановленной копии. Manifest format 4 валидируется
+строгими exact checksets, legacy 1–3 остаются совместимы.

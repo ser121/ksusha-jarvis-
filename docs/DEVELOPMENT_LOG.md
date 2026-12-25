@@ -859,3 +859,21 @@ record/folder/hidden/logout, без preview/cache/real files. Chromium 131
 actual loopback synthetic upload/download exact bytes, CAS archive/restore,
 cleanup 3 viewport sizes (390×844/320×568/844×390); v1 unavailable.
 SW v22, 19 exact assets. Не физический Safari/iPhone, не Docker этого SHA.
+
+Exact [PR #56](https://github.com/ser121/ksusha-jarvis-/pull/56)
+08f174422537060a726daa49a3d6a81157581ab2:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51780247946),
+285 Python +107 JS=392, 19 assets. Chromium synthetic tests на трёх
+viewport sizes, физический iPhone и Docker этого SHA не проверены.
+
+## Интеграционный кандидат MEMORY v4
+
+Расширен disposable Docker smoke и manifest format 4: v1–3 refusal без
+неявной migration, v4 staging из v3, synthetic active TXT и archived PNG,
+strict metadata/auth/confirm/digest/CAS, exact opaque download, сохранение
+после recreate и независимого v4+AGENT backup/restore boot. На восстановленной
+копии дополнительно подтверждается явное восстановление PNG и точные байты.
+Прежние v3 fixture digest и fingerprints источников v1–3 сохраняются.
+Добавлена реальная loopback HTTP регрессия в локальный/CI набор, старые
+форматы verifier остаются строгими. Docker результат фиксируется в PR
+только после точного запуска; рабочий VPS/main не изменяются.

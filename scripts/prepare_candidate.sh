@@ -43,9 +43,13 @@ start() {
       v1) ;;
       v2) db=/data/k01-folders.sqlite3 ;;
       v3) db=/data/k01-links.sqlite3 ;;
+      v4) db=/data/k01-attachments.sqlite3 ;;
       restored) db=/data/synthetic-v3-restored/memory.sqlite3
         agent=/data/synthetic-v3-restored/agent.sqlite3
         sessions=/data/synthetic-restored-sessions.sqlite3 ;;
+      restored-v4) db=/data/synthetic-v4-restored/memory.sqlite3
+        agent=/data/synthetic-v4-restored/agent.sqlite3
+        sessions=/data/synthetic-v4-restored-sessions.sqlite3 ;;
       *) echo "Unexpected synthetic database mode" >&2; exit 1 ;;
     esac
     d run -d --name "$name" --publish "127.0.0.1::8000" \
@@ -68,6 +72,8 @@ smoke() {
       v1) python scripts/release_smoke.py --port "$port" --phase "$1" ;;
       v2) python -m scripts.folder_release_smoke --port "$port" --phase "$1" ;;
       v3) python -m scripts.link_release_smoke --port "$port" --phase "$1" ;;
+      v4) python -m scripts.attachment_release_smoke --port "$port" --phase "$1" ;;
+      old1|old2|old3) python -m scripts.attachment_release_smoke --port "$port" --legacy "${2#old}" ;;
       *) echo "Unexpected synthetic smoke mode" >&2; exit 1 ;;
     esac
 }
@@ -78,6 +84,7 @@ smoke before
 d rm -f "$name" >/dev/null
 start
 smoke after
+smoke after old1
 # Exercise the explicit container-local bounded runner without executing
 # the future synthetic reminder. No service is installed or auto-started.
 runner_output="$(d exec "$name" python -m agent.worker --poll --confirm-local-worker --interval 5 --ticks 1)"
@@ -98,6 +105,7 @@ smoke before v2
 d rm -f "$name" >/dev/null
 start v2
 smoke after v2
+smoke after old2
 # Verify actual v2 backup and new-directory restoration inside the disposable volume.
 d exec "$name" python -m memory.recovery backup --db /data/k01-folders.sqlite3 --no-legacy --agent /data/agent.sqlite3 --out /data/synthetic-v2-backup
 d exec "$name" python -m memory.recovery restore --bundle /data/synthetic-v2-backup --out /data/synthetic-v2-restored
@@ -115,6 +123,7 @@ printf '%s\n' "$v3_before"
 digest="$(grep -xE 'K-01 v3 exact fixture digest: [0-9a-f]{64}' <<< "$v3_before")"
 d rm -f "$name" >/dev/null
 start v3
+smoke after old3
 v3_after="$(smoke after v3)"
 printf '%s\n' "$v3_after"
 [[ "$(grep -xE 'K-01 v3 exact fixture digest: [0-9a-f]{64}' <<< "$v3_after")" == "$digest" ]]
@@ -128,6 +137,35 @@ printf '%s\n' "$v3_restored"
 [[ "$(source_fingerprint /data/k01.sqlite3)" == "$v1_baseline" ]]
 [[ "$(source_fingerprint /data/k01-folders.sqlite3)" == "$v2_baseline" ]]
 echo "K-01 v3 recreation/restored exact fixture and v1/v2 sources: OK"
+d rm -f "$name" >/dev/null
+
+# v4 explicit new staging from original v3, never automatic migration.
+start v3
+v3_baseline="$(source_fingerprint /data/k01-links.sqlite3)"
+d exec "$name" python -m memory.attachments --source /data/k01-links.sqlite3 --staging /data/k01-attachments.sqlite3
+[[ "$(source_fingerprint /data/k01-links.sqlite3)" == "$v3_baseline" ]]
+d rm -f "$name" >/dev/null
+start v4
+v4_before="$(smoke before v4)"
+printf '%s\n' "$v4_before"
+v4_digest="$(grep -xE 'K-01 v4 exact fixture digest: [0-9a-f]{64}' <<< "$v4_before")"
+[[ "$(grep -xE 'K-01 v3 exact fixture digest: [0-9a-f]{64}' <<< "$v4_before")" == "$digest" ]]
+d rm -f "$name" >/dev/null
+start v4
+v4_after="$(smoke after v4)"
+printf '%s\n' "$v4_after"
+[[ "$(grep -xE 'K-01 v4 exact fixture digest: [0-9a-f]{64}' <<< "$v4_after")" == "$v4_digest" ]]
+d exec "$name" python -m memory.recovery backup --db /data/k01-attachments.sqlite3 --no-legacy --agent /data/agent.sqlite3 --out /data/synthetic-v4-backup
+d exec "$name" python -m memory.recovery restore --bundle /data/synthetic-v4-backup --out /data/synthetic-v4-restored
+d rm -f "$name" >/dev/null
+start restored-v4
+v4_restored="$(smoke restored v4)"
+printf '%s\n' "$v4_restored"
+[[ "$(grep -xE 'K-01 v4 exact fixture digest: [0-9a-f]{64}' <<< "$v4_restored")" == "$v4_digest" ]]
+[[ "$(source_fingerprint /data/k01.sqlite3)" == "$v1_baseline" ]]
+[[ "$(source_fingerprint /data/k01-folders.sqlite3)" == "$v2_baseline" ]]
+[[ "$(source_fingerprint /data/k01-links.sqlite3)" == "$v3_baseline" ]]
+echo "K-01 v4 recreation/restored exact fixture and v1/v2/v3 sources: OK"
 d rm -f "$name" >/dev/null
 
 mkdir "$export_dir"
@@ -146,7 +184,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 3,
+    "format_version": 4,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -158,7 +196,9 @@ manifest = {
                "voice_disabled",
                "container_archive_reload", "bounded_memory_preview", "local_reminder_persistence",
                "folder_v2_staging_persistence", "folder_v2_backup_restore", "bounded_local_runner_idle",
-               "links_v3_staging_persistence", "links_v3_backup_restore_boot", "staging_source_fingerprints"],
+               "links_v3_staging_persistence", "links_v3_backup_restore_boot", "staging_source_fingerprints",
+               "attachments_v4_staging_persistence", "attachments_v4_backup_restore_boot",
+               "attachments_v4_archived_bytes_recovery", "attachments_v1_v2_v3_fail_closed"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

@@ -1,10 +1,13 @@
 """Explicit one-task runner. Not installed or started as a background service."""
 import argparse
 import json
+from dataclasses import asdict
+import threading
 from pathlib import Path
 
 from agent.tasks import TaskStore
 from agent.tools import ToolRegistry
+from agent.bounded_scheduler import run_bounded, validate_schedule, install_stop_handlers
 from backend.config import AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH
 
 
@@ -29,11 +32,28 @@ def owner_registry():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--once", action="store_true", required=True, help="Run at most one due task")
+    modes=parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--once", action="store_true", help="Run at most one due task")
+    modes.add_argument("--poll", action="store_true", help="Explicit bounded local runner (not a service)")
+    parser.add_argument("--interval",type=int,default=15)
+    parser.add_argument("--ticks",type=int,default=60)
+    parser.add_argument("--confirm-local-worker",action="store_true")
     args = parser.parse_args()
-    task = open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH).run_one(owner_registry())
-    # Only emit state/id, never private arguments or results into process logs.
-    print(json.dumps({"task_id": task["id"], "status": task["status"]} if task else {"status": "idle"}))
+    if args.poll:
+        if not args.confirm_local_worker:parser.error("--poll requires --confirm-local-worker")
+        try:validate_schedule(args.interval,args.ticks)
+        except ValueError as error:parser.error(str(error))
+    store=open_task_store(AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH)
+    registry=owner_registry()
+    if args.once:
+        task=store.run_one(registry)
+        # Only state/id, never private arguments or results.
+        print(json.dumps({"task_id":task["id"],"status":task["status"]} if task else {"status":"idle"}))
+    else:
+        stop=threading.Event();install_stop_handlers(stop)
+        report=run_bounded(store,registry,interval_seconds=args.interval,max_ticks=args.ticks,stop=stop,
+                           on_result=lambda item:print(json.dumps(item),flush=True))
+        print(json.dumps({"bounded_scheduler":asdict(report)}))
 
 
 if __name__ == "__main__":

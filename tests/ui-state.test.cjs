@@ -12,6 +12,7 @@ const avatarStage = require("../app/avatar-stage.js");
 const neuralMap = require("../app/neural-map.js");
 const neuralVolume = require("../app/neural-volume.js");
 const folderBrowser=require("../app/folder-browser.js");
+const reminderUI=require("../app/reminder-ui.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -40,7 +41,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -54,7 +55,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17"]);
 });
 
 class Element {
@@ -118,6 +119,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     if (url.startsWith("/v2/memory/suggestions/") && url.endsWith("/decision") && options.method==="POST") return new Promise((resolve,reject)=>{
       decisions.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
+    if(url==="/agent/reminders"&&options.method!=="POST")return new Response(JSON.stringify({items:[],total:0,due_queued:0,upcoming:0,omitted:0,truncated:false,server_now:"2026-12-25T00:00:00+00:00",delivery:"in_app_only"}),{headers:{"Content-Type":"application/json"}});
     if (url==="/agent/tasks") {
       if(options.method==="POST"){queued=true;return response({id:"task",status:"queued"});}
       return response(queued?[{id:"task",tool:"clock.now",status:"queued",result:null}]:[]);
@@ -130,7 +132,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01ReminderUI:reminderUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});

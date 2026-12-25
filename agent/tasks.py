@@ -12,6 +12,8 @@ from agent.tools import ToolRegistry
 
 INTERRUPTED_MIN_AGE = timedelta(minutes=15)
 INTERRUPTED_CODE = "owner_marked_interrupted"
+MAX_REMINDER_LIST=20
+MAX_REMINDER_HORIZON=timedelta(days=366)
 
 
 def utc_now() -> datetime:
@@ -80,14 +82,26 @@ class TaskStore:
         task["result"] = json.loads(result) if result is not None else None
         return task
 
-    def schedule(self, tool: str, arguments: dict, due_at: datetime | str | None = None) -> dict:
+    def schedule(self, tool: str, arguments: dict, due_at: datetime | str | None = None,
+                 *, now: datetime | None = None) -> dict:
         args = ToolRegistry().validate(tool, arguments)
+        created=due_text(now)
+        if tool=="reminder.local":
+            if due_at is None:raise ValueError("Reminder requires an explicit future time with timezone")
+            try:
+                due=due_text(due_at)
+                delta=datetime.fromisoformat(due)-datetime.fromisoformat(created)
+            except (ValueError,OverflowError):
+                raise ValueError("Invalid reminder time") from None
+            if not timedelta(0)<delta<=MAX_REMINDER_HORIZON:
+                raise ValueError("Reminder time must be in the next 366 days")
+        else:due=due_text(due_at)
         task_id = str(uuid.uuid4())
         with _db(self.path) as connection:
             connection.execute(
                 """INSERT INTO agent_tasks(id, tool, arguments_json, due_at, status, created_at)
                    VALUES (?, ?, ?, ?, 'queued', ?)""",
-                (task_id, tool, json.dumps(args, ensure_ascii=False), due_text(due_at), due_text(None)),
+                (task_id, tool, json.dumps(args, ensure_ascii=False), due, created),
             )
         return self.get(task_id)
 
@@ -103,6 +117,41 @@ class TaskStore:
                 "SELECT * FROM agent_tasks ORDER BY created_at DESC LIMIT ?", (limit,),
             ).fetchall()
             return [self._row(row) for row in rows]
+
+    def list_reminders(self, *, now: datetime | None = None) -> dict:
+        """Bounded local inbox; a queued due item is not proof of delivery."""
+        now_text=due_text(now)
+        with _db(self.path) as connection:
+            connection.execute("BEGIN")
+            counts=connection.execute(
+                """SELECT count(*) AS total,
+                   count(CASE WHEN status='queued' AND due_at<=? THEN 1 END) AS due_queued,
+                   count(CASE WHEN status='queued' AND due_at>? THEN 1 END) AS upcoming
+                   FROM agent_tasks WHERE tool='reminder.local'""",(now_text,now_text)).fetchone()
+            rows=connection.execute(
+                """SELECT CASE WHEN length(CAST(id AS BLOB))<=128 THEN id END AS id,
+                   CASE WHEN length(CAST(due_at AS BLOB))<=64 THEN due_at END AS due_at,
+                   status, CASE WHEN length(CAST(arguments_json AS BLOB))<=4096
+                      THEN arguments_json END AS arguments_json
+                   FROM agent_tasks WHERE tool='reminder.local'
+                   ORDER BY CASE status WHEN 'queued' THEN 0 WHEN 'running' THEN 1 ELSE 2 END,
+                   CASE WHEN status='queued' THEN due_at END ASC,
+                   CASE WHEN status<>'queued' THEN due_at END DESC, id LIMIT ?""",(MAX_REMINDER_LIST,)).fetchall()
+        items=[];omitted=0
+        for row in rows:
+            try:
+                args=ToolRegistry().validate("reminder.local",json.loads(row["arguments_json"]))
+                canonical=due_text(row["due_at"]) if row["due_at"] is not None else None
+                if not isinstance(row["id"],str) or not row["id"] or canonical is None or canonical!=row["due_at"]:
+                    raise ValueError("Invalid reminder")
+            except (ValueError,TypeError,OverflowError,RecursionError):
+                omitted+=1;continue
+            items.append({"id":row["id"],"text":args["text"],"due_at":canonical,
+                          "status":row["status"],"is_due":canonical<=now_text})
+        return {"items":items,"total":counts["total"],"due_queued":counts["due_queued"],
+                "upcoming":counts["upcoming"],"omitted":omitted,
+                "truncated":counts["total"]>len(rows),"server_now":now_text,
+                "delivery":"in_app_only"}
 
     def cancel(self, task_id: str) -> dict:
         with _db(self.path) as connection:

@@ -93,7 +93,7 @@ APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 RUNTIME_ASSETS = (
     "index.html", "styles.css", "manifest.webmanifest", "sw.js", "app.js",
     "ui-state.js", "voice-recorder.js", "voice-pcm.js", "voice-output.js",
-    "memory-edit.js", "avatar-stage.js", "neural-map.js", "neural-volume.js", "folder-browser.js",
+    "memory-edit.js", "avatar-stage.js", "neural-map.js", "neural-volume.js", "folder-browser.js", "reminder-ui.js",
 )
 
 
@@ -192,8 +192,20 @@ def smoke(port, phase):
     require(voice.get("transcription") is False and voice.get("synthesis") is False, "voice provider deliberately disabled")
     require(voice_headers.get("Cache-Control") == "no-store", "voice capabilities not cacheable")
     _, catalog = expect_json(port, "/agent/tools", 200, cookie=cookie)
-    require({tool.get("name") for tool in catalog} == {"clock.now","memory.search_count"}
+    require({tool.get("name") for tool in catalog} == {"clock.now","memory.search_count","reminder.local"}
             and all(tool.get("risk") == "read_only" for tool in catalog), "read-only tools catalog")
+    expect_json(port, "/agent/reminders", 401)
+    if phase=="before":
+        from datetime import datetime, timedelta, timezone
+        future=(datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+        reminder={"text":"Синтетическое напоминание","due_at":future,"confirm":True}
+        expect_json(port,"/agent/reminders",422,method="POST",cookie=cookie,body={**reminder,"confirm":False})
+        _, scheduled=expect_json(port,"/agent/reminders",200,method="POST",cookie=cookie,body=reminder)
+        require(scheduled["status"]=="queued" and scheduled["tool"]=="reminder.local","local future reminder queued")
+    _, reminders=expect_json(port,"/agent/reminders",200,cookie=cookie)
+    require(any(x["text"]=="Синтетическое напоминание" and x["status"]=="queued" and not x["is_due"] for x in reminders["items"])
+            and reminders["delivery"]=="in_app_only","future reminder persists without delivery")
+    print("K-01 local reminder persistence: OK")
     if phase == "before":
         _, task = expect_json(
             port, "/agent/tasks", 200, method="POST", cookie=cookie,

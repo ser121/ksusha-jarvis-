@@ -1,0 +1,571 @@
+# K-01 — журнал разработки
+
+Изменения разрабатываются в отдельных ветках/PR. Отметка о проверке
+кода не означает развёртывание на рабочем VPS. В этот журнал не включаем
+ключи, пароли, реальные данные памяти или параметры доступа к серверу.
+
+## 2026-12-25 — MEMORY, релиз и аудит миграции
+
+- [PR #5](https://github.com/ser121/ksusha-jarvis-/pull/5),
+  commit `992070f`: переносимый снимок SQLite и legacy JSON, SHA-256,
+  восстановление в отдельный каталог, защита от дублей при переносе
+  исходника. [CI #91](https://github.com/ser121/ksusha-jarvis-/actions/runs/51687038736):
+  67 тестов, 9 новых.
+- [SSH-probe](https://github.com/ser121/ksusha-jarvis-/actions/runs/51687753933):
+  ограниченный доступ подтвердился (`K01_PROBE_OK`). Права развёртывания
+  не запрашивались.
+- [PR #6](https://github.com/ser121/ksusha-jarvis-/pull/6),
+  commit `5bef2b9`: интеграция PWA/сессий и MEMORY #5, только
+  GitHub-hosted CI, сборка образа, проверка loopback API и сохранности
+  синтетической записи при пересоздании контейнера, экспорт с SHA-256.
+  [Результат сборки](https://github.com/ser121/ksusha-jarvis-/actions/runs/51696514977):
+  79 тестов, smoke, проверка контрольных сумм и артефакт.
+  Установка на VPS не выполнялась.
+- Аудит следующих рисков: API не проверял legacy JSON из защищённого
+  контейнерного тома; параллельный первый запрос мог получить ещё не
+  проверенную БД; CLI использовал отличающиеся пути и мог принять
+  отсутствующий или изменённый источник. Исправление: единая конфигурация
+  путей, блокировка публикации хранилища до проверки, проверка checksum
+  перед импортом, защита резервной копии от перезаписи, сверка архивных
+  записей. 8 новых регрессионных тестов на синтетических данных; 87/87 локальных тестов и обе loopback smoke-проверки успешны. [PR #7](https://github.com/ser121/ksusha-jarvis-/pull/7), commit `47c4c83`: [CI и Docker-проверка](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697003227) успешны, 87 тестов и проверенный артефакт. Данные и
+  сервисы рабочего VPS не затронуты.
+
+Последующие этапы отражены далее в журнале. Развёртывание и реальные данные отложены до согласования.
+
+## 2026-12-25 — CORE и актуальный контекст
+
+Выделен заменяемый адаптер OpenAI-compatible API, запрет redirect с bearer token, ошибки и лимит ответа. Локальный отбор памяти по релевантности, важности и свежести исключает устаревшие и повторные ключи. 12 новых тестов; 99/99 локальных тестов пройдено, включая mock-провайдера на loopback. Реальный внешний провайдер не вызывался; платные операции и VPS не использованы. [PR #8](https://github.com/ser121/ksusha-jarvis-/pull/8), commit `778cb9a`: [CI #94](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697295068), 99/99 тестов.
+
+## 2026-12-25 — AGENT и TOOLS
+
+Добавлены отдельная SQLite-очередь задач, явный worker на один запуск, каталог двух read-only инструментов и авторизованные маршруты. Защита от параллельного двойного захвата, отмена только queued, ошибки без технических/личных данных. 10 новых тестов; 109/109 локальных тестов пройдено. Постоянная фоновая служба не запускается и не устанавливается на VPS; резервирование отдельной очереди ещё требуется. [PR #9](https://github.com/ser121/ksusha-jarvis-/pull/9), commit `5a1e2b9`: [CI и Docker-проверка](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697608238) успешны, 109 тестов, сохранность очереди при пересоздании контейнера.
+
+## 2026-12-25 — VOICE
+
+Добавлены контракты STT/TTS и выключенные по умолчанию возможности VOICE, локальный контроллер записи с ограничениями и очисткой ресурсов. 4 новых Python-теста и 5 JavaScript-тестов; 113/113 Python и 5/5 JS локально пройдены. Реальные голоса, запись, внешние провайдеры и оплаты не использованы. [PR #10](https://github.com/ser121/ksusha-jarvis-/pull/10), commit `adbec8d`: [CI #96](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697872562) успешен, Python и JS тесты.
+
+## 2026-12-25 — INTERFACE
+
+Подключены авторизованная память, очередь задач и локальный голосовой контроллер к PWA. Убраны демонстрационные записи, добавлена очистка приватного состояния при выходе, запрет поздних ответов старой сессии и кэширования API. 4 новых JS-теста; 113/113 Python и 9/9 JS локально пройдены, loopback smoke успешен. Проверка реального iPhone и VPS не выполнялась. [PR #11](https://github.com/ser121/ksusha-jarvis-/pull/11), commit `f057ee1`: [Docker CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698378451) успешен, 113 Python + 9 JS и оба smoke-прохода.
+
+## 2026-12-25 — расширение тестов
+
+8 интеграционных HTTP-тестов запускают настоящий uvicorn с временными БД и loopback mock-провайдером: аутентификация и cache-control, приватность контекста, ошибки модели, очередь, выключенный VOICE, статические assets, миграция и защита CI-only упаковки. 121/121 Python + 9/9 JavaScript тестов локально пройдены. CI ограничен read-only правами и закреплёнными actions. [PR #12](https://github.com/ser121/ksusha-jarvis-/pull/12), commit `58e2390`: [CI #98](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698653999) успешен.
+
+## 2026-12-25 — дорожная карта и документация
+
+Сведены фактический статус, ссылки на PR и CI, приоритеты, критерии независимости, правила установки и отката; устранены устаревшие сведения о legacy JSON, авторизации и демо-интерфейсе. Добавлена проверка относительных ссылок. Сборка итогового кандидата выполняется в GitHub отдельно; автоматического deployment нет.
+
+[PR #13](https://github.com/ser121/ksusha-jarvis-/pull/13), commit `ad3610b`: [CI и Docker-кандидат](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699051053) успешны, 122 Python и 9 JS.
+
+## Дополнительное усиление SECURITY
+
+Выданные браузерные сессии теперь регистрируются в отдельном SQLite-реестре только по хешу. После logout прежняя cookie не принимается, потеря/отсутствие реестра ведёт к повторному входу, недоступное хранилище закрывает cookie-доступ. Отдельный legacy API token остаётся независимым. Исправлено сравнение кириллических паролей. 7 новых Python-тестов: локально 129 Python + 9 JS и оба loopback smoke-прохода. VPS не изменён; при будущем согласованном обновлении потребуется повторный браузерный вход.
+
+[PR #14](https://github.com/ser121/ksusha-jarvis-/pull/14), commit `5f49959`, [CI #100](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429304): успешен; [Docker-кандидат](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255) также проверен (129 Python + 9 JS, smoke и SHA-256).
+
+## Дополнительное резервирование AGENT
+
+Формат снимка 2 добавляет опциональную очередь AGENT с проверкой схемы, SHA-256 и количества задач по состояниям, поддерживая прежний формат 1. Восстановление не запускает worker; неизвестные таблицы и реестр сессий не входят в снимок. 6 новых регрессий, 135/135 Python + 9/9 JS локально. Рабочие данные и VPS не использованы. CI проверяется отдельно.
+
+[PR #15](https://github.com/ser121/ksusha-jarvis-/pull/15), commit `40103b6`: [CI #101](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699702186) успешен.
+
+## Воспроизводимые build inputs
+
+Зафиксированы точные 20 версий из успешного Docker-кандидата #14; wheel SHA-256 получены из публичных метаданных PyPI, а базовый Python-образ закреплён по digest из проверенного CI. CI и Docker требуют хеши и готовые wheel; mutable upgrade pip убран. Проверка зависимостей и сборки выполняется без VPS.
+
+Установка из lockfile в новом локальном virtualenv с проверкой SHA-256 прошла для всех 20 пакетов. Тесты в этом exact окружении: 135/135 Python, затем добавлена проверка закреплённых входов сборки. Docker проверяется GitHub отдельно.
+
+[PR #16](https://github.com/ser121/ksusha-jarvis-/pull/16), commit `d0267f2`: [Docker CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139) успешно проверил всё закреплённое окружение, 136 Python + 9 JS, SHA-256, образ и оба smoke-прохода.
+
+## Дополнительный локальный полнотекстовый поиск MEMORY
+
+Защищённый ранжированный FTS5 в оперативной памяти с Unicode fallback, кириллица и ё/е, bounded corpus и явная индикация ограничений. Изоляция профилей до индексирования; отсутствие долговременного индекса, запросы параметризованы, прежний поиск экранирует wildcard. 8 новых регрессионных тестов и обновлённый HTTP integration: локально 144 Python + 9 JS. Никакой внешней модели, рабочей памяти или VPS. CI проверяется отдельно.
+
+
+[PR #17](https://github.com/ser121/ksusha-jarvis-/pull/17), commit `347a1ed`: на 04:45 МСК GitHub CI пока не отображается; 144 Python + 9 JS прошли локально в закреплённом окружении.
+
+## Интерфейс — ранжированный MEMORY
+
+Подключён защищённый серверный поиск в PWA. Debounce 300 мс, до 20
+результатов в порядке сервера, движок/число индексированных/усечение,
+явный локальный fallback без ложной полноты. Отмена запроса при смене
+поиска, раздела, logout и pagehide; устаревший 401 не прерывает новую
+сессию. При 403 локальный снимок не показывается. Service worker v4
+кэширует только статическую оболочку, не API и не запросы.
+6 новых JS-регрессий; локально в закреплённом окружении 144/144 Python и
+15/15 JS. Проверено через mock DOM/fetch; реальный iPhone, VPS и модель не использованы.
+
+
+[PR #18](https://github.com/ser121/ksusha-jarvis-/pull/18), commit `86d749a`:
+144 Python + 15 JS в закреплённом окружении. GitHub CI №17–18 на
+05:15 МСК пока не отображается.
+
+## AGENT — явное разрешение прерванной задачи
+
+Защищённый API записи interrupted: только running с точным started_at,
+возраст не меньше 15 минут, явное подтверждение остановки worker.
+CAS переводит в failed с коротким кодом owner_marked_interrupted,
+без автоматического retry, исполнения инструмента или изменения схемы.
+Поздний finish не перезаписывает решение; обычный finish может победить
+в гонке. Проверены несовпадающий claim, молодая/неподтверждённая задача,
+конкурентные запросы и переносимый backup. Никаких реальных worker,
+серверных изменений, прав или SSH.
+
+Локально: 152/152 Python (8 новых регрессий) в hash-locked venv, 15/15 JS; синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #19](https://github.com/ser121/ksusha-jarvis-/pull/19), commit `dfa0d5d`:
+152 Python + 15 JS локально; GitHub CI №17–19 на 05:45 МСК не отображается.
+
+## SECURITY / MEMORY — приватный POST-поиск
+
+Ранжированный маршрут POST принимает ограниченное JSON-тело (8 KiB,
+строгая схема и типы), проверяет авторизацию до чтения, не отражает
+приватный текст в ошибках, выполняет тот же локальный поиск вне async
+loop. GET оставлен для совместимости; PWA использует только POST
+без query в URL, при недоступности — прежний явно отмеченный локальный
+fallback, а не GET. Service worker v5 сохраняет только статический shell.
+Проверены паритет, cookie/token auth, logout, пределы, ошибки,
+синтетический access log, отмена и no-store. Это не гарантия приватности
+при логировании тел/заголовков прокси или APM; реальный VPS не менялся.
+
+Локально: 156/156 Python (4 новых HTTP-регрессионных теста) в hash-locked venv, 15/15 JS; синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #20](https://github.com/ser121/ksusha-jarvis-/pull/20), commit `737d488`:
+156 Python + 15 JS локально; GitHub CI №17–20 на 06:15 МСК не отображается.
+
+## MEMORY — предохранитель параллельной нагрузки
+
+Два in-flight ranked HTTP-поиска на процесс, один общий nonblocking
+семафор для GET и POST, при занятости 503 / Retry-After 2 / no-store
+до обращения к SQLite, освобождение в finally. Проверено на
+синтетической SQLite и настоящем loopback API с двумя удержанными
+запросами, параллельным запросом обоих методов, закрытым доступом
+и последующим успешным запросом. Ограничитель не распределённый,
+не ограничивает ожидающие ASGI/threadpool запросы или байты ответа;
+инфраструктурный rate limit и byte budget требуют отдельных этапов.
+Рабочий VPS и права доступа не изменены.
+
+Локально: 159/159 Python (3 новых регрессии) в hash-locked venv, 15/15 JS; синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #21](https://github.com/ser121/ksusha-jarvis-/pull/21), commit `e13cc28`:
+159 Python + 15 JS локально; GitHub CI №17–21 на 06:45 МСК не отображается.
+
+## MEMORY — предохранитель объёма ответа
+
+Успешные ranked GET/POST ограничены 256 KiB compact JSON UTF-8. SQL
+проверяет полный объём текстовых полей перед переносом строки в Python;
+точный wire budget учитывается общим сериализатором. Слишком большие
+записи не режутся, а целиком пропускаются. Сохраняется порядок включённых;
+corpus_truncated и response_truncated различаются, старый truncated —
+консервативный агрегат. PWA v6 показывает причину неполного результата,
+совместим со старым форматом. Проверены Unicode/escaping, пропуск до
+декодирования, byte cap настоящего HTTP и полное восстановление исходной
+записи из backup. Ограничитель не относится к остальным маршрутам,
+объёму самого SQLite или памяти процесса. VPS без изменений.
+
+Локально: 163/163 Python (4 новых регрессии) в hash-locked venv, 16/16 JS (1 новая регрессия); синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #22](https://github.com/ser121/ksusha-jarvis-/pull/22), commit `838f5eb`:
+163 Python + 16 JS локально; GitHub CI №17–22 на 07:15 МСК не отображается.
+
+## SECURITY / MEMORY — аудит решения предложения
+
+Аудит выявил SELECT ожидающего предложения по ID без owner scope,
+coercion поля approve и гонку чтения/записи. Исправлено: профиль
+серверного владельца в SELECT и CAS, BEGIN IMMEDIATE, strict bool,
+ограниченное JSON-тело создания/решения, generic validation, 404
+для чужого ID, 409 для повторного решения. Добавлен отдельный pending
+review API (до 20 полных записей, SQL preflight 32 KiB, wire 256 KiB,
+явные пропуски); unsafe legacy approval закрыт. Прежний список
+оставлен совместимым, не предназначен для PWA review. Проверены
+конкурентные решения, отсутствие чужого изменения/аудита, no-store,
+границы, malformed/oversize; реальные данные и VPS не использованы.
+
+Локально: 168/168 Python (5 новых регрессий) в hash-locked venv, 16/16 JS; синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #23](https://github.com/ser121/ksusha-jarvis-/pull/23), commit `eae73fa`:
+168 Python + 16 JS локально; GitHub CI №17–23 на 07:45 МСК не отображается.
+
+## INTERFACE — явное review MEMORY
+
+Добавлена панель ожидающих предложений на MEMORY. Только bounded review,
+показ полного содержимого и происхождения, счётчик/явные пропуски.
+Выбор решения не мутация; отдельное подтверждение отправляет strict bool.
+Защищены повторный клик, detached row, stale request/session/view,
+logout/pagehide; после success/409/uncertain перечитываем сервер, не
+повторяем decision. Service worker v7. Проверены mock DOM/fetch и
+cookie loopback, реальные данные и рабочий VPS не использованы.
+
+Локально: 169/169 Python (1 новый HTTP regression) в hash-locked venv, 21/21 JS (5 новых); синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #24](https://github.com/ser121/ksusha-jarvis-/pull/24), commit `a5d0e6d`:
+169 Python + 21 JS локально; CI №17–24 на 08:15 МСК не отображается.
+
+## MEMORY — безопасное редактирование активной записи
+
+Изучены update_item, legacy upsert, archive, существующие таблицы
+версий и audit. Добавлены owner-only bounded GET/PATCH edit,
+полный исходный content_json (без округления больших чисел), строгий
+JSON, CAS по revision, 404 чужой ID, 409 архив/конфликт/unsafe row.
+BEGIN IMMEDIATE, owner/active/revision UPDATE, snapshot и audit атомарны;
+повтор текущего неизменённого текста — no-op, stale — конфликт.
+Legacy upsert и доверенный update сериализованы; update/archive
+ограничены владельцем. Проверены гонки, rollback при сбое audit,
+no-op, точное content_json, запрет переписывания oversized/invalid
+legacy, backup/restore, реальный loopback HTTP. Не изменены схема,
+рабочий VPS или полномочия; UI отдельным PR.
+
+Локально: 178/178 Python (9 новых тестов) в hash-locked venv, 21/21 JS;
+синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #25](https://github.com/ser121/ksusha-jarvis-/pull/25), commit `fb99674`:
+178 Python + 21 JS локально; обнаружен [CI failure](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735).
+
+## CI — диагностика и устранение YAML-сбоя
+
+25.12 в 08:18 МСК обнаружено: поиск только по event pull_request
+не показывал прерванные на этапе парсинга workflow; они зарегистрированы
+как push, jobs отсутствуют. Независимый публичный список CI и страница
+run 51730724735 показывают Invalid workflow file / YAML syntax line 29.
+Причина — команда pip с --only-binary=:all: в некавыченном YAML scalar;
+PyYAML воспроизвёл ScannerError mapping values are not allowed here.
+Сбой начался в #16, где был добавлен lock install; Docker candidate #16
+успешен, потому что его команда уже в block scalar. В исправлении CI
+используется block scalar, хеши и read-only permissions сохранены.
+Добавлен тест синтаксиса всех workflows, строк команд и pinned install.
+Старые неудачные runs не выдаются за зелёные; проверка нового SHA отдельно.
+
+Локально: 179/179 Python (новый regression YAML), 21/21 JS;
+синтаксис workflow и документация проверены. CI нового SHA отдельно.
+
+
+[PR #26](https://github.com/ser121/ksusha-jarvis-/pull/26), commit `e6f7347`:
+[CI #122 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515),
+179 Python + 21 JS, pinned dependencies, синтаксис и импорт; старые
+незапущенные jobs не переопределены.
+
+## Интеграционный кандидат и расширенный smoke
+
+Изолированная integration ветка берёт проверенный #26 (e6f7347);
+main 39bbc0435ee2bf88ab19b6652bf00b1090cbea37 остаётся неизменён.
+Проверено ancestry: #1, #3, #4, #5 входят в историю (через #6 и
+последующие PR); #2 не прямой ancestor, но его PWA shell/manifest,
+стили, JS, service worker и расширенный PR trigger функционально
+интегрированы #4 и последующими ветками. Устаревший код #2 не
+переносится поверх обновлённого интерфейса. Проверен состав дерева.
+Smoke дополнен private ranked POST, полным pending review, решением,
+owner edit, stale/no-op, точным JSON, защитами и переживанием двух
+фаз; проверены оба read-only инструмента, в том числе результат
+memory.search_count после пересоздания контейнера.
+Тот же smoke запускается тестом на двух изолированных HTTP процессах.
+Внесён отдельный список «Требуется участие Сергея».
+Интеграционный draft PR к main используется для полного CI/Docker,
+не сливается и не развёртывается. Все данные тестовые; новых прав нет.
+
+Локально: 180/180 Python (новый regression smoke), 21/21 JS.
+Проверены bash syntax, Python compileall, документация и diff.
+Полный CI/Docker по новому SHA запрашивается отдельно.
+
+
+[PR #27](https://github.com/ser121/ksusha-jarvis-/pull/27), commit `4bf5204`:
+[CI #123](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731225215) и
+[Docker #8](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911)
+success — 180 Python, 21 JS, smoke before/after, archive reload и checksum;
+artifact 17827351137, 55823173 bytes, ZIP SHA256
+451f09e6e8dc51a138ad94c20a6eb9f5b447743c583fd8f43d0eb7604e4f3349.
+Main и VPS без изменений. Предупреждение CI: Node 20 actions сейчас
+выполняются на Node 24, планово проверить новые pinned actions.
+
+## CORE — подготовка Yandex AI Studio
+
+Сверена официальная документация (Completions, auth, billing,
+модели, data logging). Внимание: имеющаяся подписка не покрывает
+обычный PAYG endpoint. Добавлены отдельные yandex_subscription
+(IAM, apps endpoint) и yandex_payg (API-Key, отдельный явный флаг).
+Фиксированный HTTPS host/project/model, no redirect/retry/fallback,
+logging opt-out, не используется environment proxy, память выключена
+для передачи по умолчанию, отдельный opt-in, лимит 64 KiB/512 tokens.
+Generic адаптер совместим. Health проверяет только локальную
+конфигурацию, не вызывает API. Сравнение вариантов, пример расчёта
+и точные действия владельца в CORE_RUSSIA.md. Все проверки mocked,
+не совершалось внешних или платных запросов.
+
+Локально: 186/186 Python (6 новых mock/regression), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+
+[PR #28](https://github.com/ser121/ksusha-jarvis-/pull/28), commit `6cfa7bc`:
+[CI #124 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731566713),
+186 Python +21 JS.
+
+## VOICE — узкий русский TTS, безопасные границы
+
+Официальный SpeechKit v1: фиксированный HTTPS, form-urlencoded,
+Api-Key отдельный от CORE, ru-RU женские marina/jane/omazh, MP3 output.
+Отдельный flag PAYG и строгий confirm_external для каждого запроса;
+по умолчанию выключено. 500 chars, 8 KiB JSON/form, 2 MiB output,
+6 attempts/min и 1 in-flight process-local. Generic errors, no
+redirect/retry/env proxy, no-store, nosniff, logging opt-out.
+Синтетические mock/HTTP fixtures, нет реального аудио или сторонней
+связи. Проверены ограничения и официальный тариф; STT и PWA playback
+следующим PR, реальные аккаунт/бюджет/iPhone/качество в списке владельца.
+
+Локально: 192/192 Python (6 новых regressions), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+
+[PR #29](https://github.com/ser121/ksusha-jarvis-/pull/29), commit `876e24b`:
+[CI #125 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734508171),
+192 Python +21 JS.
+
+## VOICE — узкий русский STT, проверка контейнера
+
+SpeechKit v1 fixed HTTPS ru-RU/general raw LPCM. Canonical 44-byte
+WAV mono 16 kHz signed 16-bit, exact RIFF/data length, 30s/960044
+bytes max, no extra chunks or guessing formats. Auth POST binary
+audio/wav, exact X-Voice-Confirm:true, STT flag additional to PAYG
+and explicit provider mode; disabled mode rejects before reading body.
+Bounded JSON 32KiB/2000 chars, generic errors, no storage or forwarding,
+shared rate limiter across STT/TTS, no redirects/retries/env proxy,
+no-store, logging opt-out. Mock transport and HTTP synthetic PCM only.
+No actual audio or paid provider. Docs tariff and owner actions updated.
+
+Локально: 197/197 Python (5 новых regressions), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #30](https://github.com/ser121/ksusha-jarvis-/pull/30), commit c55faa4:
+[CI #126 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734760600),
+197 Python +21 JS.
+
+## VOICE — PWA явный STT и локальный PCM
+
+Отдельное согласие на отправку, точная capability проверка, локальная
+конвертация 16 kHz mono signed16 WAV с ограничениями размера/длительности
+и finite samples. Нет fallback upload исходного контейнера. Редактируемый
+черновик добавляется к существующему composer только вручную, без
+auto-send. Abort/stale guards на смену записи, раздела, скрытие, logout
+и pagehide. SW v8, только static. Синтетические PCM/DOM fixtures;
+настоящего микрофона, провайдера и платежей нет, iPhone не проверен.
+TTS интерфейс следующий. Локально 197/197 Python и 28/28 JS (7 новых);
+compileall, JS syntax, docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #31](https://github.com/ser121/ksusha-jarvis-/pull/31), commit e698d67:
+[CI #127 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51738208915),
+197 Python +28 JS.
+
+## VOICE — явное PWA TTS
+
+Выбор фактического ответа, полный редактируемый текст, лимит 500
+code points без скрытого усечения; отдельное согласие, проверка
+capability, same-origin no-store redirect:error для STT/TTS.
+MP3 stream reader ограничивает фактические bytes до 2 MiB,
+проверяет MIME/length/signature; Blob URL с ручным воспроизведением,
+без autoplay, отмена/очистка и stale guards. SW v9 static only.
+Mock fixtures без реального аудио/провайдера/платежей; iPhone не проверен.
+Локально: 197/197 Python и 34/34 JS (6 новых); compileall, JS syntax,
+docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #32](https://github.com/ser121/ksusha-jarvis-/pull/32), commit 022f257:
+[CI #128 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51738451267),
+197 Python +34 JS.
+
+## SERVER — read-only offline verifier
+
+Verifier принимает независимо сверенные commit, archive/manifest SHA,
+image ID/platform; фиксированный состав, strict manifest/checks,
+deployment_authorized:false, streaming ≤1 GiB, no symlink/hardlink/FIFO
+и metadata bounds; ничего не извлекает, не запускает и не изменяет.
+Producer self-check и отдельный JSON в журнале будущего CI; это
+согласованность, не подпись и не разрешение на VPS. Синтетические
+тесты, новый Docker-кандидат ещё не собирался. Документы обновлены.
+
+Локально: 204/204 Python (7 новых), 34/34 JS; bash syntax, compileall, diff.
+CI нового SHA отдельно.
+
+[PR #33](https://github.com/ser121/ksusha-jarvis-/pull/33), commits ed2d5c5,
+7b10e26 (сохранён исходный mode 100644):
+[CI #130 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51742106695),
+204 Python +34 JS.
+
+## SERVER — синтетическая репетиция резервирования и отката
+
+Команда без пользовательских путей, хостов, Docker/SSH, сети и секретов:
+только созданные fixture в /tmp, реальные MEMORY+legacy+AGENT
+export/verify/restore в новый staging, queue не запускается,
+session allowlist не переносится, source и backup byte-for-byte preserved.
+Фазы quiesce/health/switch/rollback/traffic моделируются. Девять
+сценариев включают повреждение кандидата/backup, нехватку диска,
+неостановленных writers, чужую schema, staging/post-switch/rollback
+health failure, closed traffic gate при неудаче. Реальный план требует
+точной инвентаризации, отдельного согласия, сохранения старого
+image/config/data и нового входа. Документы и SERGEY_ACTIONS обновлены.
+
+Локально: 209/209 Python (5 новых, 9 сценариев), 34/34 JS; compileall,
+CLI exit status и diff проверены. CI нового SHA отдельно.
+
+[PR #34](https://github.com/ser121/ksusha-jarvis-/pull/34), commit d2838e8:
+[CI #131 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51742319997),
+209 Python +34 JS.
+
+## AVATAR — архитектура и входной профиль модели
+
+Новое самостоятельное направление по поручению Сергея от 10:02 МСК.
+docs/AVATAR.md и avatar/profile.json фиксируют GLB/glTF, rig/bones,
+эмоции/morphs, visemes, русскую speech timing, immersive PWA и fallback,
+mobile LOD/size/FPS targets, lifecycle, no background and private model
+ingestion. Не создана внешность, не подключены renderer/провайдеры,
+реальный iPhone ещё не проверен. Генплан, статус, INTERFACE и
+owner actions обновлены.
+
+Шесть фактических скриншотов #34 получены в Chromium 131, viewport
+390×844 DPR 2, local FastAPI fixture из hash-locked dependencies,
+реальный cookie вход; data synthetic, без внешнего API. Переданы
+владельцу отдельно. Реальный iPhone ещё не проверен. Выявлены задачи
+mobile sticky navigation/scroll и русское склонение счётчиков.
+211 Python (2 новых проверки профиля) +34 JS локально; docs links
+и diff пройдены, CI нового SHA отдельно.
+
+[PR #35](https://github.com/ser121/ksusha-jarvis-/pull/35), commit 95d593c:
+[CI #132 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51744814479),
+211 Python +34 JS.
+
+## INTERFACE/MEMORY — явное активное редактирование
+
+GET полной записи с ID/revision, bounded stream 64 KiB, same-origin
+no-store redirect:error. Raw JSON и большие целые не преобразуются;
+неизменённые поля сохраняют CR/CRLF, без скрытого trim/усечения.
+Два шага подтверждения точного snapshot; PATCH only expected_revision,
+title/content_json. Проверка changed/revision/точных возвращённых полей.
+409/404/unknown блокируют до явного reload, нет auto-retry; refresh
+актуальной памяти/поиска. Abort/stale guards на смену строки/папки,
+view/hidden/logout/pagehide, очистка черновика. SW v10 static only.
+Mock DOM/fetch, real backend CAS ранее проверен loopback. Реальный
+iPhone/production data не использовались.
+
+Локально: 211 Python, 42 JS (8 новых); JS syntax/docs/diff проверены.
+CI нового SHA отдельно.
+
+[PR #36](https://github.com/ser121/ksusha-jarvis-/pull/36), commit f878f8a:
+[CI #133 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51746142680), 211 Python +42 JS.
+
+## AVATAR — bounded offline GLB preflight
+
+Первый узкий self-contained GLB 2.0 subset, no URI/extension/sparse,
+exact chunks, JSON strict/finite, embedded buffers/views/accessors,
+bounded float/index inspection, draw/triangle instances, tree, joints,
+morphs и animation times; PNG signature/IHDR size only, demand budget.
+No decode, network, extraction, writes, renderer approval or rig verification.
+Семь synthetic fixture tests, ни одной модели или внешности владельца.
+Полный Khronos validator, glTF package и реальный renderer ещё впереди.
+
+Локально: 218 Python +42 JS, 7 новых Python; compileall, docs links и diff.
+CI нового SHA отдельно.
+
+[PR #37](https://github.com/ser121/ksusha-jarvis-/pull/37), commit 4c2d9de:
+[CI #134 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51746410113),
+218 Python +42 JS.
+
+## Комплексное распоряжение / INTERFACE mobile polish
+
+Владелец утвердил три приватных референса будущего человеческого
+аватара. Не публиковать фото и не изменять образ. ТЗ отдельным
+документом, AVATAR, NEURAL VISUALIZATION и VIRTUAL ENVIRONMENT —
+отдельные направления. Все новые приоритеты, условия, blockers и
+возможные расходы отражены в MASTER_PLAN/SERGEY_ACTIONS.
+Fix: отдельная scrollable view и nav flex row, русский plural count,
+экономичный/стандартный/максимальный режим (только локальные
+декоративные эффекты), no network/API/AVATAR renderer, SW v11.
+
+Actual Chromium131 test: 15 combinations (5 views × 3 viewports), exact
+view/nav bounding geometry and internal scroll, graphics mode buttons.
+Fixture local pinned FastAPI/synthetic only; no real phone/VPS.
+Local tests: 218 Python +44 JS (2 new), JS syntax/docs/diff.
+CI нового SHA отдельно.
+
+[PR #38](https://github.com/ser121/ksusha-jarvis-/pull/38), commit 0b35bfe:
+[CI #135 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51747881373),
+218 Python +44 JS.
+
+## AVATAR / VIRTUAL — нейтральная интерактивная сцена
+
+CSS 3D test cube (не образ Ксюши), локальная orbit 360/pinch zoom,
+кнопки rotate/zoom/reset, нейтральный CSS room toggle. Один DOM stage
+перемещается из home в existing chat при явном immersive mode,
+без nav/header overlay; voice/text controls/confirm сохранены,
+no autoplay/mic/network/assets, без frame loop. Actual recording,
+pending request, media playing/waiting/pause, hidden cleanup,
+exit/Escape/logout. CSS immersive не native fullscreen, не
+GLB/WebGL и не финальная сцена. SW v12, synthetic test only.
+
+Actual Chromium 131: 390×844, 320×568, 844×390; home/immersive camera, room,
+quick message/stage navigation, exit, zero extra network requests; synthetic
+local pinned backend. Screenshots private, not Safari/iPhone.
+Local tests: 218 Python +50 JS (6 new), syntax/docs/diff. CI отдельно.
+
+[PR #39](https://github.com/ser121/ksusha-jarvis-/pull/39), commit 4f4bf0c:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51748351797),
+218 Python +50 JS.
+
+## NEURAL — интерактивная карта фактических категорий
+
+Bounded local model: 1500 полученных active rows, 20 ranked results,
+dedup/unknown exclusion, unknown while loading/error, actual loaded counts,
+нет текстов/ID в графике. Шесть узлов открывают существующий список,
+360°/zoom/pinch и клавиатура, подтверждённый save, safe cleanup,
+нет frame loop и новых API. SVG/CSS карта/декоративные связи,
+не 3D мозг, не нейронные вычисления. Папки/файлы ещё не реализованы.
+SW v13.
+
+Actual Chromium 131: 390×844, 320×568, 844×390, 14 synthetic records,
+rotation/zoom/no overlap/actual ranked highlight/category navigation/cleanup.
+Локально: 218 Python +57 JS (7 новых), CI отдельно. Скриншоты
+синтетической памяти; не реальный iPhone, не VPS.
+
+[PR #40](https://github.com/ser121/ksusha-jarvis-/pull/40), commit d04bfa7:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51750399953),
+218 Python +57 JS.
+
+## NEURAL — первый объёмный WebGL режим
+
+Владелец утвердил существующую карту как экономичный fallback.
+Локальная процедурная полупрозрачная 3D сетка полушарий, мозжечка
+и ствола; 6 скоплений из owner snapshot, максимум 24 points/area,
+рост радиуса по числу записей, декоративные импульсы по сегментам;
+нет новых API, внешних assets, текстов/ID в графике. Перспективная
+камера, yaw 360/pitch ±85/pinch, выбор скопления/доступной кнопки,
+плавное приближение и фактический список ниже. Статика при reduced
+motion; 720px framebuffer cap, DPR≤1.5, 45ms frame throttle,
+stop при скрытии/выходе/смене режима/offscreen, очистка GPU.
+WebGL context loss/unavailable → прежняя карта. SW v14.
+Стилизованная модель, не медицинская анатомия/вычисления нейросети;
+папки/файлы и явные связи требуют отдельной схемы.
+
+Actual Chromium 131 software WebGL: 390×844, 320×568, 844×390,
+56 synthetic records, действительный pointer touch drag/pinch в
+390px, покадровый cap 60 draw calls за 600ms (5 draw calls/frame),
+category navigation, context-loss fallback, остановка/очистка,
+zero extra orbit API requests, reduced motion: 0 continuous draws. Desktop WebKit загрузился, но запуск
+блокирован отсутствующими libgtk-4 и libgraphene; физический Safari,
+FPS/батарея/нагрев на iPhone не проверены. Скриншоты синтетические.
+Локально: 218 Python +64 JS (7 новых); syntax/docs/diff. Новый CI — отдельно по точному SHA.
+
+[PR #41](https://github.com/ser121/ksusha-jarvis-/pull/41), commit b1ad0ae:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51752036925),
+218 Python +64 JS.
+
+## Интеграционный аудит и точный Docker-кандидат
+
+[Аудит 11 направлений](READINESS_AUDIT.md), измеряемая шкала готовности
+кода отдельно от интеграционной и установленной системы. Доработан
+release smoke: побайтово сверяет 13 публичных runtime assets с
+чистыми исходниками точного SHA в обеих фазах, в т.ч. SW и WebGL;
+регрессия stale/missing/redirect. Изолированная сборка, no deployment.
+Полный CI/Docker и артефакт проверять именно для нового коммита.

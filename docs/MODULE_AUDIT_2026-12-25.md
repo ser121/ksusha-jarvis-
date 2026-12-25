@@ -103,3 +103,13 @@ bounded owner-only context sample и positive relevance при remote memory.
 process-wide rate/concurrency and absolute transport deadline, оптимизация
 SQL выборки и full on-device/real model. Не повышать общий критерий до
 полного до проверки сквозных лимитов.
+
+### Следующий шаг AGENT
+[Local service](AGENT_LOCAL_SERVICE.md) подготовлен как отдельный
+opt-in существующей staged v3 очереди, не startup service: single
+automatic-worker lock, bounded tick/backoff, metadata heartbeat,
+distinct outcomes, real synthetic SIGTERM/SIGKILL/restart,
+running untouched. Привязка SESSION/MEMORY guard дополнена.
+Полный мониторинг/длительный эксплуатационный тест, очередь metadata
+pagination и OS delivery остаются отдельными задачами; рубрика остаётся
+частичной для полного AGENT planner/report и эксплуатации.

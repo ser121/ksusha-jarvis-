@@ -1,0 +1,93 @@
+# AGENT — явно включаемый локальный worker (staged v3)
+
+Это код для отдельного, согласованного изолированного окружения. Не установлена
+служба на VPS, не включён автозапуск, не изменён Docker/Compose. Не запускается
+при импорте, старте API, перезапуске контейнера или открытии PWA. Ничего не
+мигрирует автоматически и не отправляет наружу. Рабочий режим, постоянные
+расходы, уведомления и реальное хранилище владельца требуют отдельного согласования.
+
+## Явный запуск только на заранее подготовленной тестовой копии
+
+Предварительно требуется **существующая** отдельная очередь schema v3, созданная
+с помощью прежней согласованной stage-only процедуры 0→2→3. Новый/пустой файл,
+legacy v0 или v2 не принимаются режимами serve/status. Существующий v3
+проверяется по схеме и целостности при старте. Ничего не создавать в рабочей БД.
+
+В согласованном disposable окружении, с переменными путей только к синтетическим
+копиям AGENT, MEMORY, legacy JSON и SESSION:
+
+```bash
+python -m agent.worker --serve --confirm-local-worker --interval 15
+# В другом локальном терминале (чтение):
+python -m agent.worker --status
+```
+
+Без `--confirm-local-worker` serve не запускается. Интервал 5–120 секунд;
+одна eligible queued задача на тик, после каждой попытки ожидание не менее
+интервала, backoff простоя до 120 секунд. Выполняются только существующие
+owner-authorized локальные `clock.now`, `memory.search_count`, `reminder.local`
+(только сохранение локального результата). Нет model-generated/tool discovery,
+shell/network, доступа к провайдерам, новых прав, push или SSH.
+Режим может работать до SIGINT/SIGTERM. Сигнал прекращает следующий claim,
+но не отменяет уже начатую операцию: она должна завершиться обычным путём.
+
+## Очередь, lock и восстановление
+
+- Локальная POSIX FS, owner-controlled каталог (без group/other write),
+  приватный regular queue file 0600, без symlink/hardlink последнего компонента.
+  Путь канонизируется, aliases MEMORY/legacy/SESSION (и SQLite sidecars) запрещены,
+  как и такие aliases у файлов worker. SQLite reconnect работает mode=rw:
+  пропавшая база не пересоздаётся.
+- Неблокирующий POSIX `flock` на `<queue>.worker.lock` (0600, тот же inode,
+  никогда не unlink). Дубликат автоматического worker, включая прежний
+  bounded `--poll`, получает отказ. Существующие явные ручные API/CLI
+  run-one не включают автозапуск и сохраняют SQLite atomic claim; lock автоматических
+  worker не является доказательством остановки конкретного ручного исполнителя.
+- `<queue>.worker-status.json` 0600 — только метаданные: UUID запуска,
+  состояние running/stopped/error, предыдущее наблюдаемое состояние,
+  started_at/heartbeat_at UTC, исход последнего тика и отдельные счётчики
+  ticks/succeeded/failed/idle текущего запуска. Никаких task arguments/results,
+  текста или secrets. Запись атомарна с fsync file/directory, чтение строго
+  валидирует bounded JSON. `--status` не запускает worker; при отсутствии
+  status возвращает not_started. Это наблюдение последнего запуска serve,
+  не гарантированная live readiness API/VPS; устаревший heartbeat может
+  означать длительную операцию, остановку процесса или потерю записи.
+- Сбой AGENT DB, lock или status останавливает worker (fail closed), без
+  повторной попытки неопределённого claim. Если инструмент сообщил ошибку,
+  задача завершена как failed обычным хранилищем, счётчик отдельно;
+  автоматического retry/requeue нет.
+- SIGKILL/неожиданное завершение может оставить running, heartbeat прежнего
+  запуска тоже останется running. Новый явно запущенный worker приобретает
+  kernel lock, продолжает только eligible queued; running/failed/cancelled
+  не запускаются повторно. Никакого inference по возрасту или heartbeat:
+  решение по interrupted — отдельно через существующий exact claim CAS
+  и явное подтверждение, что исходный worker действительно остановлен.
+  Счётчики нового запуска начинают с нуля, предыдущий state информативен.
+  Если проверка целостности/схемы после аварии не проходит (в том числе если
+  read-only preflight не может прочитать hot journal), worker откажется
+  запускаться; требуется отдельное восстановление, а не автоматическое
+  повреждающее вмешательство.
+- Приоритет/пауза/DAG gates прежней schema v3 сохраняются. Ни сервис,
+  ни восстановление не разблокируют автоматически failed/cancelled dependencies.
+  При backup/restore необходимо согласованно остановить writers и worker;
+  status/lock не входят в SQLite data bundle. Не копировать старый session store
+  при восстановлении. Само переключение на VPS не выполнено.
+
+## Проверка и границы
+
+```bash
+python -m unittest discover -s tests -p test_agent_local_service.py -v
+```
+
+Синтетические временные базы, реальные локальные subprocess: duplicate refusal
+serve/poll, SIGTERM, SIGKILL/restart, interrupted running остаётся untouched,
+queued executes, status private, lock inode сохраняется. Unit: terminal
+success/failure/idle, backoff, stop during task, queue/status failure,
+отказ alias/symlink/hardlink/permissions/legacy/missing/no-confirm.
+Нужны дополнительные независимые задачи: защищённая owner-only readiness/status UI
+и отчётность, bounded metadata queue pagination и quotas, реальные iPhone
+delivery только после отдельного HTTPS staging/разрешений. Важные напоминания
+пока остаются в штатном iPhone Reminders.
+
+Local POSIX FS и доверенный owner-controlled каталог — обязательная граница;
+процесс не защищается от намеренной замены файлов самим владельцем или root.

@@ -996,3 +996,8 @@ gate, explicit run-one order. Предыдущий v4 digest включал lega
 строгому SECURITY критерию, выявлены P0 generic remote consent/bounds,
 следом bounded persistent worker/restart. Установленная система не
 измерена. Docker результат сообщать только по exact CI.
+
+Полный локальный suite также выявил старый синтетический rehearsal manifest:
+он называл format4, но импортировал актуальный CHECKS format5. Обновлён fixture до
+format5, прежние checksets проверяются отдельно. Это только synthetic
+rehearsal, не реальная сборка или deploy.

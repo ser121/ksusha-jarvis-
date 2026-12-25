@@ -1,4 +1,6 @@
 import unittest
+import tempfile
+from pathlib import Path
 from unittest.mock import Mock
 from unittest.mock import patch
 
@@ -12,6 +14,14 @@ from backend.main import (
 
 
 class ApiAuthenticationTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.session_path = Path(directory.name) / "sessions.sqlite3"
+        patcher = patch("backend.main.SESSION_DB_PATH", str(self.session_path))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def test_unconfigured_token_fails_closed_with_503(self):
         with patch("backend.main.APP_API_TOKEN", ""):
             with self.assertRaises(HTTPException) as context:
@@ -45,6 +55,8 @@ class ApiAuthenticationTests(unittest.TestCase):
     def test_cookie_session_authenticates_private_api(self):
         with patch("backend.main.APP_SESSION_SECRET", "s" * 48):
             token = create_session_token(now=1000)
+            from backend.sessions import SessionStore
+            SessionStore(self.session_path).register(token, 1000 + 12 * 60 * 60, 1000)
             with patch("backend.main.time.time", return_value=1001):
                 self.assertIsNone(require_api_token(None, token))
 

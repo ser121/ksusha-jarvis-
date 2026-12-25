@@ -27,3 +27,6 @@ APP_SESSION_SECRET = os.getenv("APP_SESSION_SECRET", "")
 
 # Separate durable AGENT queue; never store this file in Git.
 AGENT_DB_PATH = os.getenv("AGENT_DB_PATH", str(_MEMORY_DIR.parent / "agent" / "tasks.sqlite3"))
+
+# Browser-session hash allowlist; must be separate and persistent.
+SESSION_DB_PATH = os.getenv("SESSION_DB_PATH", str(_MEMORY_DIR.parent / "backend" / "sessions.sqlite3"))

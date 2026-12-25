@@ -28,8 +28,9 @@ session status. A valid separate `APP_API_TOKEN` via X-API-Key or a
 single-owner 12-hour Secure HttpOnly SameSite=Strict cookie is required.
 Browser authentication requires a password of at least 16 characters,
 a separate session signing secret of at least 32 characters and HTTPS.
-Invalid or missing credentials fail closed. Logout clears browser
-cookie/UI state; server-side token revocation is not implemented yet.
+Invalid or missing credentials fail closed. Logout clears browser cookie/UI state and revokes that issued session
+on the server. An independent `SESSION_DB_PATH` holds token hashes and expiration.
+Loss of this database invalidates prior sessions rather than restoring them.
 
 ## Data
 

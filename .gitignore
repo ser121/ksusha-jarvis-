@@ -23,3 +23,9 @@ agent/*.sqlite3
 agent/*.sqlite3-wal
 agent/*.sqlite3-shm
 agent/*.sqlite3-journal
+
+# Private browser-session allowlist; never export
+backend/*.sqlite3
+backend/*.sqlite3-wal
+backend/*.sqlite3-shm
+backend/*.sqlite3-journal

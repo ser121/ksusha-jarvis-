@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import json
 import secrets
+import sqlite3
 import time
 import threading
 from pathlib import Path
@@ -18,9 +19,11 @@ from memory.context import select_chat_memory
 from agent.worker import open_task_store, owner_registry
 from voice.service import VoiceService
 from .providers import OpenAICompatibleProvider, ProviderError
+from .sessions import open_session_store
 
 from .config import (
     AGENT_DB_PATH,
+    SESSION_DB_PATH,
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
@@ -159,7 +162,8 @@ def create_session_token(now: int | None = None) -> str:
 
 
 def verify_session_token(token: str | None, now: int | None = None) -> bool:
-    if not isinstance(token, str) or not token or len(APP_SESSION_SECRET) < 32:
+    """Cryptographic validation only; the API additionally requires issuance."""
+    if not isinstance(token, str) or not 1 <= len(token) <= 2048 or len(APP_SESSION_SECRET) < 32:
         return False
     try:
         encoded, signature = token.split(".", 1)
@@ -169,13 +173,34 @@ def verify_session_token(token: str | None, now: int | None = None) -> bool:
         payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
         current = int(time.time()) if now is None else int(now)
         return (
-            payload.get("sub") == MEMORY_PROFILE_ID
-            and isinstance(payload.get("exp"), int)
+            isinstance(payload, dict)
+            and payload.get("sub") == MEMORY_PROFILE_ID
+            and type(payload.get("exp")) is int
+            and type(payload.get("iat")) is int
+            and payload["exp"] - payload["iat"] == SESSION_TTL_SECONDS
             and payload["exp"] > current
-            and isinstance(payload.get("iat"), int)
             and payload["iat"] <= current + 60
+            and isinstance(payload.get("nonce"), str)
+            and 1 <= len(payload["nonce"]) <= 64
         )
     except (ValueError, TypeError, json.JSONDecodeError, UnicodeError):
+        return False
+
+
+def _session_store():
+    return open_session_store(SESSION_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, AGENT_DB_PATH)
+
+
+def _session_unavailable():
+    return HTTPException(status_code=503, detail="Browser session storage is unavailable")
+
+
+def _safe_compare(a, b):
+    if not isinstance(a, str) or not isinstance(b, str):
+        return False
+    try:
+        return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+    except UnicodeError:
         return False
 
 
@@ -183,13 +208,16 @@ def require_api_token(
     x_api_key: str | None = Header(default=None),
     k01_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
 ):
-    """Accept the legacy server token or a valid signed browser session; fail closed."""
-    legacy_valid = bool(
-        APP_API_TOKEN and x_api_key
-        and hmac.compare_digest(x_api_key, APP_API_TOKEN)
-    )
-    if legacy_valid or verify_session_token(k01_session):
+    """Accept an independent legacy token or a verified, currently issued cookie."""
+    if APP_API_TOKEN and _safe_compare(x_api_key, APP_API_TOKEN):
         return
+    now = int(time.time())
+    if verify_session_token(k01_session, now):
+        try:
+            if _session_store().is_active(k01_session, now):
+                return
+        except (OSError, sqlite3.Error, ValueError):
+            raise _session_unavailable() from None
     if not APP_API_TOKEN and (
         not K01_LOGIN_PASSWORD or len(APP_SESSION_SECRET) < 32
     ):
@@ -255,11 +283,16 @@ def create_browser_session(request: SessionLoginRequest, response: Response, htt
             detail="Too many login attempts. Try again later.",
             headers={"Retry-After": str(retry_after)},
         )
-    if not hmac.compare_digest(request.password, K01_LOGIN_PASSWORD):
+    if not _safe_compare(request.password, K01_LOGIN_PASSWORD):
         _record_login_failure(client_key)
         raise HTTPException(status_code=401, detail="Invalid credentials")
+    now = int(time.time())
+    token = create_session_token(now)
+    try:
+        _session_store().register(token, now + SESSION_TTL_SECONDS, now)
+    except (OSError, sqlite3.Error, ValueError):
+        raise _session_unavailable() from None
     _clear_login_failures(client_key)
-    token = create_session_token()
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -273,7 +306,16 @@ def create_browser_session(request: SessionLoginRequest, response: Response, htt
 
 
 @app.delete("/auth/session")
-def delete_browser_session(response: Response):
+def delete_browser_session(
+    response: Response,
+    k01_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+):
+    now = int(time.time())
+    if verify_session_token(k01_session, now):
+        try:
+            _session_store().revoke(k01_session, now)
+        except (OSError, sqlite3.Error, ValueError):
+            raise _session_unavailable() from None
     response.delete_cookie(
         key=SESSION_COOKIE_NAME, path="/", httponly=True, secure=True, samesite="strict"
     )

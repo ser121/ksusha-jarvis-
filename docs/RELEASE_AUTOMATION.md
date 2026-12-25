@@ -440,3 +440,28 @@ Chromium размерах проверены отдельно, не Docker-WebGL
 Browser-local guard не может отозвать удалённую сессию без сети; не хранит
 токены/приватные данные. Reminder parser не создаёт задачу автоматически,
 не включает OS notifications или production worker.
+
+### Format 15 — explicit runtime build allowlist
+
+The prior CI candidate already exported only committed input paths, and no
+actual leak was observed. However, the broad `COPY backend/` and `COPY app/`
+could include a stray private file during an ordinary local build, or an
+unexpected tracked file in those directories. This is a preventive fix, not
+evidence of exposed user data. The build context now denies by default and
+explicitly lists approved Python modules, the exact 34 public runtime assets
+and requirements in `scripts/runtime-files.txt`. Add a new legitimate module
+or asset to both the list and .dockerignore, and update the static asset test
+where necessary.
+
+The candidate exports only these committed paths plus Dockerfile and
+.dockerignore; the isolated runner adds three harmless synthetic untracked
+canaries (JS, JSON, Python) before building. The new nonroot, network-none,
+read-only image check compares the entire /srv/k01 runtime file inventory
+and exact SHA-256 byte hashes against the exported source; missing, additional,
+changed or symlinked entries fail the candidate before application startup.
+No file contents are printed. Format 15 adds exactly
+`exact_runtime_allowlist_synthetic_canaries_excluded` to format 14.
+Historical exact check sets 1–14 remain valid, not interchangeable.
+This check verifies runtime image contents, not a general secret scanner or
+independent artifact signature. Actual Docker evidence must come from the
+exact candidate run. No deployment authorized.

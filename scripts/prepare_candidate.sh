@@ -43,9 +43,20 @@ trap cleanup EXIT
 # Export only committed build inputs; no memory database, legacy JSON, .env,
 # Git credentials, project history, or test data enter the build context.
 mkdir "$scratch/context"
-git archive "$commit" -- Dockerfile .dockerignore requirements.lock.txt backend app memory/*.py agent/*.py voice/*.py \
+# The exact path allowlist is checked by tests. Export only those committed paths.
+mapfile -t runtime_files < scripts/runtime-files.txt
+git archive "$commit" -- Dockerfile .dockerignore "${runtime_files[@]}" \
     | tar -xf - -C "$scratch/context"
+python scripts/verify_runtime_image.py --expected-context "$scratch/context" > "$scratch/runtime-hashes.json"
+# Deliberate harmless untracked canaries, including source-shaped files, must
+# never enter any image runtime directory or HTTP static asset tree.
+printf '%s\n' 'synthetic build-context canary, not private data' > "$scratch/context/app/k01-build-canary.js"
+printf '%s\n' 'synthetic build-context canary, not private data' > "$scratch/context/backend/k01_build_canary.py"
+printf '%s\n' 'synthetic build-context canary, not private data' > "$scratch/context/app/k01-build-canary.json"
 d build --label "org.opencontainers.image.revision=$commit" --tag "$image" "$scratch/context"
+d run --rm -i --network none --read-only --user 10001 --cap-drop ALL \
+    --security-opt no-new-privileges --entrypoint python "$image" \
+    -c "$(cat scripts/verify_runtime_image.py)" --verify-image < "$scratch/runtime-hashes.json"
 d volume create "$volume" >/dev/null
 
 start() {
@@ -370,7 +381,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 14,
+    "format_version": 15,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -399,7 +410,8 @@ manifest = {
                "agent_v5_finite_local_scheduler_isolated_no_replay",
                "memory_chat_export_create_only_stage_backup_restore_synthetic",
                "tools_standalone_text_stats_exact_unicode_no_agent_grant",
-               "memory_chat_export_reconcile_union_read_only_synthetic"],
+               "memory_chat_export_reconcile_union_read_only_synthetic",
+               "exact_runtime_allowlist_synthetic_canaries_excluded"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

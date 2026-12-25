@@ -198,3 +198,49 @@ not the actual ChatGPT export origin or legal consent. No real history has been
 used, and no existing database is written, imported, merged, or activated.
 Any future live merge would need separately approved provenance uniqueness,
 conflict review, retention/privacy, backup/rollback and migration policy.
+
+## Offline union manifest: intentionally no database materialization
+
+The currently supported staged v1 copy reconstructs **one exact original
+reviewed draft** from its dedicated-profile rows. Combining different original
+drafts into that schema would invalidate the single input/selection/draft hash
+binding. Inventing a new original selection digest, erasing provenance, or
+silently dropping conflicting records is not safe. Even when the exact rows
+are identical, another database is unnecessary. Thus `memory.chat_export_union`
+is an intentionally read-only, count/hash-only union preflight; it has no output
+path, file creation, database mutation, merge, or activation operation.
+
+```sh
+python -m memory.chat_export_union --left /tmp/PRIVATE/source.db \
+  --right /tmp/PRIVATE/target.db --left-sha256 REVIEWED_LEFT_SHA256 \
+  --right-sha256 REVIEWED_RIGHT_SHA256 --confirm-offline-union-preflight
+```
+
+Both existing files must independently satisfy the preceding strict staged
+reconciliation validation and explicit byte SHA-256 review. It rejects
+ordinary/mixed/unsupported copies, aliases, sidecars, malformed provenance and
+all conflicts. Shared source message UUIDs are deduplicated **only** when the
+source conversation UUID and exact content/provenance digest agree. It also
+refuses divergent branches of a shared conversation, even with no shared
+message IDs, rather than inventing message sequence relationships. Bounds are
+those of the existing reconciliation (up to 1,000 records and 32 MiB per copy,
+2,000 union records total). It checks both fingerprints before and after the
+operation; the operator must keep the private offline copies quiescent.
+
+The canonical in-memory union manifest binds the two reviewed copy SHA-256s
+(sorted) and sorted source message/conversation UUIDs with per-record exact
+content/provenance digests. Only its SHA-256 and aggregate counts are returned;
+the hash is order-independent for swapping left/right. No source path, UUID,
+text, provenance record or raw manifest is printed. The receipt always marks
+`materialization_supported=false`, `writes_performed=false`,
+`source_origin_verified=false`, `live_merge_performed=false`. For distinct
+nonconflicting drafts `requires_multi_draft_schema=true`; for identical copies
+no materialization is necessary. A conflict or invalid input refuses the whole
+preflight without a manifest or partial result.
+
+A future separately reviewed migration must represent original draft identities
+and their immutable digest bindings independently (e.g. a provenance ledger
+and explicit source-record association), define collision/branch review,
+retention, authorization, backup/rollback and exact source reconstruction for
+each draft. No live merge is authorized by this preflight, and it cannot verify
+real export origin or consent. Only synthetic history has been tested.

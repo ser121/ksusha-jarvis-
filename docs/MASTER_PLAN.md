@@ -276,7 +276,8 @@ K-01 помогает Серджо развивать собственное д�
   create/rename/move/empty archive, placement и точный editor с confirmation).
 - [x] Brain → area/category → scoped real folder path → exact record editor (v2, 2D/3D entrance).
 - [x] [Подтверждённые симметричные межзаписные связи](MEMORY_LINKS.md): staged v3 backend, owner/CAS/archive/restore/backup.
-- [ ] PWA выбор/просмотр связей и bounded graph с фактическими link IDs; объёмные внутренние папки и файлы.
+- [x] PWA выбор/просмотр, явное создание/архив/восстановление связей (v3, exact editor, bounded страницы, CAS).
+- [ ] Bounded graph с фактическими link IDs; объёмные внутренние папки и файлы.
 - [ ] Интерактивная полупрозрачная 3D-модель, rotate/zoom, подсветка
   реальных поисковых совпадений, анимация новых подтверждённых связей.
 - [ ] Визуальная навигация и мутации с revision/owner/audit/backup.

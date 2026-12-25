@@ -296,9 +296,9 @@ class RealHttpTests(unittest.TestCase):
         self.assertEqual(request(self.port,"/voice/transcribe",method="POST",body={})[0],422)
         status,_,html = request(self.port,"/app/",auth=False)
         self.assertEqual(status,200)
-        for marker in (b"voiceStart",b"speakerNotice",b"realFoldersOpen",b"reminderPanel",b"avatarGlbCanvas",b"agentTaskList",b"memoryRefresh",b"reviewOpen",b"reviewItems",b"ui-state.js"):
+        for marker in (b"voiceStart",b"speakerNotice",b"realFoldersOpen",b"linksOpen",b"linksConfirm",b"reminderPanel",b"avatarGlbCanvas",b"agentTaskList",b"memoryRefresh",b"reviewOpen",b"reviewItems",b"ui-state.js"):
             self.assertIn(marker,html)
-        for name in ("app.js","ui-state.js","voice-recorder.js","voice-pcm.js","voice-output.js","memory-edit.js","avatar-stage.js","avatar-fixture.js","avatar-glb.js","neural-map.js","neural-volume.js","folder-browser.js","reminder-ui.js","sw.js","styles.css"):
+        for name in ("app.js","ui-state.js","voice-recorder.js","voice-pcm.js","voice-output.js","memory-edit.js", "memory-links.js","avatar-stage.js","avatar-fixture.js","avatar-glb.js","neural-map.js","neural-volume.js","folder-browser.js","reminder-ui.js","sw.js","styles.css"):
             status,_,content = request(self.port,"/app/"+name,auth=False)
             self.assertEqual(status,200)
             self.assertGreater(len(content),0)

@@ -158,3 +158,12 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .avatar-stage[data-model="fixture"] button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
 .app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:clamp(190px,42dvh,360px)}
 @media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:160px}}
+
+/* Private related-record workspace stays within narrow mobile editor. */
+#linksPanel { min-width: 0; margin-top: 12px; }
+#linksPanel .avatar-stage-head { flex-wrap: wrap; }
+#linksPanel .folder-item, #linksPanel .folder-trail, #linksConfirmText { overflow-wrap: anywhere; }
+#linksPanel .control-row { flex-wrap: wrap; }
+#linksPicker { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+
+#linksPanel button { min-height: 44px; }

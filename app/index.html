@@ -163,6 +163,23 @@
           <pre id="editConfirmText" class="review-content"></pre>
           <div class="control-row"><button id="editConfirm" type="button" disabled>Подтвердить сохранение</button><button id="editCancelConfirm" type="button">Не сохранять</button></div>
         </div>
+        <div class="control-row"><button id="linksOpen" type="button" disabled>Связанные записи</button></div>
+        <section id="linksPanel" class="control-panel" aria-labelledby="linksTitle" hidden>
+          <div class="avatar-stage-head"><h2 id="linksTitle">Связанные записи</h2><button id="linksClose" class="folder-close" type="button">Закрыть связи</button></div>
+          <p id="linksSource" class="folder-trail"></p><p class="muted">Только подтверждённые тобой связи. Архивируется связь, а не сама запись. Закрытие не отменяет отправленный запрос.</p>
+          <p id="linksStatus" class="muted" role="status" aria-live="polite"></p>
+          <div id="linksControls" hidden>
+            <div class="control-row"><button id="linksActive" type="button">Активные</button><button id="linksArchived" type="button">Архив</button><button id="linksRefresh" type="button">Обновить</button></div>
+            <div id="linksList"></div>
+            <div class="control-row"><button id="linksPrev" type="button">‹ Назад</button><button id="linksNext" type="button">Далее ›</button><button id="linksChoose" type="button">Добавить связь</button></div>
+            <div id="linksPicker" hidden>
+              <h3>Выбрать активную запись</h3><button id="linksPickerClose" class="folder-close" type="button">Отмена выбора</button>
+              <p id="linksPickerStatus" class="muted" role="status"></p><div id="linksPickerList"></div>
+              <div class="control-row"><button id="linksPickerPrev" type="button">‹ Назад</button><button id="linksPickerNext" type="button">Далее ›</button></div>
+            </div>
+            <div id="linksConfirmPanel" class="folder-confirm" hidden><p id="linksConfirmText"></p><div class="control-row"><button id="linksConfirm" type="button" disabled>Подтвердить изменение связи</button><button id="linksCancel" type="button">Отмена</button></div></div>
+          </div>
+        </section>
         <div class="control-row"><button id="editReload" type="button" disabled>Загрузить заново (сбросить черновик)</button><button id="editClose" type="button">Закрыть</button></div>
       </section>
       <div class="control-row"><button id="realFoldersOpen" type="button" aria-controls="realFoldersPanel">Настоящие папки</button></div>
@@ -246,6 +263,7 @@
   <script src="./voice-pcm.js" defer></script>
   <script src="./voice-output.js" defer></script>
   <script src="./memory-edit.js" defer></script>
+  <script src="./memory-links.js" defer></script>
   <script src="./avatar-stage.js" defer></script>
   <script src="./avatar-fixture.js" defer></script>
   <script src="./avatar-glb.js" defer></script>

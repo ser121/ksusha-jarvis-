@@ -761,3 +761,26 @@ canonical pair/revision parity, unchanged source; v3+AGENT synthetic
 export/restore. Mutation/backup/HTTP tests прошли локально, CI точного
 SHA отдельно. Записи/versions/placement не меняются. UI/3D links,
 attachments и Docker v3 остаются открытыми задачами.
+
+
+Exact [PR #51](https://github.com/ser121/ksusha-jarvis-/pull/51)
+afa2a86cfd4c23bf74be7c8959c8707ec6f63d2b:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51761933641),
+265 Python +90 JS = 355; Docker нового SHA не подтверждён.
+
+## MEMORY — PWA связанных записей v3
+
+Отдельный интерфейс из exact owner editor. Explicit capability read;
+v1/v2 unavailable без миграции. Bounded active/archive pages с точным
+attested scope, canonical pair, counterpart, revisions, uniqueness;
+выбор цели из bounded owner page, self исключён, тип и preview.
+Только явный confirm; archive/restore exact CAS. Ошибка/неподтверждённый
+результат требует ручного refresh; не повторять POST. Переход на exact
+counterpart editor; смена record/view/folder scope/hidden/logout
+сбрасывает состояние; SW v21 только статические assets.
+Локально: 265 Python +99 JS = 364; 18 runtime assets. Реальный
+Chromium 131 + loopback HTTP синтетическая v3: 390×844, 320×568,
+844×390, create/archive/restore, exact navigation, cleanup,
+ровно 3 POST. v1 unavailable 390×844. Не реальный Safari/iPhone,
+не Docker нового SHA. Вложения, фактическое 3D представление связей
+и новый Docker candidate остаются открытыми задачами.

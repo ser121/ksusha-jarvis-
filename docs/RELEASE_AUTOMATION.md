@@ -298,3 +298,23 @@ v0→v2→v3→v4 копии, проверяет preview/отказ без exact
 обязателен до выпуска artifact format7; прежние artifact formats1–6
 принимаются только с их точными историческими списками. Это не live
 deployment и не разрешение на него.
+
+## Artifact manifest format 8 — isolated v5 local runtime and CORE budget
+
+Сохраняя все format1–7 gates, расширенная `agent_plan_ledger_release_smoke.py`
+на отдельной non-root network-none read-only tempfs копии проверяет explicit
+v4→v5, отсутствие выполнения до подтверждённой активации и отдельного run,
+реальное выполнение только `clock.now` и `memory.search_count` по отдельной
+синтетической memory snapshot с fixed-owner/literal query, predecessor gate,
+исходные immutable paused intent rows, отсутствие повторного выполнения terminal
+state, bundle format6 с отдельным actual execution count, restore и повторный
+run без дубликатов, unchanged fingerprints. Не обычный API или worker, нет
+постоянной службы. Новый gate `agent_v5_staged_runtime_activation_execution_restore`.
+Второй отдельный network-none non-root readonly контейнер проверяет `core_budget_release_smoke.py`:
+отказ отсутствующей выбранной базы, explicit create-only, max3 attempts/day,
+конкурирующие процессы без превышения, перезапуск сохраняет исчерпание,
+hardlink refusal, не создаются другие stores. Только счётчик попыток, без
+провайдера или расходов; не денежный cap. Новый gate
+`core_durable_attempt_budget_across_processes`. Artifact formats1–7 остаются
+строго привязаны к прежним checksets. Не разрешение на реальный deployment,
+автоматический запуск плана, external provider или изменение VPS.

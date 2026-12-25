@@ -433,3 +433,7 @@ dedup/cancel и отдельно согласованный iPhone HTTPS staging
 4. VOICE: безопасная интеграция bounded turn state с локальным preview; калибровка STT/TTS и owner speaker verification требует согласованного провайдера/согласия и физического iPhone. Не использовать голос как auth.
 5. AVATAR/NEURAL/ENVIRONMENT: neutral test rig/morph/viseme clock и реальный 3D hierarchy links/files, экономичный режим и Safari тесты; утверждённые частные референсы не публиковать. Functional first. [ТЗ модели](AVATAR_MODEL_SPEC.md) уже подготовлено.
 6. SERVER: отдельное read-only согласование реальной инвентаризации, backup/rehearsal/rollback и проверка установленной системы. Ни main, ни VPS, ни доступы, ни расходы без отдельного разрешения.
+
+
+## 25.12.2026 18:36 МСК
+[Контрольная точка #76–85](CHECKPOINT_2026-12-25_1836.md): фактические новые CI, изолированное staged v5 исполнение, UI preview, CORE budget и 3D прототипы. Последний verified Docker #80, новый format8 кандидат отдельно; готовность кода, установки и независимости не смешивать.

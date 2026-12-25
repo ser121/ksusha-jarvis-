@@ -161,3 +161,7 @@ AGENT: [явно запускаемый local service](AGENT_LOCAL_SERVICE.md) �
 [PR #75](https://github.com/ser121/ksusha-jarvis-/pull/75), exact 6600b6b66847029694ae1776c6940926e905a967 — локальная PWA панель событий, явное открытие и страницы (25 синтетических событий: 20+5), 3 Chromium размера и прежние controls, без OS push/прочтения/ack и приватных payload; [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51805174504) **367 Python +131 JS=498**, 22 точных assets. Это проверенный код, не развертывание. Следующий integration candidate будет включать #71–75 и эти docs, точный Docker отдельно.
 
 Последняя консервативная рубрика кода 68,2%, installed и independence не измерены; по 0/10 подтверждённых эксплуатационных ворот и десять неизвестных каждое, это не 0% реализованности. См. READINESS_THREE_AXES.
+
+
+## 25.12.2026 18:36 МСК
+[Контрольная точка #76–85](CHECKPOINT_2026-12-25_1836.md): фактические новые CI, изолированное staged v5 исполнение, UI preview, CORE budget и 3D прототипы. Последний verified Docker #80, новый format8 кандидат отдельно; готовность кода, установки и независимости не смешивать.

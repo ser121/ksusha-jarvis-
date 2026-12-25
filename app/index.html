@@ -274,6 +274,18 @@
         <div id="agentTaskList" class="task-list" aria-live="polite"></div>
         <div id="agentPageControls" class="control-row" hidden><button id="agentPageFirst" type="button">Первая страница</button><button id="agentPageNext" type="button">Следующая страница</button></div>
       </div>
+      <div class="control-row"><button id="planPreviewOpen" type="button" aria-controls="planPreviewPanel" aria-expanded="false">Черновик плана</button></div>
+      <p class="muted" id="planPreviewNotice" role="status"></p>
+      <section id="planPreviewPanel" class="control-panel" aria-labelledby="planPreviewTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="planPreviewTitle">Проверка многошагового плана</h2><button id="planPreviewClose" type="button" class="folder-close">Закрыть</button></div>
+        <p class="muted">До 8 явных шагов: текущее время и подсчёт совпадений памяти. Только проверка структуры. Не поиск, не запуск, не запись в очередь.</p>
+        <p class="muted plan-hash">ID черновика: <span id="planPreviewId"></span></p>
+        <div id="planPreviewRows"></div>
+        <div class="control-row"><button id="planPreviewAdd" type="button">Добавить шаг</button><button id="planPreviewSubmit" type="button">Проверить черновик</button></div>
+        <p id="planPreviewStatus" role="status" aria-live="polite"></p>
+        <div id="planPreviewResult" hidden></div>
+        <p class="muted">Порядок показывает зависимости, не гарантирует время или успех выполнения. Самое раннее возможное время — нижняя граница. Хеш не разрешение на запуск. Черновик исчезает при уходе из раздела.</p>
+      </section>
       <section id="taskControlPanel" class="control-panel" aria-labelledby="taskControlHeading" hidden>
         <h2 id="taskControlHeading">Управление задачей</h2>
         <p id="taskControlTitle" class="task-control-detail"></p>
@@ -365,6 +377,7 @@
   <script src="./agent-controls.js" defer></script>
   <script src="./agent-status.js" defer></script>
   <script src="./agent-notifications.js" defer></script>
+  <script src="./plan-preview.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

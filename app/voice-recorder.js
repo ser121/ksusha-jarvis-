@@ -20,6 +20,7 @@
       this.recorder = null;
       this.timer = null;
       this.url = null;
+      this.blob = null;
       this.chunks = [];
       this.bytes = 0;
     }
@@ -49,6 +50,7 @@
       this._release();
       if (this.url) this.urls.revokeObjectURL(this.url);
       this.url = null;
+      this.blob = null;
       this.chunks = [];
       this.bytes = 0;
       this._emit("idle");
@@ -89,6 +91,7 @@
           const blob = new Blob(this.chunks, {type: recorder.mimeType || this.chunks[0].type});
           this.chunks = [];
           this.bytes = 0;
+          this.blob = blob;
           this.url = this.urls.createObjectURL(blob);
           this._emit("ready", {url: this.url, bytes: blob.size, type: blob.type});
         };

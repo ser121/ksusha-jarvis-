@@ -20,6 +20,25 @@ function state(selector, text, kind) {
 
 const voiceStatus = $("#voiceStatus"), voiceStart = $("#voiceStart"), voiceStop = $("#voiceStop");
 const voiceDiscard = $("#voiceDiscard"), preview = $("#voicePreview");
+const voiceTranscribe = $("#voiceTranscribe"), voiceTranscribeStatus = $("#voiceTranscribeStatus");
+const voiceDraft = $("#voiceDraft"), voiceDraftPanel = $("#voiceDraftPanel");
+let speechCapabilities = null, sttController = null;
+const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+function canTranscribe() {
+  const c = speechCapabilities;
+  return !!(c && c.transcription === true && c.transcription_external === true &&
+    c.locale === "ru-RU" && c.transcription_audio_type === "audio/wav" &&
+    c.transcription_sample_rate === 16000 && c.transcription_max_audio_bytes === 960044 &&
+    typeof OfflineContext === "function" && window.K01VoicePCM);
+}
+function refreshVoiceButtons() {
+  voiceTranscribe.disabled = !(gate.active && canTranscribe() && voice.state === "ready" && voice.blob && !sttController);
+}
+function clearVoiceDraft() {
+  sttController?.abort(); sttController = null;
+  voiceDraft.value = ""; voiceDraftPanel.hidden = true;
+  voiceTranscribeStatus.textContent = "";
+}
 const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
   mediaDevices: window.isSecureContext ? navigator.mediaDevices : null,
   Recorder: window.MediaRecorder, urls: window.URL,
@@ -32,12 +51,61 @@ const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
     if (event.state === "ready") { preview.src = event.url; preview.hidden = false; }
     else if (event.state === "idle" || event.state === "error") {
       preview.pause(); preview.removeAttribute("src"); preview.hidden = true;
+      clearVoiceDraft();
     }
+    refreshVoiceButtons();
   },
 });
 voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") void voice.start(); });
 voiceStop.addEventListener("click", () => voice.stop());
 voiceDiscard.addEventListener("click", () => voice.reset());
+voiceTranscribe.addEventListener("click", async () => {
+  if (!gate.active || currentView !== "chat" || document.hidden || !canTranscribe() ||
+      voice.state !== "ready" || !voice.blob || sttController) return;
+  const {epoch} = gate.snapshot(), blob = voice.blob, generation = voice.generation;
+  clearVoiceDraft();
+  const controller = new AbortController();
+  sttController = controller; refreshVoiceButtons();
+  const valid = () => gate.valid(epoch) && currentView === "chat" && !document.hidden &&
+    voice.generation === generation && voice.blob === blob && sttController === controller &&
+    !controller.signal.aborted;
+  let sent = false;
+  voiceTranscribeStatus.textContent = "Локальное преобразование записи…";
+  try {
+    const wav = await window.K01VoicePCM.convertRecording(blob, OfflineContext, controller.signal);
+    if (!valid() || !canTranscribe()) return;
+    if (wav.type !== "audio/wav" || wav.size < 46 || wav.size > 960044) throw new Error("Invalid WAV");
+    sent = true;
+    voiceTranscribeStatus.textContent = "Распознавание через внешний сервис…";
+    const data = await api("/voice/transcribe", {method:"POST",
+      headers:{"Content-Type":"audio/wav","X-Voice-Confirm":"true"},
+      body:wav, signal:controller.signal});
+    if (!valid()) return;
+    if (!data || typeof data.text !== "string" || !data.text.trim() || [...data.text].length > 2000)
+      throw new Error("Invalid transcript");
+    voiceDraft.value = data.text; voiceDraftPanel.hidden = false;
+    voiceTranscribeStatus.textContent = "Готово. Проверь черновик; сообщение ещё не отправлено.";
+  } catch (_) {
+    if (valid()) voiceTranscribeStatus.textContent = sent ?
+      "Результат не получен. Запрос мог быть обработан. Автоматического повтора нет." :
+      "Не удалось преобразовать запись локально. Ничего не отправлено.";
+  } finally {
+    if (sttController === controller) { sttController = null; refreshVoiceButtons(); }
+  }
+});
+$("#voiceUseDraft").addEventListener("click", () => {
+  if (!gate.active || currentView !== "chat" || voiceDraftPanel.hidden) return;
+  const text = voiceDraft.value.trim();
+  if (!text || [...text].length > 2000) return;
+  const combined = input.value ? input.value + "\n" + text : text;
+  if (combined.length > 4000) {
+    voiceTranscribeStatus.textContent = "В поле сообщения недостаточно места; черновик сохранён.";
+    return;
+  }
+  input.value = combined;
+  voiceDraft.value = ""; voiceDraftPanel.hidden = true;
+  voiceTranscribeStatus.textContent = "Добавлено в поле сообщения. Отправка только вручную.";
+});
 window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => { if (document.hidden) voice.reset(); });
@@ -57,6 +125,8 @@ function resetPrivate() {
   state("#coreState", "Не проверено", "warn"); $("#coreDetail").textContent = "Проверка API";
   state("#memoryState", "Не проверено", "warn"); $("#memoryDetail").textContent = "Открой раздел памяти";
   state("#voiceState", "Не проверено", "muted"); $("#voiceDetail").textContent = "Проверка возможностей";
+  speechCapabilities = null;
+  $("#voiceNotice").textContent = "Возможности речи не проверены.";
   voice.reset();
 }
 function showLogin(message = "") {
@@ -166,12 +236,15 @@ async function refreshStatus() {
   try {
     const data = await api("/voice/capabilities");
     if (data && gate.valid(epoch)) {
+      speechCapabilities = data; refreshVoiceButtons();
       const configured = data.transcription || data.synthesis;
       state("#voiceState", configured ? "Провайдер настроен" : (voice.available ? "Локальная запись" : "Микрофон недоступен"), configured ? "ok" : "muted");
       $("#voiceDetail").textContent = configured ? "Реальная речь требует проверки" : "Серверная речь выключена";
-      $("#voiceNotice").textContent = "Запись остаётся на устройстве. Серверное распознавание не используется этим интерфейсом.";
+      $("#voiceNotice").textContent = canTranscribe() ?
+        "Запись остаётся на устройстве до отдельного согласия на распознавание." :
+        "Распознавание не настроено или локальный декодер недоступен. Запись остаётся на устройстве.";
     }
-  } catch (_) { if (gate.valid(epoch)) state("#voiceState", "Не проверено", "warn"); }
+  } catch (_) { if (gate.valid(epoch)) { speechCapabilities = null; refreshVoiceButtons(); state("#voiceState", "Не проверено", "warn"); } }
 }
 
 const form = $("#chatForm"), input = $("#messageInput"), messages = $("#messages");

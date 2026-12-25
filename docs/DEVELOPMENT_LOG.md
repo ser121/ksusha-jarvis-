@@ -340,3 +340,19 @@ No actual audio or paid provider. Docs tariff and owner actions updated.
 
 Локально: 197/197 Python (5 новых regressions), 21/21 JS;
 compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #30](https://github.com/ser121/ksusha-jarvis-/pull/30), commit c55faa4:
+[CI #126 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734760600),
+197 Python +21 JS.
+
+## VOICE — PWA явный STT и локальный PCM
+
+Отдельное согласие на отправку, точная capability проверка, локальная
+конвертация 16 kHz mono signed16 WAV с ограничениями размера/длительности
+и finite samples. Нет fallback upload исходного контейнера. Редактируемый
+черновик добавляется к существующему composer только вручную, без
+auto-send. Abort/stale guards на смену записи, раздела, скрытие, logout
+и pagehide. SW v8, только static. Синтетические PCM/DOM fixtures;
+настоящего микрофона, провайдера и платежей нет, iPhone не проверен.
+TTS интерфейс следующий. Локально 197/197 Python и 28/28 JS (7 новых);
+compileall, JS syntax, docs links и diff проверены. CI нового SHA отдельно.

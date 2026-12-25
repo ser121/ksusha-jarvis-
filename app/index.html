@@ -51,11 +51,19 @@
       <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
       <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
       <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
-      <section class="control-panel" aria-label="Локальный голосовой модуль">
+      <section class="control-panel" aria-label="Голосовой модуль">
         <h2>Голосовая запись</h2><p id="voiceNotice" class="muted" role="status">Локальная запись. Распознавание и озвучивание сервером не включены.</p>
         <div class="control-row"><button id="voiceStart" type="button">Записать</button><button id="voiceStop" type="button" disabled>Стоп</button><button id="voiceDiscard" type="button" disabled>Удалить</button></div>
         <audio id="voicePreview" controls preload="none" hidden></audio>
-        <p id="voiceStatus" class="muted" role="status"></p><small class="muted">До 30 секунд. Запись не отправляется и удаляется при выходе из раздела.</small>
+        <p id="voiceStatus" class="muted" role="status"></p><small class="muted">До 30 секунд. Без отдельного подтверждения запись остаётся на устройстве. При выходе из раздела локальная запись очищается.</small>
+        <p class="muted">Распознавание передаёт запись внешнему сервису и может расходовать средства. Закрытие раздела не отменяет уже переданный запрос.</p>
+        <div class="control-row"><button id="voiceTranscribe" type="button" disabled>Согласен отправить запись на распознавание</button></div>
+        <p id="voiceTranscribeStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="voiceDraftPanel" hidden>
+          <label for="voiceDraft">Черновик распознанной речи</label>
+          <textarea id="voiceDraft" rows="3" maxlength="2000"></textarea>
+          <div class="control-row"><button id="voiceUseDraft" type="button">Добавить в поле сообщения</button></div>
+        </div>
       </section>
     </section>
 
@@ -117,6 +125,7 @@
   </main>
   <script src="./ui-state.js" defer></script>
   <script src="./voice-recorder.js" defer></script>
+  <script src="./voice-pcm.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

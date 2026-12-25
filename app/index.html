@@ -392,6 +392,10 @@
       <section id="reminderPanel" class="control-panel" aria-labelledby="reminderTitle">
         <h2 id="reminderTitle">Напоминания K-01</h2>
         <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone не включены; состояние локального исполнителя проверяется выше.</p>
+        <label for="reminderCommand">Команда на русском (черновик)</label><input id="reminderCommand" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled aria-describedby="reminderCommandHelp" placeholder="напомни через 15 минут: проверить отчёт">
+        <p id="reminderCommandHelp" class="muted">Две точные формы: «напомни через 15 минут: проверить отчёт» или «напомни завтра в 09:00: проверить отчёт». Разбор только на устройстве, без ИИ. Интервал от 1 минуты до 24 часов.</p>
+        <div class="control-row"><button id="reminderCommandParse" type="button" disabled>Разобрать команду</button></div>
+        <p id="reminderCommandStatus" class="muted" role="status" aria-live="polite"></p>
         <label for="reminderText">О чём напомнить</label><input id="reminderText" type="text" maxlength="480" autocomplete="off" disabled placeholder="Например, проверить проект">
         <label for="reminderDue">Дата и время (местное время устройства)</label><input id="reminderDue" type="datetime-local" disabled>
         <div class="control-row"><button id="reminderPrepare" type="button" disabled>Проверить время</button><button id="reminderRefresh" type="button">Обновить</button></div>

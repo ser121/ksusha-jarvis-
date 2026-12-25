@@ -1,4 +1,4 @@
-const CACHE_NAME = "k01-shell-v42";
+const CACHE_NAME = "k01-shell-v43";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./ui-state.js",
   "./voice-recorder.js", "./voice-pcm.js", "./voice-turn-preview.js", "./voice-output.js", "./voice-local-speech.js", "./memory-edit.js", "./memory-links.js", "./memory-attachments.js", "./avatar-stage.js", "./avatar-fixture.js", "./avatar-glb.js", "./avatar-skin.js", "./avatar-skin-fixture.js", "./avatar-morph.js", "./avatar-morph-fixture.js", "./neural-map.js", "./neural-volume.js", "./folder-browser.js", "./folder-graph.js", "./reminder-ui.js", "./agent-controls.js", "./agent-status.js", "./agent-notifications.js", "./plan-preview.js", "./plan-runtime-ui.js", "./core-readiness-ui.js", "./text-stats.js", "./manifest.webmanifest"];
 const STATIC_URLS = new Set(ASSETS.map(asset => new URL(asset, self.registration.scope).href));

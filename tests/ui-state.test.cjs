@@ -7,6 +7,7 @@ const ui = require("../app/ui-state.js");
 const recorder = require("../app/voice-recorder.js");
 const pcm = require("../app/voice-pcm.js");
 const output = require("../app/voice-output.js");
+const edit = require("../app/memory-edit.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -35,11 +36,11 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
-    ["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
+    ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
     handlers.fetch({request:{method,url},respondWith:()=>{intercepted=true;}});
@@ -49,7 +50,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9"]);
 });
 
 class Element {
@@ -68,7 +69,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
   const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
-  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], revoked=[], timers=new Map();
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], edits=[], revoked=[], timers=new Map();
   let timerId=0;
   const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
   const fakeClearTimeout=id=>timers.delete(id);
@@ -89,6 +90,9 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     });
     if (url==="/voice/transcribe") return new Promise((resolve,reject)=>{
       transcriptions.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
+    if (url.startsWith("/v2/memory/items/") && url.endsWith("/edit")) return new Promise((resolve,reject)=>{
+      edits.push({url,options,resolve:(data,status=200)=>resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),reject});
     });
     if (url==="/v2/memory") {
       if(memoryError) return response({detail:"unavailable"},500);
@@ -115,11 +119,11 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
-  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,revoked,
+  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,edits,revoked,
     flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
     resolveChat:()=>pendingChat()};
 }
@@ -504,4 +508,80 @@ test("TTS stale response after edit or logout is ignored; fresh error is not ret
   f.syntheses[2].resolve(speechResponse()); await p3;
   assert.equal(f.elements.get("#speechPreview").hidden,true);
   assert.equal(f.elements.get("#speechText").value,"");
+});
+
+
+const editable=(id="1",revision=2)=>({id,title:"Исходное\r\nназвание",content_json:'{\r\n "n":9007199254740993\r\n}',revision,updated_at:"2026-12-25T00:00:00Z"});
+async function openEdit(f){
+  await openMemory(f); f.folders[1].handlers.click();
+  const button=f.elements.get("#folderItems").children[0].children[2].children[0];
+  button.handlers.click(); await tick();
+  return button;
+}
+test("owner edit loads full record, two-step confirmation preserves exact JSON/large integers",async()=>{
+  const f=browserFixture();await openEdit(f);
+  assert.equal(f.edits.length,1);assert.equal(f.edits[0].options.method,"GET");
+  const row=editable();f.edits[0].resolve(row);await tick();await tick();
+  assert.equal(f.elements.get("#editContent").value,edit.normalized(row.content_json));
+  f.elements.get("#editName").value="Новое название";f.elements.get("#editName").handlers.input();
+  f.elements.get("#editPrepare").handlers.click();
+  assert.equal(f.edits.length,1);
+  assert.match(f.elements.get("#editConfirmText").textContent,/9007199254740993/);
+  f.elements.get("#editConfirm").handlers.click();await tick();
+  const patch=f.edits[1];assert.equal(patch.options.method,"PATCH");
+  assert.deepEqual(JSON.parse(patch.options.body),{expected_revision:2,title:"Новое название",content_json:row.content_json});
+  assert.equal(patch.options.redirect,"error");assert.equal(patch.options.cache,"no-store");
+  f.elements.get("#editConfirm").handlers.click();assert.equal(f.edits.length,2);
+  patch.resolve({...row,title:"Новое название",revision:3,changed:true});await tick();await tick();
+  assert.match(f.elements.get("#editStatus").textContent,/Сохранено.*3/);
+});
+test("changed draft invalidates confirm; conflict blocks mutation until explicit reload",async()=>{
+  const f=browserFixture();await openEdit(f); f.edits[0].resolve(editable()); await tick();await tick();
+  f.elements.get("#editPrepare").handlers.click(); f.elements.get("#editContent").value="{}"; f.elements.get("#editContent").handlers.input();
+  f.elements.get("#editConfirm").handlers.click();assert.equal(f.edits.length,1);
+  f.elements.get("#editPrepare").handlers.click(); f.elements.get("#editConfirm").handlers.click();await tick();
+  f.edits[1].resolve({detail:"changed"},409);await tick();await tick();
+  assert.match(f.elements.get("#editStatus").textContent,/Сохранять эту версию нельзя/);
+  assert.equal(f.elements.get("#editPrepare").disabled,true);
+  f.elements.get("#editPrepare").handlers.click(); f.elements.get("#editConfirm").handlers.click();assert.equal(f.edits.length,2);
+  f.elements.get("#editReload").handlers.click();await tick();assert.equal(f.edits.length,3);
+  f.edits[2].resolve(editable("1",4));await tick();await tick();assert.match(f.elements.get("#editStatus").textContent,/Версия 4/);
+});
+test("ambiguous response never retries; late GET/PATCH cannot cross record, view or session",async()=>{
+  const f=browserFixture({extraMemory:[{id:"2",status:"active",item_type:"project",title:"Other",content:"fixture"}]});
+  await openEdit(f);
+  f.elements.get("#folderItems").children[1].children[2].children[0].handlers.click();await tick();
+  assert.equal(f.edits[0].options.signal.aborted,true);
+  f.edits[0].resolve({detail:"stale"},401);f.edits[1].resolve(editable("2"));await tick();await tick();
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+  f.elements.get("#editPrepare").handlers.click();f.elements.get("#editConfirm").handlers.click();await tick();
+  f.edits[2].reject(new Error("network"));await tick();await tick();
+  assert.match(f.elements.get("#editStatus").textContent,/мог быть обработан/);assert.equal(f.edits.length,3);
+  f.elements.get("#editReload").handlers.click();await tick();f.edits[3].resolve(editable("2",3));await tick();await tick();
+  f.elements.get("#editPrepare").handlers.click();f.elements.get("#editConfirm").handlers.click();await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.edits[4].options.signal.aborted,true);
+  f.edits[4].resolve({...editable("2",3),changed:false});await tick();await tick();
+  assert.equal(f.elements.get("#editPanel").hidden,true);assert.equal(f.elements.get("#editContent").value,"");
+});
+test("malformed full or save response fails closed; navigation/hidden clear drafts",async()=>{
+  const f=browserFixture();await openEdit(f);f.edits[0].resolve(editable("wrong"));await tick();await tick();
+  assert.equal(f.elements.get("#editFields").hidden,true);
+  f.elements.get("#editReload").handlers.click();await tick();f.edits[1].resolve(editable());await tick();await tick();
+  f.elements.get("#editPrepare").handlers.click();f.elements.get("#editConfirm").handlers.click();await tick();
+  f.edits[2].resolve(null);await tick();await tick();
+  assert.match(f.elements.get("#editStatus").textContent,/мог быть обработан/);
+  f.document.hidden=true;f.documentEvents.visibilitychange();
+  assert.equal(f.elements.get("#editPanel").hidden,true);assert.equal(f.elements.get("#editContent").value,"");
+});
+test("detached row and stale PATCH after folder change cannot restore private data",async()=>{
+  const f=browserFixture(), oldButton=await openEdit(f);
+  f.edits[0].resolve(editable());await tick();await tick();
+  f.elements.get("#editPrepare").handlers.click();f.elements.get("#editConfirm").handlers.click();await tick();
+  f.folders[0].handlers.click();
+  assert.equal(f.edits[1].options.signal.aborted,true);
+  oldButton.handlers.click();assert.equal(f.edits.length,2);
+  f.edits[1].resolve({...editable(),changed:false});await tick();await tick();
+  assert.equal(f.elements.get("#editPanel").hidden,true);
+  assert.equal(f.elements.get("#editContent").value,"");
 });

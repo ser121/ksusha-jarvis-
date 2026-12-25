@@ -95,6 +95,23 @@
       </div>
       <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div></div>
       <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
+      <section id="editPanel" class="control-panel" aria-labelledby="editTitle" hidden>
+        <h2 id="editTitle">Редактирование записи</h2>
+        <p class="muted">Полная запись загружается с сервера. Сохранение только после отдельного подтверждения версии. Закрытие не отменяет уже переданный запрос.</p>
+        <p id="editStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="editFields" hidden>
+          <label for="editName">Название</label><textarea id="editName" rows="2"></textarea>
+          <label for="editContent">Полное содержимое (JSON)</label><textarea id="editContent" rows="6" spellcheck="false"></textarea>
+          <small class="muted">Не меняй формат JSON, если нужно изменить только название. Неизменённый текст сохраняется точно.</small>
+          <div class="control-row"><button id="editPrepare" type="button" disabled>Проверить изменения</button></div>
+        </div>
+        <div id="editConfirmPanel" hidden>
+          <p>Проверь точную версию и данные перед сохранением. Повторной автоматической отправки не будет.</p>
+          <pre id="editConfirmText" class="review-content"></pre>
+          <div class="control-row"><button id="editConfirm" type="button" disabled>Подтвердить сохранение</button><button id="editCancelConfirm" type="button">Не сохранять</button></div>
+        </div>
+        <div class="control-row"><button id="editReload" type="button" disabled>Загрузить заново (сбросить черновик)</button><button id="editClose" type="button">Закрыть</button></div>
+      </section>
       <div class="control-row"><button id="reviewOpen" type="button" aria-controls="reviewPanel" aria-expanded="false">Проверить предложения памяти</button></div>
       <section id="reviewPanel" class="control-panel" aria-labelledby="reviewTitle" hidden>
         <h2 id="reviewTitle">Ожидают подтверждения</h2>
@@ -137,6 +154,7 @@
   <script src="./voice-recorder.js" defer></script>
   <script src="./voice-pcm.js" defer></script>
   <script src="./voice-output.js" defer></script>
+  <script src="./memory-edit.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

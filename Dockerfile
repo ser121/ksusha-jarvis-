@@ -15,6 +15,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY backend/ ./backend/
 COPY memory/*.py ./memory/
 COPY agent/*.py ./agent/
+COPY voice/*.py ./voice/
 COPY app/ ./app/
 
 RUN useradd --system --uid 10001 --create-home k01 \

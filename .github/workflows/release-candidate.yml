@@ -32,8 +32,9 @@ jobs:
       - name: Run existing and recovery tests
         run: |
           python -m pip install -r requirements.txt
-          python -m compileall -q backend memory agent tests scripts
+          python -m compileall -q backend memory agent voice tests scripts
           python -m unittest discover -s tests -v
+          node --test tests/*.test.cjs
           python -c "from backend.main import app; print(app.title)"
 
       - name: Build, locally smoke-test and package candidate

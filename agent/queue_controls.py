@@ -53,8 +53,10 @@ def stage_plan_ledger(source: Path | str, staging: Path | str) -> dict:
     from agent.plan_ledger import install_plan_ledger, plan_schema_version, PLAN_VERSION
     from agent.local_service import canonical_queue, require_separate_store
     from backend.config import AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH
+    budget=os.getenv("AI_REMOTE_DURABLE_BUDGET_PATH")
+    protected=(MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH,*((budget,) if budget else ()))
     source,_=canonical_queue(source)
-    require_separate_store(source,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    require_separate_store(source,*protected)
     # Exclusive creation is only safe if the destination directory itself
     # is owner-controlled. Resolve the parent once, before the new file exists.
     candidate=Path(staging)
@@ -63,11 +65,27 @@ def stage_plan_ledger(source: Path | str, staging: Path | str) -> dict:
     if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o022:
         raise ValueError("AGENT plan staging destination directory is not owner-controlled")
     staging=parent/candidate.name
-    require_separate_store(staging,source,AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    require_separate_store(staging,source,AGENT_DB_PATH,*protected)
     with source.open("rb") as stream:header=stream.read(100)
     if len(header)!=100 or header[18:20]!=b"\x01\x01":
         raise ValueError("Standalone staged AGENT v3 source required")
     return _stage_queue(source,staging,DEPENDENCY_VERSION,PLAN_VERSION,install_plan_ledger,plan_schema_version)
+
+
+def stage_plan_runtime(source: Path | str, staging: Path | str) -> dict:
+    from agent.plan_runtime import install_plan_runtime,runtime_schema_version,_standalone,_protected,VERSION
+    from agent.local_service import require_separate_store
+    from agent.queue_schema import PLAN_VERSION
+    protected=_protected(())
+    source,_=_standalone(source,version=PLAN_VERSION,protected=protected)
+    candidate=Path(staging);parent=candidate.parent.resolve(strict=True);info=parent.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o022:
+        raise ValueError("AGENT runtime staging destination directory is not owner-controlled")
+    staging=parent/candidate.name
+    require_separate_store(staging,source,*protected)
+    if any(os.path.lexists(str(staging)+suffix) for suffix in (".worker.lock",".worker-status.json")):
+        raise ValueError("AGENT runtime staging destination has worker companions")
+    return _stage_queue(source,staging,PLAN_VERSION,VERSION,install_plan_runtime,runtime_schema_version)
 
 
 def main():
@@ -77,9 +95,10 @@ def main():
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument("--dependencies",action="store_true",help="Stage explicitly from v2 to v3")
     modes.add_argument("--plans",action="store_true",help="Stage explicitly from v3 to offline-only v4 plan ledger")
+    modes.add_argument("--plan-runtime",action="store_true",help="Stage explicitly from v4 to v5 local plan runtime")
     args = parser.parse_args()
     try:
-        report = (stage_plan_ledger if args.plans else stage_queue_dependencies if args.dependencies else stage_queue_controls)(args.source,args.staging)
+        report = (stage_plan_runtime if args.plan_runtime else stage_plan_ledger if args.plans else stage_queue_dependencies if args.dependencies else stage_queue_controls)(args.source,args.staging)
     except (OSError,ValueError,sqlite3.DatabaseError):
         parser.exit(1,"AGENT staging refused; original queue unchanged.\n")
     import json

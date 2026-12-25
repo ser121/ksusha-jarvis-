@@ -25,6 +25,7 @@ AGENT_FORMAT_VERSION = 2
 AGENT_CONTROL_FORMAT_VERSION = 3
 AGENT_DEPENDENCY_FORMAT_VERSION = 4
 AGENT_PLAN_FORMAT_VERSION = 5
+AGENT_PLAN_RUNTIME_FORMAT_VERSION = 6
 MAX_MANIFEST_BYTES = 64 * 1024
 
 
@@ -112,12 +113,13 @@ def verify_bundle(bundle: Path) -> dict:
         manifest=strict_json_loads(raw.decode("utf-8",errors="strict"))
     except (ValueError,TypeError,RecursionError,OverflowError):
         raise ValueError("Invalid snapshot manifest") from None
-    if not isinstance(manifest, dict) or type(manifest.get("format_version")) is not int or manifest.get("format_version") not in (FORMAT_VERSION, AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION, AGENT_DEPENDENCY_FORMAT_VERSION, AGENT_PLAN_FORMAT_VERSION):
+    if not isinstance(manifest, dict) or type(manifest.get("format_version")) is not int or manifest.get("format_version") not in (FORMAT_VERSION, AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION, AGENT_DEPENDENCY_FORMAT_VERSION, AGENT_PLAN_FORMAT_VERSION, AGENT_PLAN_RUNTIME_FORMAT_VERSION):
         raise ValueError("Unsupported snapshot manifest version")
-    if manifest["format_version"]==AGENT_PLAN_FORMAT_VERSION:
+    if manifest["format_version"] in (AGENT_PLAN_FORMAT_VERSION,AGENT_PLAN_RUNTIME_FORMAT_VERSION):
+        runtime_fields={"agent_plan_runtime"} if manifest["format_version"]==AGENT_PLAN_RUNTIME_FORMAT_VERSION else set()
         if (set(manifest)!={"format_version","created_at","files","row_counts","legacy_entries",
                            "agent_status_counts","agent_schema_version","agent_controls",
-                           "agent_dependencies","agent_plans"}
+                           "agent_dependencies","agent_plans"}|runtime_fields
                 or type(manifest["row_counts"]) is not dict
                 or any(type(n) is not int for n in manifest["row_counts"].values())
                 or type(manifest["agent_status_counts"]) is not dict
@@ -126,7 +128,7 @@ def verify_bundle(bundle: Path) -> dict:
             raise ValueError("Invalid AGENT plan snapshot manifest")
     files = manifest.get("files")
     required = {DB_NAME}
-    if manifest["format_version"] in (AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION, AGENT_DEPENDENCY_FORMAT_VERSION, AGENT_PLAN_FORMAT_VERSION):
+    if manifest["format_version"] in (AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION, AGENT_DEPENDENCY_FORMAT_VERSION, AGENT_PLAN_FORMAT_VERSION, AGENT_PLAN_RUNTIME_FORMAT_VERSION):
         required.add(AGENT_NAME)
     if not isinstance(files, dict) or set(files) not in (required, required | {LEGACY_NAME}):
         raise ValueError("Invalid snapshot file list")
@@ -150,8 +152,9 @@ def verify_bundle(bundle: Path) -> dict:
         result = verify_agent_backup(bundle / AGENT_NAME)
         if result["status_counts"] != manifest.get("agent_status_counts"):
             raise ValueError("Snapshot AGENT task counts do not match")
-        if manifest["format_version"] in (AGENT_CONTROL_FORMAT_VERSION,AGENT_DEPENDENCY_FORMAT_VERSION,AGENT_PLAN_FORMAT_VERSION):
-            expected_version = (4 if manifest["format_version"]==AGENT_PLAN_FORMAT_VERSION else
+        if manifest["format_version"] in (AGENT_CONTROL_FORMAT_VERSION,AGENT_DEPENDENCY_FORMAT_VERSION,AGENT_PLAN_FORMAT_VERSION,AGENT_PLAN_RUNTIME_FORMAT_VERSION):
+            expected_version = (5 if manifest["format_version"]==AGENT_PLAN_RUNTIME_FORMAT_VERSION else
+                                4 if manifest["format_version"]==AGENT_PLAN_FORMAT_VERSION else
                                 3 if manifest["format_version"]==AGENT_DEPENDENCY_FORMAT_VERSION else 2)
             controls = manifest.get("agent_controls")
             if (result["schema_version"] != expected_version or type(manifest.get("agent_schema_version")) is not int or
@@ -161,23 +164,32 @@ def verify_bundle(bundle: Path) -> dict:
                     any(type(n) is not int for n in controls["priority_counts"].values()) or
                     result["controls"] != controls):
                 raise ValueError("Snapshot AGENT controls do not match")
-            if expected_version in (3,4):
+            if expected_version in (3,4,5):
                 dependencies = manifest.get("agent_dependencies")
                 if (type(dependencies) is not dict or any(type(n) is not int for n in dependencies.values()) or
                         dependencies != result["dependencies"]):
                     raise ValueError("Snapshot AGENT dependency counts do not match")
             elif "agent_dependencies" in manifest:
                 raise ValueError("Control-only AGENT snapshot cannot contain dependency graph")
-            if expected_version==4:
+            if expected_version in (4,5):
                 plans=manifest.get("agent_plans")
                 if (type(plans) is not dict or set(plans)!={"plan_count","step_count","intent_format_version"}
                         or any(type(n) is not int for n in plans.values()) or result["plans"]!=plans):
                     raise ValueError("Snapshot AGENT plan ledger counts do not match")
             elif "agent_plans" in manifest:
                 raise ValueError("Earlier AGENT snapshot cannot contain plan ledger")
-        elif result["schema_version"] != 0 or "agent_schema_version" in manifest or "agent_controls" in manifest or "agent_dependencies" in manifest or "agent_plans" in manifest:
+            if expected_version==5:
+                runtime=manifest.get("agent_plan_runtime")
+                if (type(runtime) is not dict or set(runtime)!={"activated_plan_count","execution_counts"}
+                        or type(runtime["activated_plan_count"]) is not int or type(runtime["execution_counts"]) is not dict
+                        or any(type(n) is not int for n in runtime["execution_counts"].values()) or result["runtime"]!=runtime):
+                    raise ValueError("Snapshot AGENT plan runtime counts do not match")
+            elif "agent_plan_runtime" in manifest:
+                raise ValueError("Earlier AGENT snapshot cannot contain plan runtime")
+
+        elif result["schema_version"] != 0 or "agent_schema_version" in manifest or "agent_controls" in manifest or "agent_dependencies" in manifest or "agent_plans" in manifest or "agent_plan_runtime" in manifest:
             raise ValueError("Legacy AGENT snapshot cannot contain control schema")
-    elif manifest.get("agent_status_counts") is not None or "agent_schema_version" in manifest or "agent_controls" in manifest or "agent_dependencies" in manifest or "agent_plans" in manifest:
+    elif manifest.get("agent_status_counts") is not None or "agent_schema_version" in manifest or "agent_controls" in manifest or "agent_dependencies" in manifest or "agent_plans" in manifest or "agent_plan_runtime" in manifest:
         raise ValueError("Snapshot AGENT counts are inconsistent")
     return manifest
 
@@ -209,7 +221,8 @@ def export_bundle(db: Path, destination: Path, legacy: Path | None, agent: Path 
             files[AGENT_NAME] = _sha256(destination / AGENT_NAME)
             agent_status_counts = agent_report["status_counts"]
         manifest = {
-            "format_version": (AGENT_PLAN_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 4
+            "format_version": (AGENT_PLAN_RUNTIME_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 5
+                               else AGENT_PLAN_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 4
                                else AGENT_DEPENDENCY_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 3
                                else AGENT_CONTROL_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 2
                                else AGENT_FORMAT_VERSION if agent is not None else FORMAT_VERSION),
@@ -220,13 +233,15 @@ def export_bundle(db: Path, destination: Path, legacy: Path | None, agent: Path 
         }
         if agent is not None:
             manifest["agent_status_counts"] = agent_status_counts
-            if agent_report["schema_version"] in (2,3,4):
+            if agent_report["schema_version"] in (2,3,4,5):
                 manifest["agent_schema_version"] = agent_report["schema_version"]
                 manifest["agent_controls"] = agent_report["controls"]
-            if agent_report["schema_version"] in (3,4):
+            if agent_report["schema_version"] in (3,4,5):
                 manifest["agent_dependencies"] = agent_report["dependencies"]
-            if agent_report["schema_version"] == 4:
+            if agent_report["schema_version"] in (4,5):
                 manifest["agent_plans"] = agent_report["plans"]
+            if agent_report["schema_version"] == 5:
+                manifest["agent_plan_runtime"] = agent_report["runtime"]
         _write_private(
             destination / MANIFEST_NAME,
             (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),

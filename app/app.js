@@ -8,7 +8,9 @@ const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let memoryLoaded = false, searchTimer = null, searchController = null, rankedState = null;
-const SEARCH_LIMIT = 20, SEARCH_DELAY = 300;
+const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
+let reviewOpen = false, reviewBusy = false, reviewSnapshot = null, reviewChoice = null;
+let reviewController = null, reviewRenderVersion = 0;
 
 function state(selector, text, kind) {
   const el = $(selector);
@@ -46,7 +48,7 @@ function resetPrivate() {
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
   memoryRecords = []; memoryLoaded = false; activeFolder = null; cancelMemorySearch(); memoryAttempt++; agentAttempt++; agentBusy = false;
-  setAgentButtons(false);
+  setAgentButtons(false); clearSuggestionReview();
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
   $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = ""; $("#memorySearchStatus").textContent = "";
@@ -137,7 +139,7 @@ function showView(name) {
   if (!views.includes(name)) return;
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
-    cancelMemorySearch(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
+    cancelMemorySearch(); clearSuggestionReview(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
     activeFolder = null; search.value = ""; renderMemory();
   }
   currentView = name;
@@ -325,6 +327,144 @@ document.querySelectorAll(".branch").forEach(button => button.addEventListener("
 $("#folderBack").addEventListener("click", () => { cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
 search.addEventListener("input", () => { activeFolder = null; scheduleMemorySearch(); });
 $("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
+
+// A review snapshot is view- and session-local. No decision is sent while
+// merely loading, displaying or selecting a suggestion.
+function clearSuggestionReview() {
+  reviewController?.abort(); reviewController = null; reviewOpen = false; reviewBusy = false;
+  reviewSnapshot = null; reviewChoice = null; reviewRenderVersion++;
+  $("#reviewPanel").hidden = true; $("#reviewOpen").hidden = false;
+  $("#reviewOpen").setAttribute("aria-expanded", "false");
+  $("#reviewRefresh").disabled = false; $("#reviewStatus").textContent = "";
+  $("#reviewItems").replaceChildren();
+}
+function reviewIsActive() { return gate.active && currentView === "memory" && reviewOpen; }
+function beginReviewRequest(message) {
+  reviewController?.abort(); const controller = new AbortController();
+  reviewController = controller; reviewSnapshot = null; reviewChoice = null;
+  reviewRenderVersion++; reviewBusy = true;
+  $("#reviewRefresh").disabled = true; $("#reviewItems").replaceChildren();
+  $("#reviewStatus").textContent = message;
+  const {epoch} = gate.snapshot();
+  return {controller, valid:() => reviewIsActive() && gate.valid(epoch) &&
+    reviewController === controller && !controller.signal.aborted};
+}
+function validateReview(data) {
+  const count = value => Number.isSafeInteger(value) && value >= 0;
+  if (!data || !Array.isArray(data.items) || data.items.length > REVIEW_LIMIT ||
+      !count(data.total_pending) || !count(data.omitted_oversized) || !count(data.omitted_invalid) ||
+      data.items.length + data.omitted_oversized + data.omitted_invalid > data.total_pending ||
+      typeof data.truncated !== "boolean" || data.truncated !== (data.items.length < data.total_pending) ||
+      new Set(data.items.map(item => item?.id)).size !== data.items.length ||
+      data.items.some(item => !item || item.status !== "pending" || typeof item.id !== "string" ||
+        !item.id || item.id.length > 128 || typeof item.title !== "string" ||
+        typeof item.item_type !== "string" || typeof item.source_type !== "string" ||
+        !Object.prototype.hasOwnProperty.call(item,"content"))) {
+    throw new Error("Некорректный ответ списка предложений.");
+  }
+  return data;
+}
+function reviewButton(label, action) {
+  const button = document.createElement("button"); button.type = "button";
+  button.textContent = label; button.addEventListener("click", action); return button;
+}
+function renderReview(message = "") {
+  const snapshot = reviewSnapshot, version = ++reviewRenderVersion;
+  const list = $("#reviewItems"); list.replaceChildren();
+  if (!snapshot) { $("#reviewStatus").textContent = message; return; }
+  const current = () => reviewIsActive() && !reviewBusy && reviewSnapshot === snapshot &&
+    reviewRenderVersion === version;
+  $("#reviewStatus").textContent = (message ? message + " " : "") +
+    "Показано: " + snapshot.items.length + " из " + snapshot.total_pending + " ожидающих." +
+    (snapshot.truncated ? " Список неполный." : "") +
+    (snapshot.omitted_oversized ? " Слишком большие записи: " + snapshot.omitted_oversized + "." : "") +
+    (snapshot.omitted_invalid ? " Неразбираемые записи: " + snapshot.omitted_invalid + "." : "");
+  if (!snapshot.items.length) {
+    const p = document.createElement("p"); p.className="muted";
+    p.textContent = snapshot.total_pending ? "Нет предложений, доступных для полного просмотра." : "Нет ожидающих предложений.";
+    list.append(p);
+  }
+  for (const item of snapshot.items) {
+    const row = document.createElement("article"); row.className="review-item";
+    const title = document.createElement("b"); title.textContent=item.title;
+    const source = document.createElement("small");
+    source.textContent = "Тип: " + item.item_type + " · Источник: " + item.source_type +
+      (item.source_ref != null ? "\nСсылка источника: " + textValue(item.source_ref) : "") +
+      (item.item_key != null ? "\nКлюч: " + textValue(item.item_key) : "") +
+      (item.confidence != null ? "\nУверенность: " + textValue(item.confidence) : "") +
+      (item.created_at ? "\nСоздано: " + item.created_at : "");
+    const content = document.createElement("pre"); content.className="review-content";
+    content.setAttribute("tabindex","0"); content.setAttribute("aria-label","Полное содержимое предложения");
+    content.textContent = typeof item.content === "string" ? item.content : JSON.stringify(item.content,null,2);
+    const actions = document.createElement("div"); actions.className="control-row";
+    row.append(title,source,content,actions);
+    const choice = reviewChoice;
+    if (choice?.item === item) {
+      const prompt = document.createElement("p"); prompt.className="review-confirm";
+      prompt.textContent = choice.approve ? "Подтвердить добавление этой записи в память?" : "Подтвердить отклонение этой записи?";
+      actions.append(prompt,
+        reviewButton(choice.approve ? "Подтвердить одобрение" : "Подтвердить отклонение", () => {
+          if (current() && reviewChoice === choice) void submitReviewDecision(choice);
+        }),
+        reviewButton("Не менять", () => { if (current()) { reviewChoice=null; renderReview(); } }));
+    } else {
+      for (const approve of [true,false]) {
+        actions.append(reviewButton(approve ? "Одобрить" : "Отклонить", () => {
+          if (current()) { reviewChoice={item,approve}; renderReview(); }
+        }));
+      }
+    }
+    list.append(row);
+  }
+}
+async function loadReview(message = "") {
+  if (!reviewIsActive() || reviewBusy) return;
+  const {controller,valid} = beginReviewRequest((message ? message + " " : "") + "Загрузка предложений…");
+  try {
+    const data = await api("/v2/memory/suggestions/review?limit=" + REVIEW_LIMIT, {signal:controller.signal});
+    if (!data || !valid()) return;
+    reviewSnapshot = validateReview(data); renderReview(message);
+  } catch (_) {
+    if (valid()) renderReview((message ? message + " " : "") + "Не удалось получить предложения. Обнови список.");
+  } finally {
+    if (valid()) { reviewBusy=false; $("#reviewRefresh").disabled=false; }
+  }
+}
+async function submitReviewDecision(choice) {
+  if (!reviewIsActive() || reviewBusy || reviewChoice !== choice || !reviewSnapshot?.items.includes(choice.item)) return;
+  const {controller,valid} = beginReviewRequest("Отправка решения…");
+  let message = "";
+  try {
+    const data = await api("/v2/memory/suggestions/" + encodeURIComponent(choice.item.id) + "/decision",
+      {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({approve:choice.approve}),
+        signal:controller.signal});
+    if (!data || !valid()) return;
+    if (data.status !== (choice.approve ? "approved" : "rejected") ||
+        (choice.approve ? typeof data.memory_item_id !== "string" || !data.memory_item_id : data.memory_item_id !== null)) {
+      throw new Error("Unconfirmed decision response");
+    }
+    message = choice.approve ? "Одобрено сервером." : "Отклонено сервером.";
+  } catch (error) {
+    if (!valid()) return;
+    message = error.status === 409 ? "Предложение изменилось или уже рассмотрено. Решение не подтверждено." :
+      "Сервер не подтвердил результат решения. Проверяю актуальный список; повторно не отправляю.";
+  } finally {
+    if (valid()) {
+      reviewBusy=false; $("#reviewRefresh").disabled=false;
+      // Re-read after success, conflict or an uncertain network result;
+      // do not retry the side-effecting request.
+      void loadMemory(); if (search.value.trim()) scheduleMemorySearch();
+      void loadReview(message);
+    }
+  }
+}
+$("#reviewOpen").addEventListener("click", () => {
+  if (!gate.active || currentView !== "memory" || reviewOpen) return;
+  reviewOpen=true; $("#reviewPanel").hidden=false; $("#reviewOpen").hidden=true;
+  $("#reviewOpen").setAttribute("aria-expanded","true"); void loadReview();
+});
+$("#reviewRefresh").addEventListener("click", () => { if (reviewIsActive() && !reviewBusy) void loadReview(); });
+$("#reviewClose").addEventListener("click", clearSuggestionReview);
 
 function setAgentButtons(disabled) { ["#agentAdd","#agentRun","#agentRefresh"].forEach(sel => { $(sel).disabled = disabled; }); }
 function renderTasks(tasks) {

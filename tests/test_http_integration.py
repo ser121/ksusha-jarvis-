@@ -294,7 +294,7 @@ class RealHttpTests(unittest.TestCase):
         self.assertEqual(request(self.port,"/voice/transcribe",method="POST",body={})[0],404)
         status,_,html = request(self.port,"/app/",auth=False)
         self.assertEqual(status,200)
-        for marker in (b"voiceStart",b"agentTaskList",b"memoryRefresh",b"ui-state.js"):
+        for marker in (b"voiceStart",b"agentTaskList",b"memoryRefresh",b"reviewOpen",b"reviewItems",b"ui-state.js"):
             self.assertIn(marker,html)
         for name in ("app.js","ui-state.js","voice-recorder.js","sw.js","styles.css"):
             status,_,content = request(self.port,"/app/"+name,auth=False)
@@ -488,6 +488,36 @@ MemoryStore.ranked_search_items = hold
                 self.assertEqual(len(memory.list_items("sergio")),1)
                 self.assertEqual(memory.list_items("other"),[])
                 self.assertEqual(memory.list_suggestions("other")[0]["status"],"pending")
+
+    def test_pwa_cookie_review_workflow_uses_explicit_decisions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            memory=MemoryStore(root/"memory.sqlite3")
+            accept=memory.create_suggestion("sergio","fact","Approve","synthetic")
+            reject=memory.create_suggestion("sergio","fact","Reject","synthetic")
+            self.assertEqual(memory.list_items("sergio"),[])
+            with local_api(env_for(root)) as port:
+                _,headers,_=request(port,"/auth/session",method="POST",body={"password":PASSWORD},auth=False)
+                cookies=SimpleCookie(); cookies.load(headers["Set-Cookie"])
+                cookie="k01_session="+cookies["k01_session"].value
+                base="/v2/memory/suggestions"
+                path=base+"/review?limit=20"
+                status,headers,data=request(port,path,auth=False,cookie=cookie)
+                self.assertEqual(status,200)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+                self.assertEqual({x["id"] for x in data["items"]},{accept,reject})
+                self.assertEqual(memory.list_items("sergio"),[])
+                for item,approve,state in ((accept,True,"approved"),(reject,False,"rejected")):
+                    status,headers,result=request(port,base+"/"+item+"/decision",method="POST",
+                        body={"approve":approve},auth=False,cookie=cookie)
+                    self.assertEqual((status,result["status"]),(200,state))
+                    self.assertEqual(headers.get("Cache-Control"),"no-store")
+                    self.assertEqual(request(port,base+"/"+item+"/decision",method="POST",body={"approve":approve},
+                                             auth=False,cookie=cookie)[0],409)
+                self.assertEqual(request(port,path,auth=False,cookie=cookie)[2]["total_pending"],0)
+                self.assertEqual(len(request(port,"/v2/memory",auth=False,cookie=cookie)[2]),1)
+                self.assertEqual(request(port,"/auth/session",method="DELETE",auth=False,cookie=cookie)[0],200)
+                self.assertEqual(request(port,path,auth=False,cookie=cookie)[0],401)
 
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":

@@ -39,6 +39,17 @@ app = FastAPI(
     version="0.4.0",
 )
 
+# Prevent protected responses and authentication cookies from entering HTTP caches.
+@app.middleware("http")
+async def prevent_private_caching(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    private_roots = ("/auth", "/chat", "/memory", "/v2/memory", "/agent", "/voice")
+    if any(path == root or path.startswith(root + "/") for root in private_roots):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 MAX_MEMORY_CONTEXT_CHARS = 6000
 SESSION_COOKIE_NAME = "k01_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60

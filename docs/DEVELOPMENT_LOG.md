@@ -168,3 +168,22 @@ corpus_truncated и response_truncated различаются, старый trun
 объёму самого SQLite или памяти процесса. VPS без изменений.
 
 Локально: 163/163 Python (4 новых регрессии) в hash-locked venv, 16/16 JS (1 новая регрессия); синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #22](https://github.com/ser121/ksusha-jarvis-/pull/22), commit `838f5eb`:
+163 Python + 16 JS локально; GitHub CI №17–22 на 07:15 МСК не отображается.
+
+## SECURITY / MEMORY — аудит решения предложения
+
+Аудит выявил SELECT ожидающего предложения по ID без owner scope,
+coercion поля approve и гонку чтения/записи. Исправлено: профиль
+серверного владельца в SELECT и CAS, BEGIN IMMEDIATE, strict bool,
+ограниченное JSON-тело создания/решения, generic validation, 404
+для чужого ID, 409 для повторного решения. Добавлен отдельный pending
+review API (до 20 полных записей, SQL preflight 32 KiB, wire 256 KiB,
+явные пропуски); unsafe legacy approval закрыт. Прежний список
+оставлен совместимым, не предназначен для PWA review. Проверены
+конкурентные решения, отсутствие чужого изменения/аудита, no-store,
+границы, malformed/oversize; реальные данные и VPS не использованы.
+
+Локально: 168/168 Python (5 новых регрессий) в hash-locked venv, 16/16 JS; синтаксис и ссылки документации проверены. CI отдельно.

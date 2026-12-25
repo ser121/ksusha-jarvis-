@@ -9,7 +9,7 @@ import sqlite3
 import uuid
 
 from agent.tools import ToolRegistry
-from agent.dependency_graph import canonical_id, dependency_state, read_graph, MAX_PREDECESSORS, MAX_EDGES
+from agent.dependency_graph import canonical_id, dependency_state, read_graph, MAX_PREDECESSORS, MAX_EDGES, STATUSES
 from agent.queue_schema import (LEGACY_VERSION, CONTROL_VERSION, CONTROL_VERSIONS, DEPENDENCY_VERSION, LEGACY_TABLE, CONTROL_TABLE, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE,
     CONTROL_TOOLS, CREATE_LEGACY, CREATE_DUE_INDEX, MAX_REVISION, PRIORITY_MAX, schema_version)
 
@@ -20,6 +20,30 @@ INTERRUPTED_CODE = "owner_marked_interrupted"
 MAX_REMINDER_LIST=20
 MAX_REMINDER_HORIZON=timedelta(days=366)
 PRIORITY_AGING=timedelta(hours=1)
+CONTROL_PAGE_SIZE=20
+# Never materialize private arguments/results for the metadata endpoints.
+CONTROL_PROJECTION = '''
+CASE WHEN length(CAST(id AS BLOB))=36 THEN id END AS id,
+CASE WHEN tool IN ('clock.now','memory.search_count','reminder.local') THEN tool END AS tool,
+CASE WHEN length(CAST(due_at AS BLOB))<=64 THEN due_at END AS due_at,
+status, priority, paused, control_revision
+'''
+
+
+class ControlConflict(ValueError):
+    pass
+
+
+class ControlUnavailable(ValueError):
+    pass
+
+
+def checked_graph(connection):
+    try:
+        return read_graph(connection)[0]
+    except ValueError:
+        raise ControlUnavailable("Invalid stored dependency graph") from None
+
 
 
 def utc_now() -> datetime:
@@ -105,6 +129,91 @@ class TaskStore:
             task["dependencies"] = graph.get(task["id"], [])
             task["dependency_state"] = dependency_state(task["dependencies"])
         return task
+
+    def _control_row(self, connection, task_id, graph):
+        row = connection.execute(
+            f"SELECT {CONTROL_PROJECTION} FROM {self.table} WHERE id=?", (task_id,)).fetchone()
+        if row is None:
+            raise KeyError("Task not found")
+        return self._control_metadata(row, graph)
+
+    def _validate_queued_payload(self, connection, item):
+        if item["status"] != "queued":
+            raise ControlConflict("Target must be queued")
+        row = connection.execute(f"""SELECT CASE WHEN length(CAST(arguments_json AS BLOB))<=4096
+            THEN arguments_json END AS arguments_json, result_json IS NULL AS empty_result
+            FROM {self.table} WHERE id=?""",(item["id"],)).fetchone()
+        try:
+            if row["empty_result"]!=1:
+                raise ValueError("Unexpected queued result")
+            ToolRegistry().validate(item["tool"],json.loads(row["arguments_json"]))
+        except (ValueError,TypeError,RecursionError):
+            raise ControlUnavailable("Invalid stored queued task") from None
+
+    def _control_metadata(self, row, graph):
+        item = dict(row)
+        try:
+            if (not canonical_id(item["id"]) or item["status"] not in STATUSES or
+                    item["tool"] not in (*CONTROL_TOOLS,"reminder.local") or
+                    not isinstance(item["due_at"],str) or due_text(item["due_at"]) != item["due_at"] or
+                    type(item["priority"]) is not int or not 0<=item["priority"]<=PRIORITY_MAX or
+                    type(item["paused"]) is not int or item["paused"] not in (0,1) or
+                    type(item["control_revision"]) is not int or not 0<=item["control_revision"]<=MAX_REVISION or
+                    (item["priority"] and item["tool"] not in CONTROL_TOOLS) or
+                    (item["paused"] and (item["status"] != "queued" or item["tool"] not in CONTROL_TOOLS))):
+                raise ValueError("Invalid metadata")
+        except (ValueError,TypeError,OverflowError):
+            raise ControlUnavailable("Invalid stored task metadata") from None
+        if item["tool"] not in CONTROL_TOOLS:
+            raise ControlConflict("Unsupported task for controls")
+        item["paused"] = bool(item["paused"])
+        if self.version == DEPENDENCY_VERSION:
+            item["dependencies"] = graph.get(item["id"],[])
+            item["dependency_state"] = dependency_state(item["dependencies"])
+        return item
+
+    def control_capabilities(self):
+        if self.version == DEPENDENCY_VERSION:
+            with _db(self.path) as connection:
+                connection.execute("BEGIN")
+                checked_graph(connection)
+        return {"control_enabled": self.version in CONTROL_VERSIONS,
+                "control_migration_required": self.version == LEGACY_VERSION,
+                "dependency_enabled": self.version == DEPENDENCY_VERSION,
+                "dependency_migration_required": self.version != DEPENDENCY_VERSION}
+
+    def control_metadata(self, task_id):
+        if self.version not in CONTROL_VERSIONS:
+            raise ControlUnavailable("Control staging required")
+        if not canonical_id(task_id):
+            raise ValueError("Invalid task ID")
+        with _db(self.path) as connection:
+            connection.execute("BEGIN")
+            graph = checked_graph(connection) if self.version == DEPENDENCY_VERSION else {}
+            return self._control_row(connection, task_id, graph)
+
+    def dependency_candidates(self, task_id, after=None):
+        """One bounded page, exact paused target and current revision in one snapshot."""
+        if self.version != DEPENDENCY_VERSION:
+            raise ControlUnavailable("Dependency staging required")
+        if not canonical_id(task_id) or (after is not None and not canonical_id(after)):
+            raise ValueError("Invalid task cursor")
+        with _db(self.path) as connection:
+            connection.execute("BEGIN")
+            graph = checked_graph(connection)
+            target = self._control_row(connection, task_id, graph)
+            if target["status"]!="queued" or not target["paused"]:
+                raise ControlConflict("Target must be paused and queued")
+            rows = connection.execute(f"""SELECT {CONTROL_PROJECTION} FROM {self.table}
+                WHERE id<>? AND id>? AND tool IN (?,?) ORDER BY id LIMIT ?""",
+                (task_id,after or "",*CONTROL_TOOLS,CONTROL_PAGE_SIZE+1)).fetchall()
+            items = []
+            for row in rows[:CONTROL_PAGE_SIZE]:
+                item = self._control_metadata(row,graph)
+                items.append({key:item[key] for key in ("id","tool","status","due_at")})
+            return {"task_id":task_id,"control_revision":target["control_revision"],
+                    "after":after,"items":items,
+                    "next_after":items[-1]["id"] if len(rows)>CONTROL_PAGE_SIZE else None}
 
     def schedule(self, tool: str, arguments: dict, due_at: datetime | str | None = None,
                  *, now: datetime | None = None) -> dict:
@@ -207,33 +316,38 @@ class TaskStore:
         return self.get(task_id)
 
     def set_control(self, task_id: str, *, priority: int, paused: bool,
-                    expected_revision: int, confirm: bool) -> dict:
+                    expected_revision: int, confirm: bool, metadata_only: bool = False) -> dict:
         """Explicit queued-task control; do not interrupt a running worker."""
         if self.version not in CONTROL_VERSIONS:
-            raise ValueError("AGENT control schema requires explicit staging")
+            raise ControlUnavailable("AGENT control schema requires explicit staging")
         if (confirm is not True or type(priority) is not int or not 0 <= priority <= PRIORITY_MAX or
                 type(paused) is not bool or type(expected_revision) is not int or
                 not 0 <= expected_revision < MAX_REVISION):
             raise ValueError("Invalid task control or confirmation")
         with _db(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
+            graph = checked_graph(connection) if self.version == DEPENDENCY_VERSION else {}
+            if metadata_only:
+                self._validate_queued_payload(connection,self._control_row(connection,task_id,graph))
             cursor = connection.execute(
                 f"""UPDATE {self.table} SET priority=?,paused=?,control_revision=control_revision+1
                     WHERE id=? AND status='queued' AND tool IN (?,?) AND control_revision=?
                     AND (priority<>? OR paused<>?)""",
                 (priority,int(paused),task_id,*CONTROL_TOOLS,expected_revision,priority,int(paused)))
-            row = connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone()
-            if row is None:
-                raise KeyError("Task not found")
             if cursor.rowcount != 1:
-                raise ValueError("Task control is stale, unchanged, unsupported or not queued")
-            return self._task_row(connection,row)
+                if connection.execute(f"SELECT 1 FROM {self.table} WHERE id=?", (task_id,)).fetchone() is None:
+                    raise KeyError("Task not found")
+                raise ControlConflict("Task control is stale, unchanged, unsupported or not queued")
+            if metadata_only:
+                return self._control_row(connection,task_id,graph)
+            row = connection.execute(f"SELECT * FROM {self.table} WHERE id=?", (task_id,)).fetchone()
+            return self._task_row(connection,row,graph)
 
     def set_dependencies(self, task_id: str, *, predecessor_ids: list[str],
-                         expected_revision: int, confirm: bool) -> dict:
+                         expected_revision: int, confirm: bool, metadata_only: bool = False) -> dict:
         """Replace the bounded set only on a paused queued task, in one CAS."""
         if self.version != DEPENDENCY_VERSION:
-            raise ValueError("AGENT dependency schema requires explicit staging")
+            raise ControlUnavailable("AGENT dependency schema requires explicit staging")
         if (confirm is not True or not canonical_id(task_id) or type(predecessor_ids) is not list or
                 len(predecessor_ids)>MAX_PREDECESSORS or not all(canonical_id(p) for p in predecessor_ids) or
                 len(set(predecessor_ids))!=len(predecessor_ids) or task_id in predecessor_ids or
@@ -241,34 +355,46 @@ class TaskStore:
             raise ValueError("Invalid AGENT dependency input or confirmation")
         with _db(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
-            graph,counts=read_graph(connection)
-            row=connection.execute(f"SELECT * FROM {self.table} WHERE id=?",(task_id,)).fetchone()
+            try:
+                graph,counts=read_graph(connection)
+            except ValueError:
+                raise ControlUnavailable("Invalid stored dependency graph") from None
+            if metadata_only:
+                self._validate_queued_payload(connection,self._control_row(connection,task_id,graph))
+            row=connection.execute(f"SELECT tool,status,paused,control_revision FROM {self.table} WHERE id=?",(task_id,)).fetchone()
             if row is None:
                 raise KeyError("Task not found")
             if (row["status"]!="queued" or row["paused"]!=1 or row["tool"] not in CONTROL_TOOLS or
                     row["control_revision"]!=expected_revision):
-                raise ValueError("Dependency target must be the exact paused queued task")
+                raise ControlConflict("Dependency target must be the exact paused queued task")
             current={p["id"] for p in graph.get(task_id,[])}
             if current==set(predecessor_ids):
-                raise ValueError("Dependency set is unchanged")
+                raise ControlConflict("Dependency set is unchanged")
             if counts["edge_count"]-len(current)+len(predecessor_ids)>MAX_EDGES:
-                raise ValueError("AGENT dependency edge limit exceeded")
+                raise ControlConflict("AGENT dependency edge limit exceeded")
             for predecessor in predecessor_ids:
                 candidate=connection.execute(f"SELECT tool FROM {self.table} WHERE id=?",(predecessor,)).fetchone()
                 if candidate is None:
                     raise KeyError("Predecessor task not found")
                 if candidate["tool"] not in CONTROL_TOOLS:
-                    raise ValueError("Unsupported predecessor tool")
+                    raise ControlConflict("Unsupported predecessor tool")
+                if metadata_only:
+                    self._control_row(connection,predecessor,graph)
             connection.execute(f"DELETE FROM {DEPENDENCY_TABLE} WHERE task_id=?",(task_id,))
             connection.executemany(f"INSERT INTO {DEPENDENCY_TABLE}(task_id,predecessor_id) VALUES(?,?)",
                                    [(task_id,p) for p in predecessor_ids])
             # Validate entire bounded graph; cycle, broken endpoints or limit
             # roll back deletion, insertion and revision together.
-            graph,_=read_graph(connection)
+            try:
+                graph,_=read_graph(connection)
+            except ValueError:
+                raise ControlConflict("Invalid resulting dependency graph") from None
             changed=connection.execute(f"""UPDATE {self.table} SET control_revision=control_revision+1
                  WHERE id=? AND status='queued' AND paused=1 AND control_revision=?""",(task_id,expected_revision))
             if changed.rowcount!=1:
-                raise ValueError("Stale dependency revision")
+                raise ControlConflict("Stale dependency revision")
+            if metadata_only:
+                return self._control_row(connection,task_id,graph)
             return self._task_row(connection,connection.execute(f"SELECT * FROM {self.table} WHERE id=?",(task_id,)).fetchone(),graph)
 
     def claim_due(self, *, now: datetime | None = None) -> dict | None:

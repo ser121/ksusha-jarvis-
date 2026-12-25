@@ -217,7 +217,7 @@ class DependencyTests(unittest.TestCase):
             manifest.write_text(json.dumps(invalid))
             with self.assertRaises(ValueError):verify_bundle(bundle)
 
-    def test_actual_http_list_and_run_one_respect_dependencies_without_mutation_route(self):
+    def test_actual_http_list_and_run_one_respect_dependencies_and_reject_unconfirmed_mutation(self):
         from test_http_integration import env_for,local_api,request
         t=self.control(self.task(),2);p=self.control(self.task())
         t=self.control(self.deps(t,[p]),2,False)
@@ -227,7 +227,8 @@ class DependencyTests(unittest.TestCase):
             self.assertEqual(code,200)
             self.assertEqual(next(x for x in tasks if x["id"]==t["id"])["dependency_state"],"waiting")
             self.assertEqual(request(port,"/agent/tasks/run-one",method="POST")[2],{"status":"idle"})
-            self.assertEqual(request(port,"/agent/tasks/"+t["id"]+"/dependencies",method="POST",body={})[0],404)
+            self.assertEqual(request(port,"/agent/tasks/"+t["id"]+"/dependencies",method="POST",body={})[0],422)
+            self.assertEqual(self.q.get(t["id"])["dependencies"],[{"id":p["id"],"status":"queued"}])
             self.assertEqual(request(port,"/agent/tasks",method="POST",body={"tool":"clock.now","arguments":{},"predecessor_ids":[p["id"]]})[0],422)
             self.control(p,0,False)
             self.assertEqual(request(port,"/agent/tasks/run-one",method="POST")[2]["id"],p["id"])

@@ -72,3 +72,10 @@ Attachment PWA: `node --test tests/memory-attachments.test.cjs` (strict scope/re
 Docker runner, включая архивные bytes после явного restore только на
 синтетической восстановленной копии. Manifest format 4 валидируется
 строгими exact checksets, legacy 1–3 остаются совместимы.
+
+AGENT staged controls/dependencies HTTP:
+`python -m unittest discover -s tests -p test_agent_controls_http.py -v`.
+Actual loopback v0/v2/v3, owner token/cookie, metadata scope and page,
+strict body/timeout/auth, CAS race, stale/cycle/blocked, separate resume,
+corrupt schema/graph/payload; synthetic source fingerprint check. See
+[API contract](AGENT_CONTROL_HTTP.md). No live queue or VPS operation.

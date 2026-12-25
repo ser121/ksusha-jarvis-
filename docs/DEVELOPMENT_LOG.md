@@ -627,3 +627,25 @@ verifier признаёт обе схемы, exact table counts+FK+tree semantic
 real HTTP owner scope, backup/export/restore v2, concurrency/CAS.
 UI real folders, attachment/files/links и live rollout остаются дальше.
 Новое CI отдельно для SHA; никакого VPS изменения.
+
+[PR #45](https://github.com/ser121/ksusha-jarvis-/pull/45), 058931e:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51754775342),
+241 Python +68 JS.
+
+## INTERFACE — настоящий проводник папок
+
+Отдельный PWA workspace из раздела памяти/категории, v1 capability
+disabled без auto migration, v2 breadcrumb и bounded folders/entries
+pages, create/rename/move/archive empty, выбор target для folder/item
+move, exact owner editor. Каждая мутация — сводка + отдельное
+подтверждение, CAS и проверенный результат, отказ/неопределённость
+без auto retry, cleanup/abort на hidden/exit/logout. Добавлены
+folder-browser.js, SW v17, 14 exact runtime assets в release smoke.
+8 новых JS regression tests (strict response, explicit confirm,
+disabled v1, stale response, failed read refresh, cycle, result check).
+Никакого реального v2 rollout или данных владельца.
+Actual Chromium 131 loopback 390×844, 320×568, 844×390 on a synthetic
+new v2 copy: create/rename/nested navigation, move record twice,
+move folder, archive empty, full original edit, exit cleanup; all
+mutations explicit confirm:true, no folder request before open.
+Private screenshots generated. Actual iPhone and live VPS untested.

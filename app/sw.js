@@ -1,6 +1,6 @@
-const CACHE_NAME = "k01-shell-v16";
+const CACHE_NAME = "k01-shell-v17";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./ui-state.js",
-  "./voice-recorder.js", "./voice-pcm.js", "./voice-output.js", "./memory-edit.js", "./avatar-stage.js", "./neural-map.js", "./neural-volume.js", "./manifest.webmanifest"];
+  "./voice-recorder.js", "./voice-pcm.js", "./voice-output.js", "./memory-edit.js", "./avatar-stage.js", "./neural-map.js", "./neural-volume.js", "./folder-browser.js", "./manifest.webmanifest"];
 const STATIC_URLS = new Set(ASSETS.map(asset => new URL(asset, self.registration.scope).href));
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS)));

@@ -137,3 +137,13 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .neural-clusters button:focus-visible{outline:2px solid #f1ce92}
 @media(min-width:600px){.neural-volume-wrap{height:380px}}
 @media(max-width:370px){.neural-volume-wrap{height:270px}.neural-clusters button{font-size:9px}}
+
+#realFoldersPanel{border-color:#31516b}
+#realFoldersPanel h3{margin:12px 0 5px;color:#b1dfea;font-size:13px}
+#realFoldersPanel input{width:100%;margin:5px 0;padding:10px;border:1px solid #33576d;border-radius:8px;background:#0a1a2a;color:#cbefff}
+#realFoldersPanel .control-row{flex-wrap:wrap}
+#realFoldersPanel button{min-height:44px}
+.folder-trail{overflow-wrap:anywhere;color:#90cfe8;font-size:13px}
+.folder-confirm{border:1px solid #78c8e3;border-radius:10px;background:#153246;padding:9px;margin:6px 0;overflow-wrap:anywhere}
+
+.folder-close{border:1px solid #33576d;border-radius:8px;background:#10273b;padding:7px 12px;color:#bcecff;font:inherit;font-size:12px}

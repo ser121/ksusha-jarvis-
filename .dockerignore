@@ -54,6 +54,7 @@ voice/**
 !app/plan-preview.js
 !app/plan-runtime-ui.js
 !app/platform-auth-ui.js
+!app/project-draft-ui.js
 !app/reminder-ui.js
 !app/styles.css
 !app/sw.js

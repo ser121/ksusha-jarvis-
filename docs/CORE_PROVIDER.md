@@ -280,3 +280,41 @@ transport terminates the child. No real provider credentials, connectivity,
 account billing, or monetary ceiling are tested. The smoke neither reserves
 attempts through HTTP nor resets a selected ledger; the exhausted fixtures
 are staged explicitly in private temporary paths before observation.
+
+## Portable non-private CORE style profile
+
+The optional operator-owned `AI_PERSONA_PROFILE` configuration selects only
+fixed non-private conversational style labels. It is independent of the model
+adapter and uses the same deterministic system message for numeric loopback,
+generic remote, Yandex subscription and Yandex PAYG modes, without changing
+any provider, memory, voice, tool or billing permission. The default empty
+value preserves the exact prior K-01 Russian prompt.
+
+An explicitly reviewed example (not a secret or an owner's actual profile):
+
+```dotenv
+AI_PERSONA_PROFILE={"schema_version":1,"tone":"warm","detail":"brief","grammar":"feminine"}
+```
+
+The supported exact JSON object fields are `schema_version` (integer `1`),
+`tone` (`natural`, `warm`, `formal`), `detail` (`balanced`, `brief`, `detailed`),
+and `grammar` (`neutral`, `feminine`). The version and complete label set are
+required; neutral/natural/balanced retain the baseline instructions verbatim.
+UTF-8 byte limit: 512. Duplicate keys, unknown fields, arbitrary prompt text,
+paths, escaped invalid Unicode, invalid labels/version and malformed JSON are
+refused. The profile does not contain personal names, account data, hidden
+memory, voiceprints, free-text instructions or grants. No file or database is
+read to load it, no profile text is returned by `/health` or `/core/readiness`,
+and `/chat` does not expose a validation diagnostic. If a selected profile is
+invalid, CORE config validation fails closed and a chat cannot call a provider;
+to restore the exact default, explicitly unset the profile and restart only an
+approved candidate. Local settings belong in the operator-controlled server
+environment, not user chat or client requests.
+
+This controls the **message sent to a selected provider**, not weights or
+behavior guaranteed across models. A provider sees this non-private fixed
+style prompt plus separately permitted current chat/history; memory forwarding
+and cost consent remain independent. Actual linguistic quality, persona
+continuity across real models and the user's accepted style remain separate
+acceptance tests. No new provider, paid request or live environment is enabled
+by a profile. No actual personal prompt or history is used in the regression.

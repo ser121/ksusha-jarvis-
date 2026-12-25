@@ -1,9 +1,11 @@
 # K-01 — фактический статус разработки
 
-Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
+Обновлено: 26.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
-**Актуальная контрольная точка 19:36 МСК:** [#120](https://github.com/ser121/ksusha-jarvis-/pull/120), exact `2f26fa5e9bcc95bb61653271b2659d95901c8a06`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784218) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187) SUCCESS: 486 Python + 187 JavaScript = 673, плюс 9 повторных worker lifecycle checks, 33 exact assets. [Артефакт](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187/artifacts/17860096865), format14. [Контрольная точка](CHECKPOINT_2026-12-25_1936.md). Код 70,0%; установка и независимость не измерены.
+**Замороженная точка восстановления #125:** [PR](https://github.com/ser121/ksusha-jarvis-/pull/125), exact `0d8fb3ce698ea190768bd3fb29d3a17e10adffe8`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51816100423) + [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51816100464) SUCCESS: 496 Python +192 JavaScript = 688, ещё 9 isolated worker checks, 87 exact image files и 34 public runtime assets. Артефакт скачан и независимо сверены 19 OCI blob digests, 13 layer diff_id, linux/amd64, точный source/image; не установлено на VPS. [Следующая отдельная разработка](NEXT_RELEASE_2026-12-26.md) не заменяет #125 без подтверждения. Код 70,0%; установленная система и независимость не измерены.
+
+**Историческая контрольная точка 19:36 МСК:** [#120](https://github.com/ser121/ksusha-jarvis-/pull/120), exact `2f26fa5e9bcc95bb61653271b2659d95901c8a06`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784218) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187) SUCCESS: 486 Python + 187 JavaScript = 673, плюс 9 повторных worker lifecycle checks, 33 exact assets. [Артефакт](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187/artifacts/17860096865), format14. [Контрольная точка](CHECKPOINT_2026-12-25_1936.md). Код 70,0%; установка и независимость не измерены.
 
 Исторический подтверждённый exact Docker — [PR #63](https://github.com/ser121/ksusha-jarvis-/pull/63),
 f3d86e851adaea71054ef9228ffe24ba2b7cf0b2,

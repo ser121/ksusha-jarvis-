@@ -30,7 +30,7 @@ let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [],
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
-let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,platformAuthPanel=null,textStatsPanel=null;
+let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,platformAuthPanel=null,textStatsPanel=null,projectDraftPanel=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -54,18 +54,19 @@ let ttsController = null, speechUrl = null, avatarPlayback=false;
 const localSpeechVoice=$("#localSpeechVoice"),localSpeechInspect=$("#localSpeechInspect"),localSpeechSpeak=$("#localSpeechSpeak"),localSpeechStop=$("#localSpeechStop");
 const localSpeechActive=()=>gate.active&&currentView==="chat"&&!document.hidden&&!speechPanel.hidden;
 const localSpeech=new window.K01LocalSpeech.LocalSpeech({synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
-  active:localSpeechActive,onStatus:text=>$("#localSpeechStatus").textContent=text,onChange:()=>refreshLocalSpeech()});
+  active:localSpeechActive,onStatus:text=>$("#localSpeechStatus").textContent=text,onChange:()=>{refreshSpeechButton();syncAvatarStage();}});
+function voiceCaptureActive(){return ["permission","recording","stopping"].includes(voice.state);}
 function refreshLocalSpeech(){
-  localSpeechInspect.disabled=!localSpeechActive()||!!localSpeech.current;
-  localSpeechVoice.disabled=!localSpeechActive()||!localSpeech.rows.length||!!localSpeech.current;
-  localSpeechSpeak.disabled=!localSpeech.canSpeak(speechText.value)||!!ttsController;
-  localSpeechStop.disabled=!localSpeech.current;
+  localSpeechInspect.disabled=!localSpeechActive()||!!localSpeech.current||localSpeech.stopUnconfirmed;
+  localSpeechVoice.disabled=!localSpeechActive()||!localSpeech.rows.length||!!localSpeech.current||localSpeech.stopUnconfirmed;
+  localSpeechSpeak.disabled=!localSpeech.canSpeak(speechText.value)||!!ttsController||voiceCaptureActive();
+  localSpeechStop.disabled=!(localSpeech.current||localSpeech.stopUnconfirmed);
 }
 function clearLocalSpeech(){
   localSpeech.reset();localSpeechVoice.replaceChildren();const option=document.createElement("option");option.textContent="Выбрать голос";option.value="";localSpeechVoice.append(option);localSpeechVoice.value="";refreshLocalSpeech();
 }
 localSpeechInspect.addEventListener("click",()=>{
-  if(!localSpeechActive()||localSpeech.current)return;
+  if(!localSpeechActive()||localSpeech.current||localSpeech.stopUnconfirmed)return;
   const rows=localSpeech.inspect();localSpeechVoice.replaceChildren();
   const option=document.createElement("option");option.textContent="Выбрать голос";option.value="";localSpeechVoice.append(option);
   rows.forEach((row,index)=>{const entry=document.createElement("option");entry.value=String(index);entry.textContent=row.name+" ("+row.lang+")";localSpeechVoice.append(entry);});
@@ -73,7 +74,7 @@ localSpeechInspect.addEventListener("click",()=>{
 });
 localSpeechVoice.addEventListener("change",()=>localSpeech.choose(/^\d{1,3}$/.test(localSpeechVoice.value)?Number(localSpeechVoice.value):-1));
 localSpeechSpeak.addEventListener("click",()=>{
-  if(!localSpeech.canSpeak(speechText.value)||ttsController)return;
+  if(!localSpeech.canSpeak(speechText.value)||ttsController||voiceCaptureActive())return;
   clearSpeechAudio();preview.pause();localSpeech.speak(speechText.value);
 });
 localSpeechStop.addEventListener("click",()=>localSpeech.stop());
@@ -88,7 +89,7 @@ function speechTextValid() {
   return text && [...text].length <= 500 && !/[\uD800-\uDFFF]/u.test(text);
 }
 function refreshSpeechButton() {
-  speechSend.disabled = !(gate.active && !speechPanel.hidden && canSynthesize() && speechTextValid() && !ttsController);refreshLocalSpeech();
+  speechSend.disabled = !(gate.active && !speechPanel.hidden && canSynthesize() && speechTextValid() && !ttsController && !voiceCaptureActive() && !localSpeech.stopUnconfirmed);refreshLocalSpeech();
 }
 function clearSpeechAudio() {
   ttsController?.abort(); ttsController = null;
@@ -109,7 +110,7 @@ function selectSpeech(text,epoch) {
   speechPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 function updateSpeechText() {
-  localSpeech.stop();clearSpeechAudio();
+  if(localSpeech.current)localSpeech.stop();clearSpeechAudio();
   const count = [...speechText.value.trim()].length;
   speechStatus.textContent = !canSynthesize() ? "Серверное озвучивание недоступно." :
     !speechTextValid() ? "Для озвучивания нужен текст до 500 символов ("+count+")." :
@@ -120,8 +121,8 @@ speechText.addEventListener("input", updateSpeechText);
 $("#speechClose").addEventListener("click", clearSynthesis);
 speechSend.addEventListener("click", async () => {
   if (!gate.active || currentView !== "chat" || document.hidden || speechPanel.hidden ||
-      !canSynthesize() || !speechTextValid() || ttsController) return;
-  localSpeech.stop();clearSpeechAudio();
+      !canSynthesize() || !speechTextValid() || ttsController || voiceCaptureActive() || localSpeech.stopUnconfirmed) return;
+  if(!localSpeech.stop())return;clearSpeechAudio();
   const text = speechText.value.trim(), {epoch} = gate.snapshot();
   const body = JSON.stringify({text,confirm_external:true});
   if (new Blob([body]).size > 8192) {speechStatus.textContent = "Текст слишком большой."; return;}
@@ -148,7 +149,8 @@ speechSend.addEventListener("click", async () => {
     if (ttsController === controller) {ttsController = null; refreshSpeechButton(); syncAvatarStage();}
   }
 });
-preview.addEventListener("playing",()=>localSpeech.stop());
+preview.addEventListener("playing",()=>{if(voiceCaptureActive()||!localSpeech.stop())preview.pause();syncAvatarStage();});
+for(const event of ["pause","ended","error","emptied"])preview.addEventListener(event,()=>syncAvatarStage());
 const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 function canTranscribe() {
   const c = speechCapabilities;
@@ -180,7 +182,7 @@ const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
       preview.pause(); preview.removeAttribute("src"); preview.hidden = true;
       clearVoiceDraft(); clearSynthesis();
     }
-    turnPreview?.reset();refreshVoiceButtons(); syncAvatarStage();
+    turnPreview?.reset();refreshVoiceButtons();refreshSpeechButton(); syncAvatarStage();
   },
 });
 turnPreview=new window.K01VoiceTurnPreview.TurnPreview({
@@ -192,7 +194,11 @@ turnPreview=new window.K01VoiceTurnPreview.TurnPreview({
   stopPlayback:()=>{localSpeech.stop();for(const media of [preview,speechPreview]){if(!media.hidden){media.pause();try{media.currentTime=0;}catch(_){}}}avatarPlayback=false;syncAvatarStage();},
   onBusy:refreshVoiceButtons
 });
-voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") {localSpeech.stop();void voice.start();} });
+voiceStart.addEventListener("click", () => {
+  if(!gate.active||currentView!=="chat"||document.hidden||voiceCaptureActive())return;
+  if(!localSpeech.stop()||localSpeech.synthesis?.speaking||localSpeech.synthesis?.pending){voiceStatus.textContent="Браузер не подтвердил остановку звука. Запись не запущена; повтори вручную после остановки.";return;}
+  void voice.start();
+});
 voiceStop.addEventListener("click", () => voice.stop());
 voiceDiscard.addEventListener("click", () => voice.reset());
 voiceTranscribe.addEventListener("click", async () => {
@@ -247,7 +253,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkSe
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
-    coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();
+    coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
@@ -261,7 +267,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function resetPrivate() {
-  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();
+  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -378,7 +384,7 @@ function showView(name) {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
-  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();textStatsPanel?.close();}
+  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();textStatsPanel?.close();projectDraftPanel?.close();}
   if(currentView==="more"&&name!=="more"){coreReadinessPanel?.close();platformAuthPanel?.close();}
   currentView = name;coreReadinessPanel?.refresh();platformAuthPanel?.refresh(); syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
@@ -1269,10 +1275,10 @@ const avatarStateLabels={idle:"Ожидание",listening:"Локальная �
 function avatarVisible(){return gate.active&&!document.hidden&&(currentView==="home"||(currentView==="chat"&&avatarImmersive));}
 function syncAvatarStage(){
   const mode=avatarApi.stageState({visible:avatarVisible(),recording:voice.state==="recording",
-    playing:avatarPlayback&&!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false&&!speechPreview.ended,
+    playing:localSpeech.current?.started===true||(avatarPlayback&&!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false&&!speechPreview.ended),
     pending:chatBusy||!!sttController||!!ttsController});
-  avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarStateLabels[mode];
-  $("#avatarStopSpeech").disabled=!(avatarImmersive&&!!speechUrl&&!speechPreview.hidden);
+  avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarVisible()&&localSpeech.stopUnconfirmed?"Остановка звука не подтверждена":mode==="speaking"&&localSpeech.current?.started===true?"Локальная речь · браузер":avatarStateLabels[mode];
+  $("#avatarStopSpeech").disabled=!(avatarImmersive&&avatarVisible()&&(localSpeech.current||localSpeech.stopUnconfirmed||["permission","recording"].includes(voice.state)||(!preview.hidden&&preview.paused===false)||!!speechUrl&&!speechPreview.hidden));
   if(!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph();if(avatarModel==="skin")resetAvatarSkin();avatarRenderer?.stop();}
   else if(avatarModel!=="cube"){if(avatarModel==="morph"&&morphClock?.running&&mode!=="idle"){resetAvatarMorph("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(avatarModel==="skin"&&skinClock?.running&&mode!=="idle"){resetAvatarSkin("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(!avatarRenderer?.gpu)renderAvatarGLB();}
   refreshMorphButtons();refreshSkinButtons();
@@ -1312,13 +1318,14 @@ $("#avatarExit").addEventListener("click",exitAvatarMode);
 $("#avatarJumpChat").addEventListener("click",()=>{if(avatarImmersive&&avatarVisible())form.scrollIntoView({block:"start",behavior:"auto"});});
 $("#avatarBackStage").addEventListener("click",()=>{if(avatarImmersive&&avatarVisible())avatarStage.scrollIntoView({block:"start",behavior:"auto"});});
 $("#avatarStopSpeech").addEventListener("click",()=>{
-  if(avatarImmersive&&avatarVisible()&&speechUrl&&!speechPreview.hidden){
-    speechPreview.pause();try{speechPreview.currentTime=0;}catch(_){}
-    avatarPlayback=false;syncAvatarStage();
-  }
+  if(!avatarImmersive||!avatarVisible())return;
+  localSpeech.stop();
+  for(const media of [preview,speechPreview])if(!media.hidden){media.pause();try{media.currentTime=0;}catch(_){}}
+  if(voice.state==="permission")voice.reset();else if(voice.state==="recording")voice.stop();
+  avatarPlayback=false;syncAvatarStage();
 });
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&avatarImmersive){event.preventDefault();exitAvatarMode();}});
-speechPreview.addEventListener("playing",()=>{localSpeech.stop();avatarPlayback=!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false;syncAvatarStage();});
+speechPreview.addEventListener("playing",()=>{if(voiceCaptureActive()||!localSpeech.stop()){speechPreview.pause();avatarPlayback=false;syncAvatarStage();return;}avatarPlayback=!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false;syncAvatarStage();});
 for(const event of ["play","pause","ended","error","emptied","waiting","stalled","seeking"])
   speechPreview.addEventListener(event,()=>{avatarPlayback=false;syncAvatarStage();});
 avatarTouch.addEventListener("pointerdown",event=>{
@@ -1432,6 +1439,9 @@ platformAuthPanel=new window.K01PlatformAuthUI.PlatformAuthPanel({
   secure:()=>window.isSecureContext,credential:()=>window.PublicKeyCredential
 });
 textStatsPanel=new window.K01TextStats.TextStatsPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),active:agentVisible
+});
+projectDraftPanel=new window.K01ProjectDraftUI.ProjectDraftPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),active:agentVisible
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({

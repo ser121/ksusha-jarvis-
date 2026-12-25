@@ -34,3 +34,10 @@ test('setter refuses voice, error or cancellation exceptions fail closed',()=>{
   f.t.Utterance=class{};f.synth.speak=()=>{throw Error()};assert.equal(f.t.speak('Тест'),false);assert.equal(f.t.current,null);assert.equal(f.cancels,1);
   f.synth.speak=x=>f.spoken.push(x);f.synth.cancel=()=>{throw Error()};assert.equal(f.t.speak('Тест'),true);f.spoken[0].onerror();assert.equal(f.t.current,null);assert.match(f.notices.at(-1),/не подтвердил/);
 });
+
+
+test('failed local stop remains explicitly stoppable, blocks new speech until cancellation is accepted',()=>{
+  const f=fixture();f.t.inspect();f.t.choose(0);assert.equal(f.t.speak('Тест'),true);f.spoken[0].onstart();assert.equal(f.t.current.started,true);
+  const late=f.spoken[0].onend;f.synth.cancel=()=>{throw Error('stop failed')};assert.equal(f.t.stop(),false);assert.equal(f.t.stopUnconfirmed,true);assert.equal(f.t.current,null);assert.equal(f.t.canSpeak('Другой'),false);assert.deepEqual(f.t.inspect(),[]);late();assert.equal(f.t.stopUnconfirmed,true);
+  f.synth.cancel=()=>{};assert.equal(f.t.stop(),true);assert.equal(f.t.stopUnconfirmed,false);assert.equal(f.t.speak('Другой'),true);
+});

@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 
@@ -8,6 +9,8 @@ AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_BASE_URL = os.getenv("AI_BASE_URL", "")
 AI_MODEL = os.getenv("AI_MODEL", "")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "openai_compatible")
+# Optional non-private, versioned operator-selected style profile; never arbitrary prompt text.
+AI_PERSONA_PROFILE = os.getenv("AI_PERSONA_PROFILE", "")
 # Generic external CORE requires two independent approvals, and a third for memory.
 AI_OPENAI_ALLOW_REMOTE = os.getenv("AI_OPENAI_ALLOW_REMOTE", "") == "true"
 AI_OPENAI_ALLOW_PAYG = os.getenv("AI_OPENAI_ALLOW_PAYG", "") == "true"
@@ -19,16 +22,88 @@ AI_YANDEX_FORWARD_MEMORY = os.getenv("AI_YANDEX_FORWARD_MEMORY", "") == "true"
 APP_API_TOKEN = os.getenv("APP_API_TOKEN", "")
 
 
+DEFAULT_PERSONA_PROMPT = (
+    "Ты Ксюша K-01, персональный искусственный "
+    "интеллектуальный помощник. "
+    "Общайся на русском языке, если пользователь "
+    "не попросил другой язык. "
+    "Отвечай естественно, понятно и по существу. "
+    "Не выдумывай факты."
+)
+MAX_PERSONA_PROFILE_BYTES = 512
+_PERSONA_TONE = {
+    "natural": "",
+    "warm": "Используй доброжелательный, спокойный тон.",
+    "formal": "Используй сдержанный деловой тон.",
+}
+_PERSONA_DETAIL = {
+    "balanced": "",
+    "brief": "Предпочитай краткие ответы, сохраняя необходимые условия и факты.",
+    "detailed": "При необходимости объясняй важные детали последовательно.",
+}
+_PERSONA_GRAMMAR = {
+    "neutral": "",
+    "feminine": "При рассказе о себе используй женский род в русском языке.",
+}
+
+
+class PersonaConfigurationError(ValueError):
+    """Fixed diagnostic: never echo the selected environment value."""
+
+
+def _persona_pairs(items):
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise PersonaConfigurationError("Invalid CORE personality profile")
+        result[key] = value
+    return result
+
+
+def persona_prompt(raw):
+    """Convert only bounded fixed style labels into provider-neutral instructions.
+
+    No file/DB access, arbitrary prompt, identity inference or permission changes.
+    An unset profile retains the exact prior prompt; a selected invalid profile
+    fails closed and never reaches a provider.
+    """
+    if raw == "":
+        return DEFAULT_PERSONA_PROMPT
+    try:
+        if type(raw) is not str or len(raw.encode("utf-8")) > MAX_PERSONA_PROFILE_BYTES:
+            raise ValueError()
+        profile = json.loads(raw, object_pairs_hook=_persona_pairs)
+        if (type(profile) is not dict or set(profile) != {"schema_version", "tone", "detail", "grammar"}
+                or type(profile["schema_version"]) is not int or profile["schema_version"] != 1):
+            raise ValueError()
+        choices = (("tone", _PERSONA_TONE), ("detail", _PERSONA_DETAIL), ("grammar", _PERSONA_GRAMMAR))
+        additions = []
+        for field, labels in choices:
+            value = profile[field]
+            if type(value) is not str or value not in labels:
+                raise ValueError()
+            if labels[value]:
+                additions.append(labels[value])
+    except (ValueError, TypeError, RecursionError, UnicodeError):
+        raise PersonaConfigurationError("Invalid CORE personality profile") from None
+    return " ".join([DEFAULT_PERSONA_PROMPT, *additions])
+
+
+def configured_persona_prompt():
+    return persona_prompt(AI_PERSONA_PROFILE)
+
+
 def ai_is_configured():
     # Local configuration validation only: health never calls a model.
     try:
+        configured_persona_prompt()
         create_chat_provider(AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL,
                              yandex_folder=AI_YANDEX_FOLDER_ID,
                              yandex_iam_token=AI_YANDEX_IAM_TOKEN,
                              allow_yandex_payg=AI_YANDEX_ALLOW_PAYG,
                              allow_generic_remote=AI_OPENAI_ALLOW_REMOTE,
                              allow_generic_charges=AI_OPENAI_ALLOW_PAYG)
-    except ProviderError:
+    except (ProviderError, PersonaConfigurationError):
         return False
     return True
 

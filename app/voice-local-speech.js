@@ -18,17 +18,17 @@ function localVoices(synthesis){
 }
 class LocalSpeech{
   constructor({synthesis,Utterance,active,onStatus,onChange=()=>{},schedule=(fn,ms)=>setTimeout(fn,ms),unschedule=id=>clearTimeout(id)}){
-    Object.assign(this,{synthesis,Utterance,active,onStatus,onChange,schedule,unschedule});this.rows=[];this.selected=null;this.current=null;
+    Object.assign(this,{synthesis,Utterance,active,onStatus,onChange,schedule,unschedule});this.rows=[];this.selected=null;this.current=null;this.stopUnconfirmed=false;
   }
   get available(){return typeof this.Utterance==="function"&&typeof this.synthesis?.getVoices==="function"&&typeof this.synthesis?.speak==="function"&&typeof this.synthesis?.cancel==="function";}
   inspect(){
-    if(!this.active()||this.current)return [];
+    if(!this.active()||this.current||this.stopUnconfirmed)return [];
     this.selected=null;this.rows=this.available?localVoices(this.synthesis):[];
     this.onStatus(!this.available?"Локальное озвучивание не поддерживается браузером.":!this.rows.length?"Браузер не сообщил о локальном русском голосе. Удалённый голос не используется.":"Выбери локальный русский голос, указанный браузером.");
     this.onChange();return this.rows.map(({voice})=>({name:voice.name,lang:voice.lang}));
   }
-  choose(index){this.selected=this.active()&&!this.current&&Number.isInteger(index)?this.rows[index]?.id??null:null;this.onChange();}
-  canSpeak(text){return this.available&&this.active()&&!this.current&&!!this.selected&&validText(text);}
+  choose(index){this.selected=this.active()&&!this.current&&!this.stopUnconfirmed&&Number.isInteger(index)?this.rows[index]?.id??null:null;this.onChange();}
+  canSpeak(text){return this.available&&this.active()&&!this.current&&!this.stopUnconfirmed&&!!this.selected&&validText(text);}
   speak(text){
     if(!this.canSpeak(text))return false;
     const row=localVoices(this.synthesis).find(candidate=>candidate.id===this.selected);
@@ -38,9 +38,9 @@ class LocalSpeech{
     try{utterance=new this.Utterance(text.trim());utterance.voice=row.voice;utterance.lang=row.voice.lang;
       if(utterance.voice!==row.voice||key(utterance.voice)!==row.id)throw Error("Voice selection rejected");
     }catch(_){this.onStatus("Браузер не принял выбранный локальный голос. Запасной голос не используется.");return false;}
-    const run={utterance,timer:null};this.current=run;
+    const run={utterance,timer:null,started:false};this.current=run;
     const valid=()=>this.current===run&&this.active();
-    utterance.onstart=()=>{if(valid())this.onStatus("Браузер сообщил о начале локального озвучивания.");};
+    utterance.onstart=()=>{if(valid()){run.started=true;this.onStatus("Браузер сообщил о начале локального озвучивания.");this.onChange();}};
     utterance.onend=()=>{if(valid())this.finish(run,"Браузер сообщил о завершении озвучивания.");};
     utterance.onerror=()=>{if(valid())this.finish(run,"Озвучивание не завершилось. Автоматического повтора нет.",true);};
     this.onStatus("Запуск выбранного локального голоса…");this.onChange();
@@ -53,11 +53,16 @@ class LocalSpeech{
     if(this.current!==run)return;
     this.current=null;if(run.timer!==null)this.unschedule(run.timer);
     run.utterance.onstart=run.utterance.onend=run.utterance.onerror=null;
-    if(cancel){try{this.synthesis.cancel();}catch(_){notice="Браузер не подтвердил остановку озвучивания.";}}
-    this.onStatus(notice);this.onChange();
+    if(cancel){try{this.synthesis.cancel();this.stopUnconfirmed=false;}catch(_){this.stopUnconfirmed=true;notice="Браузер не подтвердил остановку озвучивания.";}}
+    this.onStatus(notice);this.onChange();return !this.stopUnconfirmed;
   }
-  stop(notice="Локальное озвучивание остановлено."){if(this.current)this.finish(this.current,notice,true);}
-  reset(){this.stop();this.rows=[];this.selected=null;this.onStatus("");this.onChange();}
+  stop(notice="Запрошена остановка локального озвучивания."){
+    if(this.current)return this.finish(this.current,notice,true);
+    if(this.stopUnconfirmed){try{this.synthesis.cancel();this.stopUnconfirmed=false;}catch(_){notice="Браузер не подтвердил остановку озвучивания.";}
+      this.onStatus(notice);this.onChange();return !this.stopUnconfirmed;}
+    return true;
+  }
+  reset(){const stopped=this.stop();this.rows=[];this.selected=null;if(stopped)this.onStatus("");this.onChange();}
 }
 const api={LocalSpeech,localVoices,validText,MAX_MS};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.K01LocalSpeech=api;
 })(globalThis);

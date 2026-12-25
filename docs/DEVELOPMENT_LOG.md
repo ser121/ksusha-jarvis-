@@ -1082,3 +1082,13 @@ reminder draft и изолированное сопоставление памя
 candidate проходит отдельные проверки. A 70,0%, B/C не измерены.
 Не устанавливать на VPS, не менять main, не использовать реальные данные/провайдеры
 до отдельных согласований. [Требуется участие Сергея](SERGEY_ACTIONS.md).
+
+## 26.12.2026 — следующая разработка
+
+[#125 remains frozen](NEXT_RELEASE_2026-12-26.md): portable non-private
+CORE style, real mobile VOICE stop/exclusivity fix, restricted offline
+static project starter + create-only revisions, local WORK draft/export,
+and network-none staging template. Exact independent integration
+verification pending. Code rubric remains 70%; installed/independent
+unknown. No publication, real user-data transfer, paid requests, main
+merge, or VPS modification.

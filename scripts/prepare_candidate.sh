@@ -22,6 +22,18 @@ name="k01-ci-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9
 volume="$name-memory"
 image="k01:candidate-$commit"
 d() { docker --host unix:///var/run/docker.sock "$@"; }
+# Parse the separately prepared source-only frozen #125 stage template in
+# quiet mode with synthetic values. No container, pull, volume or server
+# operation is requested by Compose config validation.
+if d compose version >/dev/null 2>&1; then
+    K01_STAGE_INSTANCE=ci-template-check K01_STAGE_MEMORY_LIMIT=256m \
+    K01_STAGE_CPUS=0.5 K01_STAGE_PASSWORD=k01-synthetic-check-only-password \
+    K01_STAGE_SESSION_SECRET=k01-synthetic-check-only-session-secret-never-production \
+        d compose -f deploy/k01-stage-125.compose.yml config --quiet
+    echo "K-01 offline stage Compose configuration: syntax valid; no deployment"
+else
+    echo "K-01 offline stage Compose configuration: not tested (Compose unavailable)"
+fi
 cleanup() {
     d rm -f "$name" >/dev/null 2>&1 || true
     d rm -f "$name-worker" >/dev/null 2>&1 || true

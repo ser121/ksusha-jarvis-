@@ -58,7 +58,7 @@
             <button id="avatarLeft" type="button" aria-label="Повернуть влево">↶</button><button id="avatarRight" type="button" aria-label="Повернуть вправо">↷</button>
             <button id="avatarZoomOut" type="button" aria-label="Отдалить">−</button><button id="avatarZoomIn" type="button" aria-label="Приблизить">＋</button><button id="avatarReset" type="button">Сбросить</button>
           </div>
-          <div class="control-row"><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Остановить звук</button></div>
+          <div class="control-row"><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Стоп: звук / запись</button></div>
           <p id="avatarExitNotice" class="muted" hidden>Выход из режима очищает локальную запись и озвучивание. Уже отправленный запрос отменить нельзя.</p>
           <p class="muted">Нейтральная тестовая геометрия для камеры: CSS-куб или локальный GLB-манекен. Это не утверждённая внешность Ксюши. Два технических морфа не заменяют скелет, мимику и синхронизацию губ с реальной речью. Комната — локальный геометрический прототип, не утверждённое окружение.</p>
         </section>
@@ -295,6 +295,26 @@
           <div id="textStatsResult" class="agent-totals" aria-label="Статистика текста" hidden></div>
         </section>
       </section>
+      <section class="control-panel" aria-labelledby="projectDraftSectionTitle">
+        <h2 id="projectDraftSectionTitle">Локальный проект</h2>
+        <p class="muted">Подготовь название и описание для будущего статического сайта. Не создание, публикация или запуск задачи AGENT.</p>
+        <div class="control-row"><button id="projectDraftOpen" type="button" aria-controls="projectDraftPanel" aria-expanded="false">Черновик проекта</button></div>
+        <section id="projectDraftPanel" aria-labelledby="projectDraftHeading" hidden>
+          <div class="avatar-stage-head"><h3 id="projectDraftHeading" tabindex="-1">Черновик статического проекта</h3><button id="projectDraftClose" class="folder-close" type="button">Закрыть</button></div>
+          <label for="projectDraftTitleInput">Название (1–120 символов Unicode)</label><textarea id="projectDraftTitleInput" rows="2" maxlength="240" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <label for="projectDraftDescriptionInput">Описание (1–800 символов Unicode)</label><textarea id="projectDraftDescriptionInput" rows="4" maxlength="1600" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <p id="projectDraftHelp" class="muted">Одна строка в каждом поле, без переносов и управляющих символов. Только введённый вручную текст. Не вставляй ключи, пароли или личные данные. Черновик исчезает при уходе из раздела, сворачивании или выходе.</p>
+          <div class="control-row"><button id="projectDraftReview" type="button">Проверить черновик</button><button id="projectDraftClear" type="button">Очистить</button></div>
+          <p id="projectDraftStatus" role="status" aria-live="polite"></p>
+          <section id="projectDraftResult" class="project-draft-preview" hidden aria-label="Проверенный локальный черновик">
+            <h4 id="projectDraftPreviewTitle"></h4><p id="projectDraftPreviewDescription"></p>
+            <p class="muted">Это текстовый просмотр, не готовая страница. JSON открыт, не зашифрован и не отправлен. Создание отдельного проекта возможно позже только оператором.</p>
+            <div class="control-row"><button id="projectDraftDownload" type="button" disabled>Скачать проверенный JSON</button></div>
+            <label for="projectDraftJson">JSON для ручного копирования</label><textarea id="projectDraftJson" rows="4" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+            <small class="muted">Если скачивание не поддерживается, выдели и скопируй этот текст вручную. K-01 не сохраняет его в буфер автоматически.</small>
+          </section>
+        </section>
+      </section>
       <section id="agentWorkerPanel" class="control-panel" aria-labelledby="agentWorkerTitle">
         <h2 id="agentWorkerTitle">Локальный исполнитель</h2>
         <p id="agentWorkerStatus" role="status" aria-live="polite">Не проверено</p>
@@ -480,6 +500,7 @@
   <script src="./core-readiness-ui.js" defer></script>
   <script src="./platform-auth-ui.js" defer></script>
   <script src="./text-stats.js" defer></script>
+  <script src="./project-draft-ui.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

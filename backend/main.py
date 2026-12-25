@@ -63,7 +63,7 @@ from .config import (
     K01_LOGIN_PASSWORD,
     MEMORY_DB_PATH,
     MEMORY_LEGACY_JSON_PATH,
-    ai_is_configured,
+    ai_is_configured, configured_persona_prompt, PersonaConfigurationError,
     VOICE_PROVIDER, VOICE_YANDEX_API_KEY, VOICE_YANDEX_ALLOW_PAYG, VOICE_YANDEX_VOICE,
     VOICE_YANDEX_ALLOW_STT,
 )
@@ -533,19 +533,11 @@ def chat(request: ChatRequest):
             detail="AI is not configured. Check API settings."
         )
 
-    messages = [
-        {
-            "role": "system",
-            "content": (
-                "Ты Ксюша K-01, персональный искусственный "
-                "интеллектуальный помощник. "
-                "Общайся на русском языке, если пользователь "
-                "не попросил другой язык. "
-                "Отвечай естественно, понятно и по существу. "
-                "Не выдумывай факты."
-            ),
-        }
-    ]
+    try:
+        persona = configured_persona_prompt()
+    except PersonaConfigurationError:
+        raise HTTPException(status_code=503, detail="AI is not configured. Check API settings.") from None
+    messages = [{"role": "system", "content": persona}]
 
     # Construct and validate consent before touching the memory or provider.
     try:

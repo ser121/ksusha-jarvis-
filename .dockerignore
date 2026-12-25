@@ -1,0 +1,33 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.py[cod]
+.env
+.env.*
+!.env.example
+.pytest_cache
+.coverage
+htmlcov
+.DS_Store
+memory/*.sqlite3
+memory/*.sqlite3-wal
+memory/*.sqlite3-shm
+memory/data.json
+tests
+
+# Local candidate artifacts (never commit or build into an image)
+candidate-output/
+
+# Private AGENT task database
+agent/*.sqlite3
+agent/*.sqlite3-wal
+agent/*.sqlite3-shm
+agent/*.sqlite3-journal
+
+# Private browser-session allowlist; never export
+backend/*.sqlite3
+backend/*.sqlite3-wal
+backend/*.sqlite3-shm
+backend/*.sqlite3-journal

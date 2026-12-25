@@ -239,7 +239,9 @@ K-01 помогает Серджо развивать собственное д�
 - [x] [Архитектура, профиль модели и технические требования](AVATAR.md).
 - [x] Узкий offline GLB preflight с синтетическим треугольником.
 - [ ] Полный Khronos validation и offline glTF/GLB intake, без лица.
-- [ ] WebGL2 adapter, доступный immersive/fullscreen диалог и 2D fallback.
+- [x] Нейтральная CSS 3D-геометрия, локальная camera orbit/pinch,
+  immersive PWA диалог и actual activity state (test prototype).
+- [ ] WebGL2 adapter / validated GLB rendering, полный accessibility/fallback.
 - [x] Утверждены визуальные референсы, [ТЗ модели 173 см](AVATAR_MODEL_SPEC.md).
 - [ ] Финальная rigged модель, skeleton, morph targets, emotions и motion;
   нейтральный технический тестовый аватар до готовности.
@@ -260,7 +262,8 @@ K-01 помогает Серджо развивать собственное д�
 ### 11 — VIRTUAL ENVIRONMENT (новое отдельное направление)
 - [x] [Архитектура окружения](VIRTUAL_ENVIRONMENT.md): тёмная комната,
   голубая подсветка, scene descriptors, shared renderer и fallback.
-- [ ] Нейтральная тестовая сцена и переходы между AVATAR/MEMORY/WORK.
+- [x] Первый нейтральный CSS room toggle и immersive AVATAR → chat.
+- [ ] Переходы между AVATAR/MEMORY/WORK, полноценный scene shell.
 - [ ] Оптимизированная утверждённая комната, настройка, iPhone.
 
 ### Долгосрочно

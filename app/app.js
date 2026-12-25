@@ -25,7 +25,7 @@ const voiceDraft = $("#voiceDraft"), voiceDraftPanel = $("#voiceDraftPanel");
 let speechCapabilities = null, sttController = null;
 const speechPanel = $("#speechPanel"), speechText = $("#speechText"), speechStatus = $("#speechStatus");
 const speechSend = $("#speechSend"), speechPreview = $("#speechPreview");
-let ttsController = null, speechUrl = null;
+let ttsController = null, speechUrl = null, avatarPlayback=false;
 function canSynthesize() {
   const c = speechCapabilities;
   return !!(c && c.synthesis === true && c.synthesis_external === true && c.locale === "ru-RU" &&
@@ -42,7 +42,7 @@ function clearSpeechAudio() {
   ttsController?.abort(); ttsController = null;
   speechPreview.pause(); speechPreview.removeAttribute("src"); speechPreview.hidden = true;
   if (speechUrl) window.URL.revokeObjectURL(speechUrl);
-  speechUrl = null;
+  speechUrl = null; avatarPlayback=false; syncAvatarStage();
 }
 function clearSynthesis() {
   clearSpeechAudio();
@@ -74,7 +74,7 @@ speechSend.addEventListener("click", async () => {
   const body = JSON.stringify({text,confirm_external:true});
   if (new Blob([body]).size > 8192) {speechStatus.textContent = "Текст слишком большой."; return;}
   const controller = new AbortController();
-  ttsController = controller; refreshSpeechButton();
+  ttsController = controller; refreshSpeechButton(); syncAvatarStage();
   const valid = () => gate.valid(epoch) && currentView === "chat" && !document.hidden &&
     !speechPanel.hidden && speechText.value.trim() === text && ttsController === controller &&
     !controller.signal.aborted;
@@ -93,7 +93,7 @@ speechSend.addEventListener("click", async () => {
   } catch (_) {
     if (valid()) speechStatus.textContent = "Результат не получен. Запрос мог быть обработан. Автоматического повтора нет.";
   } finally {
-    if (ttsController === controller) {ttsController = null; refreshSpeechButton();}
+    if (ttsController === controller) {ttsController = null; refreshSpeechButton(); syncAvatarStage();}
   }
 });
 const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
@@ -126,7 +126,7 @@ const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
       preview.pause(); preview.removeAttribute("src"); preview.hidden = true;
       clearVoiceDraft(); clearSynthesis();
     }
-    refreshVoiceButtons();
+    refreshVoiceButtons(); syncAvatarStage();
   },
 });
 voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") void voice.start(); });
@@ -138,7 +138,7 @@ voiceTranscribe.addEventListener("click", async () => {
   const {epoch} = gate.snapshot(), blob = voice.blob, generation = voice.generation;
   clearVoiceDraft();
   const controller = new AbortController();
-  sttController = controller; refreshVoiceButtons();
+  sttController = controller; refreshVoiceButtons(); syncAvatarStage();
   const valid = () => gate.valid(epoch) && currentView === "chat" && !document.hidden &&
     voice.generation === generation && voice.blob === blob && sttController === controller &&
     !controller.signal.aborted;
@@ -163,7 +163,7 @@ voiceTranscribe.addEventListener("click", async () => {
       "Результат не получен. Запрос мог быть обработан. Автоматического повтора нет." :
       "Не удалось преобразовать запись локально. Ничего не отправлено.";
   } finally {
-    if (sttController === controller) { sttController = null; refreshVoiceButtons(); }
+    if (sttController === controller) { sttController = null; refreshVoiceButtons(); syncAvatarStage(); }
   }
 });
 $("#voiceUseDraft").addEventListener("click", () => {
@@ -181,7 +181,7 @@ $("#voiceUseDraft").addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) { voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();} });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { closeAvatarMode(); voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else {syncAvatarStage(); if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}} });
 
 function resetPrivate() {
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
@@ -200,7 +200,7 @@ function resetPrivate() {
   state("#voiceState", "Не проверено", "muted"); $("#voiceDetail").textContent = "Проверка возможностей";
   speechCapabilities = null;
   $("#voiceNotice").textContent = "Возможности речи не проверены.";
-  voice.reset(); setGraphicsMode("economy");
+  closeAvatarMode(); resetAvatarStage(); voice.reset(); setGraphicsMode("economy");
 }
 function showLogin(message = "") {
   gate.end(); resetPrivate();
@@ -280,12 +280,14 @@ logoutButton.addEventListener("click", async () => {
 const views = ["home","chat","memory","work","more"];
 function showView(name) {
   if (!views.includes(name)) return;
+  if(name!=="chat"&&avatarImmersive)closeAvatarMode();
+  avatarCamera.clearPointers();
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
     cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
     activeFolder = null; search.value = ""; renderMemory();
   }
-  currentView = name;
+  currentView = name; syncAvatarStage();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
     button.classList.toggle("active", button.dataset.view === name);
@@ -338,7 +340,7 @@ form.addEventListener("submit", async event => {
   event.preventDefault();
   const value = input.value.trim(), {epoch} = gate.snapshot();
   if (!value || chatBusy || !gate.valid(epoch)) return;
-  chatBusy = true; addMessage(value,"user"); input.value = "";
+  chatBusy = true; syncAvatarStage(); addMessage(value,"user"); input.value = "";
   const send = form.querySelector("button"); send.disabled = true;
   try {
     const data = await api("/chat", {method:"POST", headers:{"Content-Type":"application/json"},
@@ -349,7 +351,7 @@ form.addEventListener("submit", async event => {
     while (chatHistory.length > 20) chatHistory.shift();
     addMessage(answer,"assistant",true,typeof data.answer === "string" && !!data.answer.trim());
   } catch (error) { if (gate.valid(epoch)) addMessage("Не удалось получить ответ: " + error.message,"assistant"); }
-  finally { if (gate.valid(epoch)) { chatBusy = false; send.disabled = false; } }
+  finally { if (gate.valid(epoch)) { chatBusy = false; send.disabled = false; syncAvatarStage(); } }
 });
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight,120)+"px"; });
 
@@ -771,6 +773,84 @@ async function agentAction(path, options) {
 $("#agentAdd").addEventListener("click", () => void agentAction("/agent/tasks", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
 $("#agentRun").addEventListener("click", () => void agentAction("/agent/tasks/run-one",{method:"POST"}));
 $("#agentRefresh").addEventListener("click", () => void loadTasks());
+
+const avatarApi=window.K01AvatarStage, avatarCamera=new avatarApi.OrbitCamera();
+const avatarStage=$("#avatarStage"),avatarTouch=$("#avatarTouch"),avatarCube=$("#avatarCube");
+const avatarHomeMount=$("#avatarHomeMount"),avatarChatMount=$("#avatarChatMount");
+let avatarImmersive=false, avatarRoom=false;
+const avatarStateLabels={idle:"Ожидание",listening:"Локальная запись",thinking:"Обработка запроса",speaking:"Воспроизведение речи",paused:"Пауза"};
+function avatarVisible(){return gate.active&&!document.hidden&&(currentView==="home"||(currentView==="chat"&&avatarImmersive));}
+function syncAvatarStage(){
+  const mode=avatarApi.stageState({visible:avatarVisible(),recording:voice.state==="recording",
+    playing:avatarPlayback&&!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false&&!speechPreview.ended,
+    pending:chatBusy||!!sttController||!!ttsController});
+  avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarStateLabels[mode];
+  $("#avatarStopSpeech").disabled=!(avatarImmersive&&!!speechUrl&&!speechPreview.hidden);
+}
+function drawAvatarCamera(){
+  const {yaw,pitch,zoom}=avatarCamera.snapshot();
+  avatarCube.style.transform="scale("+zoom+") rotateX("+pitch+"deg) rotateY("+yaw+"deg)";
+  $("#avatarCameraStatus").textContent="Поворот "+Math.round(yaw)%360+"° · Масштаб "+Math.round(zoom*100)+"%";
+}
+function resetAvatarStage(){
+  avatarCamera.reset();drawAvatarCamera();avatarRoom=false;avatarStage.dataset.room="neutral";
+  $("#avatarRoom").setAttribute("aria-pressed","false");
+}
+function closeAvatarMode(){
+  avatarCamera.clearPointers();
+  if(!avatarImmersive){syncAvatarStage();return;}
+  avatarImmersive=false;delete mainApp.dataset.avatarMode;
+  avatarHomeMount.append(avatarStage);avatarChatMount.hidden=true;
+  $("#avatarOpenHome").hidden=false;$("#avatarExit").hidden=true;$("#avatarExitNotice").hidden=true;$("#avatarJumpChat").hidden=true;$("#avatarStopSpeech").hidden=true;$("#avatarBackStageRow").hidden=true;$("#avatarChatLaunch").hidden=false;
+  syncAvatarStage();
+}
+function openAvatarMode(){
+  if(!gate.active||document.hidden||avatarImmersive||!["home","chat"].includes(currentView))return;
+  showView("chat");
+  avatarImmersive=true;mainApp.dataset.avatarMode="immersive";
+  avatarChatMount.hidden=false;avatarChatMount.append(avatarStage);
+  $("#avatarOpenHome").hidden=true;$("#avatarExit").hidden=false;$("#avatarExitNotice").hidden=false;$("#avatarJumpChat").hidden=false;$("#avatarStopSpeech").hidden=false;$("#avatarBackStageRow").hidden=false;$("#avatarChatLaunch").hidden=true;
+  $("#chatView").scrollTop=0;$("#avatarExit").focus?.();syncAvatarStage();
+}
+function exitAvatarMode(){
+  if(!avatarImmersive)return;
+  closeAvatarMode();voice.reset();$("#avatarOpenChat").focus?.();
+}
+$("#avatarOpenHome").addEventListener("click",openAvatarMode);
+$("#avatarOpenChat").addEventListener("click",openAvatarMode);
+$("#avatarExit").addEventListener("click",exitAvatarMode);
+$("#avatarJumpChat").addEventListener("click",()=>{if(avatarImmersive&&avatarVisible())form.scrollIntoView({block:"start",behavior:"auto"});});
+$("#avatarBackStage").addEventListener("click",()=>{if(avatarImmersive&&avatarVisible())avatarStage.scrollIntoView({block:"start",behavior:"auto"});});
+$("#avatarStopSpeech").addEventListener("click",()=>{
+  if(avatarImmersive&&avatarVisible()&&speechUrl&&!speechPreview.hidden){
+    speechPreview.pause();try{speechPreview.currentTime=0;}catch(_){}
+    avatarPlayback=false;syncAvatarStage();
+  }
+});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&avatarImmersive){event.preventDefault();exitAvatarMode();}});
+speechPreview.addEventListener("playing",()=>{avatarPlayback=!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false;syncAvatarStage();});
+for(const event of ["play","pause","ended","error","emptied","waiting","stalled","seeking"])
+  speechPreview.addEventListener(event,()=>{avatarPlayback=false;syncAvatarStage();});
+avatarTouch.addEventListener("pointerdown",event=>{
+  if(avatarVisible()&&avatarCamera.down(event.pointerId,event.clientX,event.clientY)){
+    try{avatarTouch.setPointerCapture?.(event.pointerId);}catch(_){}
+  }
+});
+avatarTouch.addEventListener("pointermove",event=>{
+  if(avatarVisible()&&avatarCamera.pointers.has(event.pointerId)){avatarCamera.move(event.pointerId,event.clientX,event.clientY);drawAvatarCamera();}
+});
+for(const event of ["pointerup","pointercancel","lostpointercapture"])
+  avatarTouch.addEventListener(event,e=>avatarCamera.up(e.pointerId));
+for(const [id,action] of Object.entries({
+  avatarLeft:()=>avatarCamera.rotate(-30),avatarRight:()=>avatarCamera.rotate(30),
+  avatarZoomOut:()=>avatarCamera.scale(1/1.15),avatarZoomIn:()=>avatarCamera.scale(1.15),
+  avatarReset:()=>avatarCamera.reset()
+}))$("#"+id).addEventListener("click",()=>{if(avatarVisible()){action();drawAvatarCamera();}});
+$("#avatarRoom").addEventListener("click",()=>{
+  if(avatarVisible()){avatarRoom=!avatarRoom;avatarStage.dataset.room=avatarRoom?"test-room":"neutral";
+    $("#avatarRoom").setAttribute("aria-pressed",String(avatarRoom));}
+});
+drawAvatarCamera();syncAvatarStage();
 
 const graphicsModes={
   economy:{button:"#graphicsEconomy",label:"Экономичный · без декоративной анимации"},

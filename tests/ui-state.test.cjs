@@ -8,6 +8,7 @@ const recorder = require("../app/voice-recorder.js");
 const pcm = require("../app/voice-pcm.js");
 const output = require("../app/voice-output.js");
 const edit = require("../app/memory-edit.js");
+const avatarStage = require("../app/avatar-stage.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -36,7 +37,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -50,7 +51,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11"]);
 });
 
 class Element {
@@ -119,7 +120,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -604,4 +605,61 @@ test("local graphics mode is user-selected only, no network/auto-loading and res
   f.nav[0].handlers.click();f.elements.get("#graphicsEconomy").handlers.click();
   assert.equal(app.dataset.graphics,"quality");
   await f.elements.get("#logoutButton").handlers.click();assert.equal(app.dataset.graphics,"economy");
+});
+
+
+test("neutral stage opens immersive chat without network or mic; camera/room local and exit resets media",async()=>{
+  const f=browserFixture();await f.windowEvents.load();await tick();
+  const app=f.elements.get("#mainApp"), stage=f.elements.get("#avatarStage"),before=f.requests.length;
+  assert.equal(stage.dataset.state,"idle");
+  f.elements.get("#avatarRight").handlers.click();
+  assert.match(f.elements.get("#avatarCameraStatus").textContent,/30°/);
+  f.elements.get("#avatarRoom").handlers.click();assert.equal(stage.dataset.room,"test-room");
+  f.elements.get("#avatarOpenHome").handlers.click();
+  assert.equal(app.dataset.avatarMode,"immersive");assert.equal(f.requests.length,before);
+  assert.equal(f.elements.get("#avatarChatMount").hidden,false);
+  assert.equal(f.elements.get("#avatarExit").hidden,false);
+  f.elements.get("#avatarExit").handlers.click();
+  assert.equal(app.dataset.avatarMode,undefined);
+  assert.equal(f.elements.get("#avatarChatMount").hidden,true);
+  assert.equal(stage.dataset.state,"paused");
+  await f.elements.get("#logoutButton").handlers.click();assert.equal(stage.dataset.room,"neutral");
+  assert.match(f.elements.get("#avatarCameraStatus").textContent,/0°/);
+});
+test("immersive state follows actual recording and chat, hidden/escape cleans view",async()=>{
+  const f=browserFixture();await f.windowEvents.load();await tick();
+  f.elements.get("#avatarOpenHome").handlers.click();
+  const stage=f.elements.get("#avatarStage");
+  f.elements.get("#voiceStart").handlers.click();await tick();
+  assert.equal(stage.dataset.state,"listening");
+  f.elements.get("#voiceStop").handlers.click(); assert.equal(stage.dataset.state,"idle");
+  f.elements.get("#messageInput").value="Тест";
+  const send=f.elements.get("#chatForm").handlers.submit({preventDefault(){}});await tick();
+  assert.equal(stage.dataset.state,"thinking");f.resolveChat();await send;
+  assert.equal(stage.dataset.state,"idle");
+  f.document.hidden=true;f.documentEvents.visibilitychange();
+  assert.equal(f.elements.get("#mainApp").dataset.avatarMode,undefined);
+  assert.equal(stage.dataset.state,"paused");
+  f.document.hidden=false;f.documentEvents.visibilitychange();
+  f.elements.get("#avatarOpenChat").handlers.click();
+  f.documentEvents.keydown({key:"Escape",preventDefault(){}});
+  assert.equal(f.elements.get("#mainApp").dataset.avatarMode,undefined);
+});
+test("stage speaks only on actual playing event, not answer, synthesis, play or stalled",async()=>{
+  const f=browserFixture({tts:true});const select=await answerForSpeech(f);
+  f.elements.get("#avatarOpenChat").handlers.click();
+  const stage=f.elements.get("#avatarStage"),preview=f.elements.get("#speechPreview");
+  assert.equal(stage.dataset.state,"idle");
+  select.handlers.click();const pending=f.elements.get("#speechSend").handlers.click();await tick();
+  assert.equal(stage.dataset.state,"thinking");
+  f.syntheses[0].resolve(speechResponse());await pending;
+  assert.equal(stage.dataset.state,"idle");
+  preview.paused=false;preview.handlers.play();assert.equal(stage.dataset.state,"idle");
+  preview.handlers.playing();assert.equal(stage.dataset.state,"speaking");
+  preview.handlers.waiting();assert.equal(stage.dataset.state,"idle");
+  preview.handlers.playing();assert.equal(stage.dataset.state,"speaking");
+  preview.paused=true;preview.handlers.pause();assert.equal(stage.dataset.state,"idle");
+  preview.paused=false;preview.handlers.playing();assert.equal(stage.dataset.state,"speaking");
+  f.elements.get("#avatarStopSpeech").handlers.click();assert.equal(preview.currentTime,0);
+  assert.equal(stage.dataset.state,"idle");assert.equal(f.syntheses.length,1);
 });

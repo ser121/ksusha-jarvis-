@@ -213,3 +213,7 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .runtime-identity{overflow-wrap:anywhere;white-space:pre-line}.runtime-identity:empty{display:none}#runtimePanel>input{display:block;width:100%;max-width:100%;min-height:44px;box-sizing:border-box;background:#102234;color:#d4edf8;border:1px solid #385b72;border-radius:8px;padding:8px;font:inherit;font-size:14px}#runtimePanel>label{display:block;margin:10px 0 5px;color:#a7dcef;font-size:12px}
 
 .runtime-report{border:1px solid #264961;border-radius:12px;padding:12px;margin:12px 0}.runtime-report h3{margin:0 0 8px;color:#a7dcef;font-size:14px}.runtime-report .folder-item b{display:block;overflow-wrap:anywhere;line-height:1.5}.runtime-report .runtime-identity{font-size:12px;line-height:1.5}
+
+.core-readiness-item{border-top:1px solid #264961;padding:10px 0}.core-readiness-item h3{margin:0 0 5px;color:#a7dcef;font-size:13px}.core-readiness-item p{margin:5px 0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.core-readiness-item small{display:block;line-height:1.5}
+
+#coreReadinessFlags p{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}#coreReadinessFlags p b{flex:none;color:#b9daef}

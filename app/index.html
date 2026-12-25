@@ -374,6 +374,19 @@
     <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
       <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
       <div class="settings-list"><article><b>Подключение сервера</b><small>Статус проверяется на главной · требуется HTTPS</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>Просмотр через защищённый SQLite API; резервирование отдельно</small></article><article><b>Голос и устройства</b><small>Локальная запись; реальные провайдеры не включены</small></article><article><b>Журнал действий</b><small>Очередь AGENT доступна на рабочей станции</small></article></div>
+      <section class="control-panel" aria-labelledby="coreReadinessTitle">
+        <h2 id="coreReadinessTitle">CORE · локальная готовность</h2>
+        <p class="muted">Только сведения серверной конфигурации и счётчики попыток. Не подключение к провайдеру, не проверка тарифа и не расход средств.</p>
+        <div class="control-row"><button id="coreReadinessCheck" type="button" disabled>Проверить готовность CORE</button></div>
+        <p id="coreReadinessStatus" class="muted" role="status" aria-live="polite">Не проверено. Запрос только вручную.</p>
+        <div id="coreReadinessResult" hidden>
+          <div class="core-readiness-item"><h3>Конфигурация модели</h3><p id="coreReadinessProvider"></p></div>
+          <div class="core-readiness-item"><h3>Разрешения в конфигурации сервера</h3><div id="coreReadinessFlags"></div><small class="muted">«Да/Нет» — только серверные флаги, не подтверждение оплаты и не разрешение на новую передачу данных.</small></div>
+          <div class="core-readiness-item"><h3>Счётчик попыток процесса</h3><p id="coreReadinessProcess"></p></div>
+          <div class="core-readiness-item"><h3>Постоянный дневной счётчик</h3><p id="coreReadinessDurable"></p></div>
+          <div class="core-readiness-item"><h3>Не проверено</h3><p>Связь с моделью · тариф и денежный баланс · денежный потолок расходов.</p><small class="muted">Попытки не являются деньгами. Снимок не гарантирует следующую попытку. Здесь нет изменения лимитов или провайдера.</small></div>
+        </div>
+      </section>
       <section class="control-panel" aria-labelledby="graphicsTitle">
         <h2 id="graphicsTitle">Графический режим</h2>
         <p class="muted">Экономичный отключает декоративную анимацию. Стандартный и максимальный меняют оформление и включают объёмный режим памяти. Реалистичный 3D-аватар пока не подключён.</p>
@@ -420,6 +433,7 @@
   <script src="./agent-notifications.js" defer></script>
   <script src="./plan-preview.js" defer></script>
   <script src="./plan-runtime-ui.js" defer></script>
+  <script src="./core-readiness-ui.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

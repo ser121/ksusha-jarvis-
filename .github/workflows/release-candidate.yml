@@ -2,7 +2,7 @@ name: K-01 release candidate (no deployment)
 
 on:
   pull_request:
-    branches: [main, feature/pwa-session-login, automation/release-candidate, feature/core-provider-memory-context, feature/voice-preparation]
+    branches: [main, feature/pwa-session-login, automation/release-candidate, feature/core-provider-memory-context, feature/voice-preparation, test/http-integration-and-ci]
   workflow_dispatch:
 
 permissions:

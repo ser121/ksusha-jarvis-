@@ -34,3 +34,20 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .login-submit,.logout-button{height:46px;border:0;border-radius:11px;background:linear-gradient(145deg,#8be5f5,#4c9fce);color:#07111d;font-weight:750}
 .login-submit:disabled{opacity:.6}.login-error{margin:2px 0;color:#ff9c9c;font-size:11px;line-height:1.45}.login-footnote{margin:22px 0 0;color:#71849b;font-size:8px;letter-spacing:1.3px}
 .logout-button{width:100%;margin:16px 0 4px;background:#17283a;border:1px solid #38516b;color:#d9eaff}
+
+/* Live module controls */
+[hidden]{display:none!important}
+.state-ok{color:#8be5ba}
+.control-panel{margin:12px 0;padding:13px;border:1px solid var(--line);border-radius:13px;background:#0e1a29}
+.control-panel h2{font-size:15px;margin:0 0 7px}
+.control-panel p{font-size:11px;line-height:1.55}
+.control-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.control-row button,.task-row button{min-height:44px;padding:8px 11px;background:#172b3e;color:#bcecff;border:1px solid #385c77;border-radius:9px;font-size:12px}
+.control-row button:disabled,.task-row button:disabled{opacity:.5}
+.control-row button:focus-visible,.task-row button:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
+#voicePreview{width:100%;margin-top:8px}
+.folder-item small,.task-row small{white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px}
+.task-list{display:grid;gap:8px;margin-top:8px}
+.task-row{padding:10px;border:1px solid #263e54;border-radius:10px;background:#0f1b2a}
+.task-row b,.task-row small{display:block;margin-bottom:5px}
+.task-row small{color:var(--muted)}

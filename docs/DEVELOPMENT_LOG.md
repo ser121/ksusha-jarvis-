@@ -669,3 +669,30 @@ Actual Chromium 131 synthetic three mobile viewports: create explicit
 confirm, Moscow local→UTC, cancel preserved, no extra notification,
 actual local persistence and exit cleanup. Real iPhone push, Siri,
 voice intent and permanent worker unimplemented.
+
+[PR #47](https://github.com/ser121/ksusha-jarvis-/pull/47), b6c0369:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51756058497),
+249 Python +82 JS.
+
+## RELEASE — актуальный интеграционный кандидат v1 + v2
+
+Disposable runner: прежний v1 Docker smoke/recreate, bounded preview и
+future reminder persistence, затем явная staging migration в новую
+v2 SQLite копию внутри синтетического volume. V2 HTTP folder smoke
+до/после recreate: auth, create+nest, cycle/CAS/placement, empty archive,
+точная неизменённая версия исходной записи. V2 memory+AGENT backup/restore
+в новые каталоги внутри ephemeral volume. Format_version 2, strict
+v2 check set, verifier сохраняет v1 compatibility. Новая regression
+полностью повторяет оба v2 HTTP smoke + recovery локально (без Docker);
+CI Docker подтверждать только после exact candidate run.
+Обновлён [аудит](READINESS_AUDIT.md): код 69,1% по 11 направлениям;
+интеграция и установленная система отдельно. No deployment.
+
+Дополнительно один явно разрешённый bounded worker tick внутри
+синтетического контейнера должен быть idle, future reminder не due.
+Первый полный regression run выявил несовпадение: synthetic
+rehearse_release fixture всё ещё писала manifest format 1 вместе с
+новым списком v2 checks. Верификатор правильно отказал; сценарии
+rollback блокировались раньше нужной проверки. Исправлен fixture
+на format 2, отдельный legacy format 1 test сохранён. Затем
+повторный полный тест (результат CI по точному SHA).

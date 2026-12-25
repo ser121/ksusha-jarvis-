@@ -20,13 +20,16 @@ FILES = {ARCHIVE, MANIFEST, SUMS}
 MAX_ARCHIVE_BYTES = 1024 * 1024 * 1024
 MAX_MANIFEST_BYTES = 16 * 1024
 MAX_SUMS_BYTES = 1024
-CHECKS = (
+CHECKS_V1 = (
     "loopback_health", "static_app", "owner_login", "logout_revocation",
     "memory_authorization", "chat_fails_closed_without_provider",
     "memory_persistence_after_recreate", "agent_queue_persistence",
     "private_ranked_search", "owner_memory_review_and_revision_persistence",
     "read_only_memory_tool", "voice_disabled", "container_archive_reload",
 )
+CHECKS = CHECKS_V1 + ("bounded_memory_preview", "local_reminder_persistence",
+                      "folder_v2_staging_persistence", "folder_v2_backup_restore", "bounded_local_runner_idle")
+CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS}
 FIELDS = {
     "format_version", "source_commit", "image", "image_id", "platform",
     "created_at", "checks", "deployment_authorized",
@@ -119,11 +122,11 @@ def verify_candidate(directory, *, commit, archive_sha256, manifest_sha256, imag
         except (UnicodeError, json.JSONDecodeError, RecursionError) as error:
             raise ValueError("Invalid candidate manifest") from error
         if (type(manifest) is not dict or set(manifest) != FIELDS
-                or type(manifest["format_version"]) is not int or manifest["format_version"] != 1
+                or type(manifest["format_version"]) is not int or manifest["format_version"] not in CHECKS_BY_VERSION
                 or manifest["deployment_authorized"] is not False
                 or manifest["source_commit"] != commit or manifest["image"] != f"k01:candidate-{commit}"
                 or manifest["image_id"] != image_id or manifest["platform"] != platform
-                or manifest["checks"] != list(CHECKS)):
+                or manifest["checks"] != list(CHECKS_BY_VERSION[manifest["format_version"]])):
             raise ValueError("Candidate manifest does not match expected release")
         try:
             created = datetime.fromisoformat(manifest["created_at"])
@@ -141,7 +144,7 @@ def verify_candidate(directory, *, commit, archive_sha256, manifest_sha256, imag
             raise ValueError("Candidate set changed during verification")
     return {"source_commit": commit, "image_id": image_id, "platform": platform,
             "archive_sha256": archive_sha256, "manifest_sha256": manifest_sha256,
-            "archive_bytes": size, "checks": list(CHECKS), "deployment_authorized": False}
+            "archive_bytes": size, "checks": list(CHECKS_BY_VERSION[manifest["format_version"]]), "deployment_authorized": False}
 
 
 def main():

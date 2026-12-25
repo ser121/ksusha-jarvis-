@@ -165,3 +165,22 @@ passed/rolled_back exit 0 с JSON, deployment_authorized всегда false.
 
 Выполнять реальный план пока нельзя: инвентаризация/backup/развёртывание
 и откат требуют явного разрешения Сергея на конкретные действия.
+
+
+## Кандидат с двумя схемами MEMORY (format_version 2)
+
+Disposable GitHub-hosted Docker runner по-прежнему начинает с v1 и
+проверяет exact static assets, auth, preview/ranked/edit, future local
+reminder persistence, recreate; один explicit bounded runner tick
+в контейнере подтверждает idle, поскольку напоминание ещё не due. Затем внутри **синтетического test
+volume** отдельно создаётся новый v2 staging copy (v1 не заменяется).
+V2 container create/recreate: actual hierarchy, CAS placement, owner
+auth/logout, unchanged full original record/revision. В том же
+временном тестовом volume проверяется memory.recovery v2 + AGENT
+backup/restore into new directories. Они не входят в опубликованный
+артефакт: только image archive, manifest, SHA256SUMS.
+Manifest format 2 фиксирует дополнительные checks; verifier знает
+точный legacy format 1 check set, поэтому предыдущие артефакты можно
+проверить по прежним independent SHA. Никаких SSH/VPS или registry
+push, ни реальных данных/секретов. Не считать candidate разрешением
+на развёртывание или автоматическую live migration.

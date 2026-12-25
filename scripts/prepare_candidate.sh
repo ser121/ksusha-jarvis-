@@ -38,9 +38,11 @@ d build --label "org.opencontainers.image.revision=$commit" --tag "$image" "$scr
 d volume create "$volume" >/dev/null
 
 start() {
+    local db=/data/k01.sqlite3
+    if [[ "${1:-v1}" == v2 ]]; then db=/data/k01-folders.sqlite3; fi
     d run -d --name "$name" --publish "127.0.0.1::8000" \
       --mount "type=volume,source=$volume,target=/data" \
-      -e MEMORY_DB_PATH=/data/k01.sqlite3 \
+      -e MEMORY_DB_PATH="$db" \
       -e AGENT_DB_PATH=/data/agent.sqlite3 \
       -e SESSION_DB_PATH=/data/sessions.sqlite3 \
       -e K01_LOGIN_PASSWORD=k01-smoke-only-password \
@@ -54,7 +56,11 @@ smoke() {
         echo "Unexpected container port mapping" >&2; exit 1;
     }
     port="${BASH_REMATCH[1]}"
-    python scripts/release_smoke.py --port "$port" --phase "$1"
+    if [[ "${2:-v1}" == v2 ]]; then
+        python -m scripts.folder_release_smoke --port "$port" --phase "$1"
+    else
+        python scripts/release_smoke.py --port "$port" --phase "$1"
+    fi
 }
 
 # Recreate, not merely restart, to prove persistence across containers.
@@ -63,6 +69,24 @@ smoke before
 d rm -f "$name" >/dev/null
 start
 smoke after
+# Exercise the explicit container-local bounded runner without executing
+# the future synthetic reminder. No service is installed or auto-started.
+runner_output="$(d exec "$name" python -m agent.worker --poll --confirm-local-worker --interval 5 --ticks 1)"
+printf '%s\n' "$runner_output"
+python -c 'import json,sys; rows=[json.loads(line) for line in sys.stdin]; assert rows==[{"status":"idle"},{"bounded_scheduler":{"ticks":1,"completed":0,"idle":1,"stopped":False}}]' <<< "$runner_output"
+
+# The only database migration runs inside the isolated synthetic test volume,
+# from the v1 source into a distinct new v2 copy. Never touch a live VPS.
+d exec "$name" python -m memory.folders --source /data/k01.sqlite3 --staging /data/k01-folders.sqlite3
+d rm -f "$name" >/dev/null
+start v2
+smoke before v2
+d rm -f "$name" >/dev/null
+start v2
+smoke after v2
+# Verify actual v2 backup and new-directory restoration inside the disposable volume.
+d exec "$name" python -m memory.recovery backup --db /data/k01-folders.sqlite3 --no-legacy --agent /data/agent.sqlite3 --out /data/synthetic-v2-backup
+d exec "$name" python -m memory.recovery restore --bundle /data/synthetic-v2-backup --out /data/synthetic-v2-restored
 d rm -f "$name" >/dev/null
 
 mkdir "$export_dir"
@@ -81,7 +105,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 1,
+    "format_version": 2,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -91,7 +115,8 @@ manifest = {
                "chat_fails_closed_without_provider", "memory_persistence_after_recreate", "agent_queue_persistence",
                "private_ranked_search", "owner_memory_review_and_revision_persistence", "read_only_memory_tool",
                "voice_disabled",
-               "container_archive_reload"],
+               "container_archive_reload", "bounded_memory_preview", "local_reminder_persistence",
+               "folder_v2_staging_persistence", "folder_v2_backup_restore", "bounded_local_runner_idle"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

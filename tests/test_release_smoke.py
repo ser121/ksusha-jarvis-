@@ -46,6 +46,15 @@ class ReleaseSmokeTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, r"runtime asset neural-volume.js"):
                     verify_static_assets(8000)
 
+    def test_legacy_attachment_reads_health_before_login(self):
+        from scripts.attachment_release_smoke import refuse_old
+        with patch("scripts.attachment_release_smoke.wait_healthy",side_effect=RuntimeError("not healthy")) as health, \
+                patch("scripts.attachment_release_smoke.login") as login:
+            with self.assertRaisesRegex(RuntimeError,"not healthy"):
+                refuse_old(8000,3)
+            health.assert_called_once_with(8000)
+            login.assert_not_called()
+
     def test_expanded_v2_folder_smoke_migration_and_recovery(self):
         from memory.folders import create_folder_staging
         from memory.recovery import export_bundle,restore_bundle

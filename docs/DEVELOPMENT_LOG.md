@@ -877,3 +877,10 @@ strict metadata/auth/confirm/digest/CAS, exact opaque download, сохранен
 Добавлена реальная loopback HTTP регрессия в локальный/CI набор, старые
 форматы verifier остаются строгими. Docker результат фиксируется в PR
 только после точного запуска; рабочий VPS/main не изменяются.
+
+Первый [Docker run #57](https://github.com/ser121/ksusha-jarvis-/actions/runs/51783815930)
+собрал образ и прошёл v1/v2/v3-before, но v3 legacy capability smoke начал
+login раньше готовности нового контейнера (connection reset). Исправлено:
+перед login bounded read-only health wait, без повтора login/mutations;
+добавлена проверка, что при неготовности login не вызывается. Новый exact
+Docker run требуется отдельно.

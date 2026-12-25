@@ -8,7 +8,7 @@ import zlib
 from urllib.parse import quote
 
 from scripts.link_release_smoke import smoke_v3
-from scripts.release_smoke import PASSWORD, EDIT_TITLE, authenticated_cookie, expect_json, request, require
+from scripts.release_smoke import PASSWORD, EDIT_TITLE, authenticated_cookie, expect_json, request, require, wait_healthy
 
 ROUTE = "/v2/memory/attachments"
 ABSENT = "00000000-0000-0000-0000-000000000000"
@@ -45,6 +45,9 @@ def login(port):
 
 def refuse_old(port, version):
     require(version in (1,2,3),"legacy version")
+    # Docker run returns before the API listens. Poll only read-only health;
+    # never retry the login or any mutation after an uncertain response.
+    wait_healthy(port)
     cookie=login(port)
     capability(port,cookie,False)
     expect_json(port,ROUTE+"?item_id="+ABSENT,503,cookie=cookie)

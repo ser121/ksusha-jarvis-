@@ -141,6 +141,9 @@ d rm -f "$name" >/dev/null
 
 # v4 explicit new staging from original v3, never automatic migration.
 start v3
+v3_source="$(smoke after v3)"
+printf '%s\n' "$v3_source"
+[[ "$(grep -xE 'K-01 v3 exact fixture digest: [0-9a-f]{64}' <<< "$v3_source")" == "$digest" ]]
 v3_baseline="$(source_fingerprint /data/k01-links.sqlite3)"
 d exec "$name" python -m memory.attachments --source /data/k01-links.sqlite3 --staging /data/k01-attachments.sqlite3
 [[ "$(source_fingerprint /data/k01-links.sqlite3)" == "$v3_baseline" ]]

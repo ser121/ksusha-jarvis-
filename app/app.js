@@ -9,7 +9,7 @@ let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [],
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
-let notificationFeed=null,planPreview=null;
+let notificationFeed=null,planPreview=null,planRuntimePanel=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -826,7 +826,7 @@ function setAgentButtons(disabled) {
   notificationFeed?.syncAvailability();
 }
 function clearAgentObservation(){
-  notificationFeed?.close();planPreview?.close();
+  notificationFeed?.close();planPreview?.close();planRuntimePanel?.close();
   agentRead?.abort();agentRead=null; workerRead?.abort();workerRead=null; agentAttempt++;
   agentPage=null;agentFilter="all";agentLegacySchema=null;agentLegacyAllowed=false;agentReady=false;agentCancelButtons=[];
   $("#agentTaskList").replaceChildren();$("#agentStatus").textContent="Не загружено";
@@ -1324,6 +1324,9 @@ notificationFeed=new window.K01AgentNotifications.NotificationFeed({
 planPreview=new window.K01PlanPreview.PlanPreview({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,active:agentVisible,
   crypto:window.isSecureContext?window.crypto:null
+});
+planRuntimePanel=new window.K01PlanRuntimeUI.RuntimePanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,active:agentVisible
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

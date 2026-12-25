@@ -278,6 +278,19 @@
           <div id="taskControlConfirmPanel" class="folder-confirm" hidden><p id="taskControlConfirmText" class="task-control-detail"></p><div class="control-row"><button id="taskControlConfirm" type="button" disabled>Подтвердить</button><button id="taskControlCancel" type="button">Отмена</button></div></div>
         </div>
       </section>
+      <div class="control-row"><button id="notificationOpen" type="button" aria-controls="notificationPanel" aria-expanded="false">События задач</button></div>
+      <section id="notificationPanel" class="control-panel" aria-labelledby="notificationTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="notificationTitle">События задач K-01</h2><button id="notificationClose" class="folder-close" type="button">Закрыть</button></div>
+        <p class="muted">Локальный журнал завершений, ошибок и отмен. Только наблюдение очереди. Не уведомления iPhone, не доставка и не отметки о прочтении.</p>
+        <label for="notificationFilter">Фильтр событий</label><select id="notificationFilter">
+          <option value="all">Все события</option><option value="succeeded">Успешные</option><option value="failed">Ошибки</option><option value="cancelled">Отменённые</option>
+        </select>
+        <div class="control-row"><button id="notificationRefresh" type="button">Обновить события</button></div>
+        <p id="notificationStatus" role="status" aria-live="polite"></p><p id="notificationObserved" class="muted"></p>
+        <div id="notificationPagination" class="control-row" hidden><button id="notificationFirst" type="button">Первая страница</button><button id="notificationNext" type="button">Далее</button></div>
+        <div id="notificationItems" class="task-list"></div>
+        <p class="muted">До 20 событий, сначала новые. Страницы могут меняться между запросами. Аргументы, результаты и текст напоминаний не загружаются.</p>
+      </section>
       <section id="reminderPanel" class="control-panel" aria-labelledby="reminderTitle">
         <h2 id="reminderTitle">Напоминания K-01</h2>
         <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone не включены; состояние локального исполнителя проверяется выше.</p>
@@ -332,6 +345,7 @@
   <script src="./reminder-ui.js" defer></script>
   <script src="./agent-controls.js" defer></script>
   <script src="./agent-status.js" defer></script>
+  <script src="./agent-notifications.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

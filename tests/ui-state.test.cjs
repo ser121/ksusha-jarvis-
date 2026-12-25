@@ -19,6 +19,7 @@ const attachmentsUI=require("../app/memory-attachments.js");
 const reminderUI=require("../app/reminder-ui.js");
 const agentControls=require("../app/agent-controls.js");
 const agentStatus=require("../app/agent-status.js");
+const agentNotifications=require("../app/agent-notifications.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -47,11 +48,11 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
-    ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["GET","https://k01.example/agent/worker/status"],["GET","https://k01.example/agent/queue/page?filter=all"],["GET","https://k01.example/chat"],["POST","https://k01.example/chat"],["GET","https://k01.example/agent/task-controls/capabilities"],["GET","https://k01.example/agent/tasks/fixture/control"],["GET","https://k01.example/agent/tasks/fixture/dependency-candidates"],["POST","https://k01.example/agent/tasks/fixture/dependencies"],["POST","https://k01.example/agent/tasks/fixture/control"],["POST","https://k01.example/app/app.js"],
+    ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["GET","https://k01.example/agent/worker/status"],["GET","https://k01.example/agent/queue/page?filter=all"],["GET","https://k01.example/agent/notifications/page?filter=all"],["GET","https://k01.example/chat"],["POST","https://k01.example/chat"],["GET","https://k01.example/agent/task-controls/capabilities"],["GET","https://k01.example/agent/tasks/fixture/control"],["GET","https://k01.example/agent/tasks/fixture/dependency-candidates"],["POST","https://k01.example/agent/tasks/fixture/dependencies"],["POST","https://k01.example/agent/tasks/fixture/control"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
     handlers.fetch({request:{method,url},respondWith:()=>{intercepted=true;}});
@@ -61,7 +62,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26"]);
 });
 
 class Element {
@@ -149,7 +150,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -870,4 +871,46 @@ test("malformed AGENT observation hides stale metadata and disables actions, no 
   assert.equal(f.elements.get("#agentRun").disabled,true);
   f.elements.get("#agentRun").handlers.click();await tick();
   assert.ok(!f.requests.some(x=>x.url.startsWith("/agent/tasks")||x.url==="/agent/reminders"));
+});
+
+test("terminal events panel is explicit, never polls, and late responses cannot repopulate after navigation",async()=>{
+  const pending=[];
+  const f=browserFixture({agentOverride:(url,opts)=>{
+    if(url.startsWith("/agent/notifications/page?"))return new Promise(resolve=>pending.push({url,opts,resolve}));
+  }});
+  await f.windowEvents.load();await tick();f.nav[3].handlers.click();await tick();await tick();
+  assert.equal(pending.length,0);
+  assert.equal(f.elements.get("#notificationOpen").disabled,false);
+  f.elements.get("#notificationOpen").handlers.click();await tick();
+  assert.equal(pending.length,1);
+  assert.ok(pending[0].url.endsWith("filter=all"));
+  assert.equal(pending[0].opts.method,undefined);
+  assert.equal(pending[0].opts.cache,"no-store");
+  assert.equal(pending[0].opts.redirect,"error");
+  assert.equal(f.elements.get("#agentRun").disabled,true);
+  f.nav[0].handlers.click();
+  assert.equal(pending[0].opts.signal.aborted,true);
+  pending[0].resolve(new Response(JSON.stringify({secret:"must not reappear"}),{headers:{"Content-Type":"application/json"}}));await tick();
+  assert.equal(f.elements.get("#notificationPanel").hidden,true);
+  assert.equal(f.elements.get("#notificationItems").children.length,0);
+  assert.equal(f.elements.get("#notificationObserved").textContent,"");
+  f.nav[3].handlers.click();await tick();await tick();
+  assert.equal(pending.length,1);
+  assert.equal(f.elements.get("#notificationPanel").hidden,true);
+  assert.ok(!f.requests.some(x=>x.url.startsWith("/agent/notifications")&&x.options.method));
+});
+
+test("terminal observation error does not imply unread, delivery or fallback and remains manual refresh only",async()=>{
+  const f=browserFixture({agentOverride:(url)=>{
+    if(url.startsWith("/agent/notifications/page?"))return new Response(JSON.stringify({detail:"private input"}),{status:503,headers:{"Content-Type":"application/json"}});
+  }});
+  await f.windowEvents.load();await tick();f.nav[3].handlers.click();await tick();await tick();
+  f.elements.get("#notificationOpen").handlers.click();await tick();await tick();
+  assert.match(f.elements.get("#notificationStatus").textContent,/недоступны/);
+  assert.equal(f.elements.get("#notificationItems").children.length,0);
+  assert.equal(f.elements.get("#notificationPagination").hidden,true);
+  assert.equal(f.requests.filter(x=>x.url.startsWith("/agent/notifications")).length,1);
+  assert.ok(!f.requests.some(x=>x.url==="/agent/tasks"));
+  f.elements.get("#notificationRefresh").handlers.click();await tick();await tick();
+  assert.equal(f.requests.filter(x=>x.url.startsWith("/agent/notifications")).length,2);
 });

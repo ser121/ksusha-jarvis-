@@ -2,6 +2,7 @@
 import ipaddress
 import http.client
 import json
+import re
 from typing import Protocol
 import urllib.error
 import urllib.parse
@@ -21,6 +22,10 @@ class ProviderConfigurationError(ProviderError):
 
 class ProviderTimeout(ProviderError):
     status_code = 504
+
+
+class ProviderInputError(ProviderError):
+    status_code = 422
 
 
 class ChatProvider(Protocol):
@@ -75,12 +80,18 @@ class OpenAICompatibleProvider:
         self.timeout = timeout
         self._opener = urllib.request.build_opener(_NoRedirect())
 
-    def complete(self, messages: list[dict], *, temperature: float = 0.7) -> str:
+    def _headers(self) -> dict:
+        return {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
+
+    def _body(self, messages: list[dict], temperature: float) -> bytes:
         payload = {"model": self.model, "messages": messages, "temperature": temperature}
+        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+    def complete(self, messages: list[dict], *, temperature: float = 0.7) -> str:
         req = urllib.request.Request(
             self.endpoint,
-            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-            headers={"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"},
+            data=self._body(messages, temperature),
+            headers=self._headers(),
             method="POST",
         )
         try:
@@ -111,3 +122,66 @@ class OpenAICompatibleProvider:
         except (KeyError, IndexError, TypeError, ValueError, UnicodeDecodeError):
             raise ProviderError("Invalid response from AI provider") from None
         return answer
+
+
+YANDEX_PAYG_URL = "https://ai.api.cloud.yandex.net/v1"
+YANDEX_SUBSCRIPTION_URL = "https://apps.ai.api.cloud.yandex.net/v1"
+YANDEX_PROVIDER_MODES = {"yandex_payg", "yandex_subscription"}
+MAX_YANDEX_REQUEST_BYTES = 64 * 1024
+MAX_YANDEX_OUTPUT_TOKENS = 512
+
+
+class YandexChatProvider(OpenAICompatibleProvider):
+    """Fixed-endpoint, explicitly selected billing mode; no cross-mode fallback."""
+
+    def __init__(self, mode: str, folder: str, model: str, credential: str, *,
+                 base_url: str = "", allow_payg: bool = False):
+        if mode not in YANDEX_PROVIDER_MODES:
+            raise ProviderConfigurationError("Invalid Yandex provider mode")
+        if mode == "yandex_payg" and allow_payg is not True:
+            raise ProviderConfigurationError("Yandex pay-as-you-go is not explicitly enabled")
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", folder):
+            raise ProviderConfigurationError("Invalid Yandex project configuration")
+        if not re.fullmatch(r"gpt://" + re.escape(folder) + r"/[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}", model) or "//" in model[len("gpt://"):]:
+            raise ProviderConfigurationError("Yandex model must use the configured folder")
+        if not isinstance(credential, str) or not re.fullmatch(r"[!-~]{1,8192}", credential):
+            raise ProviderConfigurationError("Invalid Yandex credential configuration")
+        endpoint = YANDEX_PAYG_URL if mode == "yandex_payg" else YANDEX_SUBSCRIPTION_URL
+        # A stale config from another billing mode fails closed, not redirects.
+        if base_url not in ("", endpoint, endpoint + "/"):
+            raise ProviderConfigurationError("Yandex endpoint does not match the selected billing mode")
+        super().__init__(endpoint, credential, model)
+        self.mode = mode
+        self.folder = folder
+        # Do not silently use HTTP(S)_PROXY environment credentials/paths.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+    def _headers(self) -> dict:
+        scheme = "Api-Key" if self.mode == "yandex_payg" else "Bearer"
+        return {"Content-Type": "application/json",
+                "Authorization": f"{scheme} {self._api_key}",
+                "OpenAI-Project": self.folder,
+                "x-data-logging-enabled": "false"}
+
+    def _body(self, messages: list[dict], temperature: float) -> bytes:
+        try:
+            raw = json.dumps({"model": self.model, "messages": messages, "temperature": temperature,
+                              "max_tokens": MAX_YANDEX_OUTPUT_TOKENS, "stream": False},
+                             ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (ValueError, TypeError, RecursionError):
+            raise ProviderInputError("Invalid model request") from None
+        if len(raw) > MAX_YANDEX_REQUEST_BYTES:
+            raise ProviderInputError("Model request is too large; shorten the conversation")
+        return raw
+
+
+def create_chat_provider(mode: str, base_url: str, api_key: str, model: str, *,
+                         yandex_folder: str = "", yandex_iam_token: str = "",
+                         allow_yandex_payg: bool = False) -> ChatProvider:
+    if mode == "openai_compatible":
+        return OpenAICompatibleProvider(base_url, api_key, model)
+    if mode in YANDEX_PROVIDER_MODES:
+        credential = api_key if mode == "yandex_payg" else yandex_iam_token
+        return YandexChatProvider(mode, yandex_folder, model, credential,
+                                  base_url=base_url, allow_payg=allow_yandex_payg)
+    raise ProviderConfigurationError("Unknown AI provider mode")

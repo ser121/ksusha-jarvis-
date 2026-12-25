@@ -273,3 +273,30 @@ memory.search_count после пересоздания контейнера.
 Локально: 180/180 Python (новый regression smoke), 21/21 JS.
 Проверены bash syntax, Python compileall, документация и diff.
 Полный CI/Docker по новому SHA запрашивается отдельно.
+
+
+[PR #27](https://github.com/ser121/ksusha-jarvis-/pull/27), commit `4bf5204`:
+[CI #123](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731225215) и
+[Docker #8](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911)
+success — 180 Python, 21 JS, smoke before/after, archive reload и checksum;
+artifact 17827351137, 55823173 bytes, ZIP SHA256
+451f09e6e8dc51a138ad94c20a6eb9f5b447743c583fd8f43d0eb7604e4f3349.
+Main и VPS без изменений. Предупреждение CI: Node 20 actions сейчас
+выполняются на Node 24, планово проверить новые pinned actions.
+
+## CORE — подготовка Yandex AI Studio
+
+Сверена официальная документация (Completions, auth, billing,
+модели, data logging). Внимание: имеющаяся подписка не покрывает
+обычный PAYG endpoint. Добавлены отдельные yandex_subscription
+(IAM, apps endpoint) и yandex_payg (API-Key, отдельный явный флаг).
+Фиксированный HTTPS host/project/model, no redirect/retry/fallback,
+logging opt-out, не используется environment proxy, память выключена
+для передачи по умолчанию, отдельный opt-in, лимит 64 KiB/512 tokens.
+Generic адаптер совместим. Health проверяет только локальную
+конфигурацию, не вызывает API. Сравнение вариантов, пример расчёта
+и точные действия владельца в CORE_RUSSIA.md. Все проверки mocked,
+не совершалось внешних или платных запросов.
+
+Локально: 186/186 Python (6 новых mock/regression), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.

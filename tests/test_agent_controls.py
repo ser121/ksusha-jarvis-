@@ -194,7 +194,7 @@ class AgentControlTests(unittest.TestCase):
         self.assertEqual(fingerprint(self.legacy),self.original)
 
 
-    def test_existing_http_and_explicit_runner_honor_staged_control_without_new_mutation_route(self):
+    def test_existing_http_and_explicit_runner_honor_confirmed_staged_control(self):
         from test_http_integration import env_for, local_api, request
         self.update(self.seed,2,True)
         with local_api(env_for(self.root, AGENT_DB_PATH=str(self.v2))) as port:
@@ -205,9 +205,13 @@ class AgentControlTests(unittest.TestCase):
             self.assertEqual(request(port,"/agent/tasks/run-one",method="POST")[2],{"status":"idle"})
             self.assertEqual(request(port,"/agent/tasks",method="POST",
                 body={"tool":"clock.now","arguments":{},"priority":2})[0],422)
-            self.assertEqual(request(port,"/agent/tasks/"+self.seed["id"]+"/control",method="POST",
-                body={"priority":0,"paused":False,"expected_revision":1,"confirm":True})[0],404)
-            self.q.set_control(self.seed["id"],priority=1,paused=False,expected_revision=1,confirm=True)
+            url="/agent/tasks/"+self.seed["id"]+"/control"
+            body={"priority":1,"paused":False,"expected_revision":1,"confirm":True}
+            self.assertEqual(request(port,url,method="POST",body=body,auth=False)[0],401)
+            self.assertEqual(request(port,url,method="POST",body={**body,"expected_revision":0})[0],409)
+            self.assertEqual(self.q.get(self.seed["id"])["control_revision"],1)
+            code,_,meta=request(port,url,method="POST",body=body)
+            self.assertEqual((code,meta["priority"],meta["paused"],meta["control_revision"]),(200,1,False,2))
             result=request(port,"/agent/tasks/run-one",method="POST")[2]
             self.assertEqual((result["id"],result["status"],result["control_revision"]),(self.seed["id"],"succeeded",2))
         self.assertEqual(fingerprint(self.legacy),self.original)

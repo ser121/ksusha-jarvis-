@@ -1,7 +1,7 @@
 # AGENT — приоритеты, пауза и возобновление (staged v2)
 
-Первый этап storage/claim; пользовательский интерфейс, отдельный HTTP control
-endpoint и граф зависимостей **ещё не реализованы**. Никакого фонового сервиса
+Storage/claim v2; позднее добавлены [v3 зависимости](AGENT_DEPENDENCIES.md)
+и [закрытый HTTP control](AGENT_CONTROL_HTTP.md); PWA UI отдельно. Никакого фонового сервиса
 при импорте/старте, нового инструмента, shell, сети, провайдера или действий
 на VPS.
 
@@ -42,7 +42,7 @@ migration; проверяется структура до и после. Ста�
   очереди. Claim и control изменения эксклюзивны на SQLite BEGIN IMMEDIATE.
 - Public HTTP не принимает priority/paused как неожиданные поля schedule.
   Существующий owner-only list и run-one показывают/учитывают staged
-  metadata; отдельного mutation маршрута нет. Локальные тесты используют
+  metadata; отдельный [HTTP mutation route](AGENT_CONTROL_HTTP.md) готов в последующей ветке. Локальные тесты используют
   только synthetic data и старые разрешённые read-only инструменты.
 
 ## Резервное восстановление
@@ -57,7 +57,7 @@ manifest не может скрыть v2. Restore в новый каталог �
 Синтетические проверки: исходные байты, отказы/пауза/возобновление,
 конкурентный claim/CAS, просрочка, reminder, старый worker не пишет,
 повреждения и exact backup/restore. Docker этой ветки, live migration,
-зависимости и UI предстоит проверить отдельно.
+зависимости и HTTP проверены в последующих ветках, UI отдельно.
 
 Следующий отдельный этап — [AGENT staged v3 dependencies](AGENT_DEPENDENCIES.md).
 Priority/pause v2 и старые backups сохраняют совместимость.

@@ -49,7 +49,7 @@ fixture digest match и archive verifier. Интеграция **4/5 = 80%** д�
 offline verification, (5) реальный e2e выбранной модели, голоса,
 клиента/3D на iPhone. Каждый пройденный gate — 20%.
 Не суммировать пройденные тесты разных коммитов. Последний реально
-проверенный Docker #53 включает #49–52, но не новый v4 storage.
+проверенный Docker #57 включает v4 storage/HTTP/PWA и exact restore; AGENT v2/v3 после него не подтверждены Docker.
 До нового exact candidate CI/Docker новые ворота не считаются пройденными.
 
 Установленная система: **не измерена**. Из старой истории известны
@@ -67,12 +67,12 @@ real provider/voice, real phone e2e. Это не означает, что ста
 |---|---:|---|
 | CORE | **80%** | 1 сменяемый адаптер и named провайдеры; 1 mock/loopback HTTP contract, timeout/limits; 1 отбор подтверждённого контекста MEMORY; ½ долговременная личность и контекст в длинном диалоге; ½ выбранная реально доступная модель/локальное inference и перенос личности между провайдерами |
 | MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, и staged v4 attachment storage, и закрытый HTTP, и attachment PWA на synthetic Chromium, но нет full on-device/real-files verification |
-| AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, но нет полного pause/resume/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика, priority/dependency planner |
+| AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, staged v2/v3 pause/resume/priority/dependency CAS и закрытый HTTP есть, но нет полного PWA/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика и автоматического планирования цепочек |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
 | VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
 | SECURITY | **80%** | 1 owner token/cookie и revoke; 1 auth/owner scope и no-store; 1 rate/byte limits и no redirects/private cleanup; ½ secure-by-default config, но live HTTPS/proxy/secret store не проверены; ½ pinning и safe rollback, passkeys/Face ID/dependency audit и fine-grained permissions не готовы |
 | INTERFACE | **80%** | 1 owner PWA и пять разделов, nav fix; 1 real MEMORY search/review/exact edit; 1 чат, очередь, explicit voice UI; ½ 3 graphics modes, neutral avatar and memory WebGL, нет финальных 3D assets; ½ mobile Chromium layouts/fallback, iPhone/Safari/VoiceOver не проверены |
-| SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #53, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
+| SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #57, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
 | AVATAR | **40%** | 1 утверждённые эталон/архитектура/ТЗ; ½ narrow offline GLB preflight, нет полного Khronos intake; ½ neutral CSS/GLB WebGL orbit/immersive/state, нет rigged realistic renderer; 0 rigged model, emotions/body/animation; 0 Russian viseme timing и iPhone asset runtime |
 | NEURAL | **70%** | 1 actual categories/counts/ranked highlight/list fallback; 1 actual local procedural 3D mesh, orbit/pinch/pulses; ½ area focus → scoped реальный путь и editor, нет визуальных 3D узлов вложенных папок/files; ½ bounded growth from counts, подтверждённые links/CRUD есть в v3 API/PWA, нет фактической 3D graph integration; ½ reduced motion/visibility budget/WebGL context fallback/Chromium, нет финальной анатомии и mobile battery/Safari measurements |
 | VIRTUAL ENVIRONMENT | **40%** | 1 архитектура scene/lighting/fallback; ½ тестовый CSS room toggle; ½ home→immersive chat переход, не общий AVATAR/MEMORY/WORK shell; 0 утверждённое объёмное окружение; 0 user-editable scene/real mobile performance |
@@ -84,21 +84,21 @@ real provider/voice, real phone e2e. Это не означает, что ста
 
 ## Интеграция по модулям: проверенная основа и открытые задачи
 
-| Модуль | Проверенная база #53 | Что требуется дальше |
+| Модуль | Проверенная база #57, затем CI #59 | Что требуется дальше |
 |---|---|---|
 | CORE | Mock HTTP/loopback, отключённый без ключа | Реальная модель/регион и независимость |
-| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | v4 exact Docker и реальный iPhone, полная пользовательская память |
-| AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner | Длительный worker, pause/resume, dependencies |
+| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI, v3 links и v4 attachment exact Docker | реальный iPhone, полная пользовательская память |
+| AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner; v2/v3 staged controls/DAG CI | Длительный worker, PWA controls и exact Docker AGENT v2/v3 |
 | TOOLS | Три read-only tool и отказ неподдерживаемым | Расширение инструментов, granular policy |
 | VOICE | Mock STT/TTS, speaker routing policy и UI, disabled by default | Реальный русский голос/микрофон |
 | SECURITY | Auth/owner scope, revoke/no-store, mock | Реальный HTTPS/Face ID |
-| INTERFACE | Node mock/real Chromium 3 viewport sizes, folder CRUD + reminders | #53 Docker: 18 exact assets; Safari iPhone |
-| SERVER | #53 Docker, v1/v2/v3 staged synthetic recovery | Новый точный образ, smoke/reload/manifest, согласованный rollout |
+| INTERFACE | Node mock/real Chromium 3 viewport sizes, folder CRUD + reminders | #57 Docker: 19 exact assets; Safari iPhone |
+| SERVER | #57 Docker, v1/v2/v3/v4 staged synthetic recovery | Новый точный образ, smoke/reload/manifest, согласованный rollout |
 | AVATAR | Neutral CSS и #49 bundled GLB WebGL, Chromium | Полноценный rigged GLB/render/lipsync |
 | NEURAL | Real Chromium software WebGL synthetic, pulse/touch/fallback | Физическое устройство/визуальный граф links/files |
 | VIRTUAL ENVIRONMENT | Neutral CSS room и immersive | Итоговая сцена и переходы |
 
-Последний Docker #53 (ссылки выше) использовал синтетический isolated runner.
+Последний Docker #57 (ссылки ниже) использовал синтетический isolated runner.
 Новый интеграционный PR будет проверять точный head без обращения к VPS.
 
 ## Что требует участия владельца
@@ -132,3 +132,13 @@ v1–3 source fingerprints unchanged. Интеграция для #57 4/5=80%, l
 296 Python +107 JS=403. AGENT v2 priority/pause CAS synthetic verified.
 Новый v3 DAG storage/claim и MEMORY v4+AGENT v3 synthetic recovery
 подготовлены; отдельные API/UI и exact Docker остаются. Live неизвестна.
+
+[PR #59](https://github.com/ser121/ksusha-jarvis-/pull/59)
+f95b35c81d777194b3128cbc606e89da16d2a941,
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51791205799),
+307 Python +107 JS=414, 19 exact assets. Staged DAG, format4 manifest,
+exact synthetic MEMORY v4+AGENT v3 backup/restore. Docker самого #59 не
+проводился. Следующая ветка добавляет строгие owner-only control HTTP и
+metadata page. Шкала 69,1% — рубрика по проверенным критериям выше;
+AGENT всё ещё не имеет полного UI/отчёта/постоянного worker, поэтому
+частичные критерии не повышены до 1. Установленная система не измерена.

@@ -28,6 +28,9 @@ from memory.attachment_schema import MAX_ATTACHMENT_BYTES, MAX_OWNER_BYTES, MAX_
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from agent.tools import MAX_REMINDER_CHARS
+from agent.tasks import ControlConflict, ControlUnavailable
+from agent.queue_schema import MAX_REVISION, PRIORITY_MAX
+from agent.dependency_graph import canonical_id, MAX_PREDECESSORS
 from voice.service import AudioSample, VoiceService, VoiceUnavailable
 from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHARS, MAX_TTS_AUDIO_BYTES
 from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
@@ -1169,6 +1172,124 @@ def get_agent_store():
         return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH)
     except ValueError:
         raise HTTPException(status_code=503, detail="Invalid AGENT storage configuration") from None
+
+
+# Explicit metadata-only queue controls. No live schema migration and no runner.
+MAX_CONTROL_REQUEST_BYTES = 4096
+CONTROL_REQUEST_TIMEOUT_SECONDS = 15
+
+
+class AgentControlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    priority: int = Field(ge=0, le=PRIORITY_MAX)
+    paused: StrictBool
+    expected_revision: int = Field(ge=0, lt=MAX_REVISION)
+    confirm: StrictBool
+
+
+class AgentDependenciesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    predecessor_ids: list[str] = Field(max_length=MAX_PREDECESSORS)
+    expected_revision: int = Field(ge=0, lt=MAX_REVISION)
+    confirm: StrictBool
+
+
+def check_control_id(task_id):
+    if not canonical_id(task_id):
+        raise HTTPException(status_code=422,detail="Invalid task ID")
+
+
+async def read_control_json(request, model):
+    if request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json":
+        raise HTTPException(status_code=415,detail="Expected application/json")
+    if request.headers.get("content-encoding","identity").strip().lower()!="identity":
+        raise HTTPException(status_code=415,detail="Unsupported content encoding")
+    declared=request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isascii() or not declared.isdecimal() or len(declared)>10:
+            raise HTTPException(status_code=400,detail="Invalid content length")
+        if int(declared)>MAX_CONTROL_REQUEST_BYTES:
+            raise HTTPException(status_code=413,detail="Task control request too large")
+    body=bytearray()
+    try:
+        async with asyncio.timeout(CONTROL_REQUEST_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body)+len(chunk)>MAX_CONTROL_REQUEST_BYTES:
+                    raise HTTPException(status_code=413,detail="Task control request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408,detail="Task control request timed out") from None
+    try:
+        data=model.model_validate(strict_json_loads(body.decode("utf-8",errors="strict")))
+    except (ValueError,TypeError,RecursionError):
+        raise HTTPException(status_code=422,detail="Invalid task control request") from None
+    if data.confirm is not True:
+        raise HTTPException(status_code=422,detail="Explicit task control confirmation required")
+    return data
+
+
+@contextmanager
+def control_storage_errors():
+    try:
+        yield
+    except (ControlUnavailable,OSError,sqlite3.Error):
+        raise HTTPException(status_code=503,detail="Task controls unavailable or staged schema required") from None
+    except ControlConflict:
+        raise HTTPException(status_code=409,detail="Task control conflict; refresh and review") from None
+    except KeyError:
+        raise HTTPException(status_code=404,detail="Task not found") from None
+    except (ValueError,TypeError,OverflowError,RecursionError):
+        raise HTTPException(status_code=422,detail="Invalid task control request") from None
+
+
+@app.get("/agent/task-controls/capabilities",dependencies=[Depends(require_api_token)])
+def agent_control_capabilities():
+    with control_storage_errors():
+        return get_agent_store().control_capabilities()
+
+
+@app.get("/agent/tasks/{task_id}/control",dependencies=[Depends(require_api_token)])
+def agent_control_metadata(task_id:str):
+    check_control_id(task_id)
+    with control_storage_errors():
+        return get_agent_store().control_metadata(task_id)
+
+
+@app.get("/agent/tasks/{task_id}/dependency-candidates",dependencies=[Depends(require_api_token)])
+def agent_dependency_candidates(task_id:str,request:Request):
+    check_control_id(task_id)
+    pairs=request.query_params.multi_items()
+    if len(pairs)>1 or any(key!="after" or not canonical_id(value) for key,value in pairs):
+        raise HTTPException(status_code=422,detail="Invalid task candidate cursor")
+    with control_storage_errors():
+        return get_agent_store().dependency_candidates(task_id,pairs[0][1] if pairs else None)
+
+
+def apply_agent_control(task_id,data):
+    with control_storage_errors():
+        return get_agent_store().set_control(task_id,**data.model_dump(),metadata_only=True)
+
+
+@app.post("/agent/tasks/{task_id}/control",dependencies=[Depends(require_api_token)])
+async def update_agent_control(task_id:str,request:Request):
+    check_control_id(task_id)
+    data=await read_control_json(request,AgentControlRequest)
+    return await run_in_threadpool(apply_agent_control,task_id,data)
+
+
+def apply_agent_dependencies(task_id,data):
+    with control_storage_errors():
+        return get_agent_store().set_dependencies(task_id,**data.model_dump(),metadata_only=True)
+
+
+@app.post("/agent/tasks/{task_id}/dependencies",dependencies=[Depends(require_api_token)])
+async def update_agent_dependencies(task_id:str,request:Request):
+    check_control_id(task_id)
+    data=await read_control_json(request,AgentDependenciesRequest)
+    if (not all(canonical_id(p) for p in data.predecessor_ids) or
+            len(set(data.predecessor_ids))!=len(data.predecessor_ids) or task_id in data.predecessor_ids):
+        raise HTTPException(status_code=422,detail="Invalid predecessor IDs")
+    return await run_in_threadpool(apply_agent_dependencies,task_id,data)
 
 
 @app.get("/agent/tools", dependencies=[Depends(require_api_token)])

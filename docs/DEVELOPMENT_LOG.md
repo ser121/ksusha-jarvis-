@@ -927,3 +927,19 @@ fail closed, concurrent resume/CAS/claim и corrupt graph проверены.
 revision. Actual HTTP list/run-one synthetic тесты без нового mutation
 route; manifest format4 для AGENT v3 и точный MEMORY v4+AGENT v3 restore,
 старые форматы 1–3. UI/API mutation и Docker exact head отдельно.
+
+## AGENT — защищённый HTTP управления существующими задачами
+
+[PR #59](https://github.com/ser121/ksusha-jarvis-/pull/59) exact
+f95b35c81d777194b3128cbc606e89da16d2a941:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51791205799),
+307 Python +107 JS=414. Последняя точная Docker сборка пока #57.
+
+Новая ветка: [контракт](AGENT_CONTROL_HTTP.md) capabilities для v0/v2/v3,
+metadata-only GET, 20 candidate records/cursor и exact paused target
+revision, strict 4KiB UTF-8 JSON confirm CAS для priority/pause/dependencies,
+auth-before-body, timeout, no-store, sanitized errors. Никаких аргументов,
+результатов или чужих данных в ответе. Ошибки stored schema/graph/payload
+и stale/no-op/cycle отклоняются; отдельное resume, без запуска worker.
+Исходные synthetic v0/v2 остаются byte-identical; loopback token/cookie,
+race и blocked/ready, rollback и bounds. PWA и Docker следующими.

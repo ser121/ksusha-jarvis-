@@ -239,3 +239,27 @@ offline verifier сохраняет поддержку форматов 1–3. �
 разрешения на установку, сканирования вредоносного содержимого, проверки
 iPhone Safari или реальных файлов. Кандидат и exact GitHub Docker result
 фиксируются отдельно, рабочий сервер не затрагивается.
+
+## Кандидат AGENT v0/v2/v3 + MEMORY v4 (artifact manifest format 5)
+
+После предыдущих MEMORY v1–v4 smoke, в том же одноразовом volume:
+legacy AGENT v0 capabilities и отказ control/dependencies без записи;
+explicit staging v2 copy, priority/pause CAS, dependency unavailable,
+recreate, memory v4+AGENT v2 bundle format 3 и boot отдельного restore
+со свежим session DB; из оригинального v2 explicit staging v3.
+Синтетический interrupted fixture — только claim, ни одного реального
+worker/tool; owner HTTP exact claim и explicit worker-stopped confirmation
+для failed, без повторного запуска. Две due задачи, separate pause,
+dependency CAS/cycle refusal, explicit resume и run-one в правильном
+порядке, blocked failed/cancelled отдельно и вместе. Exact queue metadata
+и digest до/после recreate и при независимом MEMORY v4+AGENT v3
+bundle format 4 boot. Fingerprints оригиналов v0/v2/v3 и MEMORY v4
+не меняются. Для сравнения MEMORY при меняющемся AGENT выделен отдельный
+read-only memory-only digest; исторический v3/v4 digest с legacy AGENT
+не ослаблен. Health ждать до login; мутации не повторять.
+
+Artifact manifest format 5 имеет семь дополнительных точных checks,
+верификатор принимает старые форматы 1–4 с их собственными checksets.
+Это иной manifest, чем MEMORY bundle format 4. Docker candidate/checksum
+не разрешает deploy. Результат exact CI фиксировать отдельно, без
+реального VPS/данных/прав/платежей.

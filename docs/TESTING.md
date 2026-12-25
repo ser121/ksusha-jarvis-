@@ -92,3 +92,9 @@ v0/v2/v3 synthetic loopback, three mobile layouts for v3, exact candidate
 page/target/revision, four explicit confirmed CAS, separate resume and
 run-one predecessor gate, stale/ambiguous refusal, cleanup on nav/hidden/logout.
 SW v24 static asset check; no private API caching.
+
+Integrated AGENT staged v0/v2/v3: expanded local actual loopback
+`tests/test_release_smoke.py`, v2/v3 recreate & independent MEMORY v4 + AGENT
+restore boot, exact source fingerprints and digest; synthetic interrupted
+claim, owner resolution, failed/cancelled block, distinct resume/run-one.
+Release manifest format5 strict legacy sets in test_candidate_verifier.py.

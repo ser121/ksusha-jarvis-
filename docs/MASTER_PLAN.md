@@ -393,3 +393,16 @@ opaque storage, quota/digest/CAS/backup. HTTP/PWA и exact Docker v4 далее;
 MEMORY v4: [закрытый HTTP attachment API](MEMORY_ATTACHMENTS.md), PWA picker и exact Docker v4 далее.
 
 MEMORY v4: [PWA attachment editor](MEMORY_ATTACHMENTS.md) — confirmed picker, verified download, CAS archive/restore; следующий этап exact Docker v4 и проверка физического iPhone.
+
+## 25.12 после #62: очередность по фактическому аудиту
+См. [полный аудит](MODULE_AUDIT_2026-12-25.md). Интеграционный Docker
+кандидат: MEMORY v4 и AGENT v0→2→3 explicit staging, отдельное восстановление.
+Перед реальным CORE/PAYG — обязательный fail-closed generic remote
+consent, bounded chat/history/context и provider request/token bounds.
+Затем отдельный безопасный постоянный локальный worker с single instance
+lock, heartbeat/status/report, restart без retry running, distinct
+success/failure/idle, queue metadata pagination и quota. OS notifications
+только после согласованного HTTPS staging и отдельного разрешения.
+Параллельно нейтральный rig/morph/viseme, визуальный граф реальных записей,
+мобильные тесты. Реальные VPS, provider и final avatar — отдельно, без
+расширения доступа, оплаты или main merge.

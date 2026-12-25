@@ -57,9 +57,10 @@ def refuse_old(port, version):
     print(f"K-01 v{version} attachments unavailable without explicit staging: OK")
 
 
-def smoke_v4(port, phase):
+def smoke_v4(port, phase, *, include_agent=True):
     require(phase in ("before","after","restored"),"v4 phase")
-    previous = smoke_v3(port,"after",schema_version=4)
+    require(include_agent or phase=="after","memory-only v4 regression must be read-only")
+    previous = smoke_v3(port,"after",schema_version=4,include_agent=include_agent)
     cookie=login(port)
     capability(port,cookie,True)
     _, page=expect_json(port,"/v2/memory/page?folder=people&limit=20",200,cookie=cookie)
@@ -143,7 +144,7 @@ def smoke_v4(port, phase):
         print("K-01 v4 recovered archive exact PNG bytes after explicit restore: OK")
     expect_json(port,"/auth/session",200,method="DELETE",cookie=cookie)
     expect_json(port,ROUTE+"/capabilities",401,cookie=cookie)
-    print("K-01 v4 exact fixture digest: "+digest)
+    print(("K-01 v4 exact fixture digest: " if include_agent else "K-01 v4 exact memory-only fixture digest: ")+digest)
     print(f"K-01 v4 attachment loopback smoke ({phase}): OK")
     return digest
 
@@ -159,7 +160,7 @@ def main():
     if args.legacy:
         refuse_old(args.port,args.legacy)
     else:
-        smoke_v4(args.port,args.phase)
+        smoke_v4(args.port,args.phase,include_agent=not args.memory_only)
 
 
 if __name__=="__main__":

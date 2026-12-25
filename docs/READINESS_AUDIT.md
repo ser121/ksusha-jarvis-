@@ -70,15 +70,15 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, staged v2/v3 pause/resume/priority/dependency CAS, закрытый HTTP и PWA на Chromium есть, но нет полного отчёта и мониторинга; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика и автоматического планирования цепочек |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
 | VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent, исправление #61 и реальный synthetic Chromium playback; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
-| SECURITY | **80%** | 1 owner token/cookie и revoke; 1 auth/owner scope и no-store; 1 rate/byte limits и no redirects/private cleanup; ½ secure-by-default config, но live HTTPS/proxy/secret store не проверены; ½ pinning и safe rollback, passkeys/Face ID/dependency audit и fine-grained permissions не готовы |
+| SECURITY | **70%** | 1 owner token/cookie и revoke; 1 auth/owner scope и no-store; ½ rate/byte limits и no redirects/private cleanup (неполный chat/provider request bound и generic memory-sharing opt-in, см. отдельный аудит); ½ secure-by-default config, но live HTTPS/proxy/secret store не проверены; ½ pinning и safe rollback, passkeys/Face ID/dependency audit и fine-grained permissions не готовы |
 | INTERFACE | **80%** | 1 owner PWA и пять разделов, nav fix; 1 real MEMORY search/review/exact edit; 1 чат, очередь, explicit voice UI; ½ 3 graphics modes, neutral avatar and memory WebGL, нет финальных 3D assets; ½ mobile Chromium layouts/fallback, iPhone/Safari/VoiceOver не проверены |
 | SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #57, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
 | AVATAR | **40%** | 1 утверждённые эталон/архитектура/ТЗ; ½ narrow offline GLB preflight, нет полного Khronos intake; ½ neutral CSS/GLB WebGL orbit/immersive/state, нет rigged realistic renderer; 0 rigged model, emotions/body/animation; 0 Russian viseme timing и iPhone asset runtime |
 | NEURAL | **70%** | 1 actual categories/counts/ranked highlight/list fallback; 1 actual local procedural 3D mesh, orbit/pinch/pulses; ½ area focus → scoped реальный путь и editor, нет визуальных 3D узлов вложенных папок/files; ½ bounded growth from counts, подтверждённые links/CRUD есть в v3 API/PWA, нет фактической 3D graph integration; ½ reduced motion/visibility budget/WebGL context fallback/Chromium, нет финальной анатомии и mobile battery/Safari measurements |
 | VIRTUAL ENVIRONMENT | **40%** | 1 архитектура scene/lighting/fallback; ½ тестовый CSS room toggle; ½ home→immersive chat переход, не общий AVATAR/MEMORY/WORK shell; 0 утверждённое объёмное окружение; 0 user-editable scene/real mobile performance |
 
-**Итого по коду: 760/1100 = 69,1%** при равном весе 11 направлений.
-На той же шкале предыдущий #42: 750/1100 (68,2%); прирост — частичный критерий AGENT bounded runner/reminders. Это не готовность к эксплуатации и не подтверждение независимости
+**Итого по коду: 750/1100 = 68,2%** при равном весе 11 направлений.
+Историческая оценка 760/1100 (69,1%) скорректирована после [аудита #62](MODULE_AUDIT_2026-12-25.md): общий критерий bounds/приватности SECURITY оценён ½ вместо 1. Это исправление оценки, не регрессия новой сборки. Это не готовность к эксплуатации и не подтверждение независимости
 от ChatGPT. Реальные CORE/VOICE, доступ к истории и полная безопасность
 зависят от отдельного согласования.
 
@@ -154,7 +154,11 @@ strict bounded candidate scope, CAS, auth and legacy refusal.
 316 Python +108 JS, 19 exact assets. Native Window timer recording fix,
 actual Chromium 3 sizes synthetic recording/decoded+played preview, cleanup,
 zero voice/chat POST. Last Docker #57; all later candidates CI only.
-Следующий [PWA controls](AGENT_CONTROLS_PWA.md) проверен на трёх размерах:
+[PR #62](https://github.com/ser121/ksusha-jarvis-/pull/62) dcee7a9d8ccba99de90d007d6481877d267edf7e,
+[CI success 432](https://github.com/ser121/ksusha-jarvis-/actions/runs/51798910676), 316 Python +116 JS, 20 assets.
+[PWA controls](AGENT_CONTROLS_PWA.md) проверен на трёх размерах:
 distinct pause/dependency/priority/resume and explicit run-one gate.
 AGENT частичные критерии пока остаются ½: нет полного report/monitor
 и постоянного планировщика. Поэтому общая рубрика не повышена механически.
+
+Строгий аудит всех 11 направлений и приоритетные блокеры: [25.12.2026](MODULE_AUDIT_2026-12-25.md).

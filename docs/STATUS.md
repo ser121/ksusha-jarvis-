@@ -17,7 +17,10 @@ owner-only HTTP controls. [PR #61](https://github.com/ser121/ksusha-jarvis-/pull
 9a672e5d74607cd2e079e8c1b1f7b764823c75f8,
 [CI success 424](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795562626):
 исправлен native timer записи в Chromium; фактический synthetic browser smoke
-3 размеров. Следующая ветка — [PWA controls](AGENT_CONTROLS_PWA.md).
+3 размеров. [PR #62](https://github.com/ser121/ksusha-jarvis-/pull/62), dcee7a9d8ccba99de90d007d6481877d267edf7e,
+[CI 432](https://github.com/ser121/ksusha-jarvis-/actions/runs/51798910676), 20 assets — [PWA controls](AGENT_CONTROLS_PWA.md).
+Новый integrated candidate добавляет staged AGENT v0/v2/v3 Docker/recovery;
+до exact CI результат не утверждается. [Аудит модулей](MODULE_AUDIT_2026-12-25.md): 68,2% строгая оценка кода.
 Установленная система и физический iPhone не измерены.
 
 ## Модули

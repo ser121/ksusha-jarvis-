@@ -979,3 +979,20 @@ clear/abort. SW v24 и 20 exact runtime assets. Actual Chromium synthetic
 v0/v2/v3, 3 mobile sizes, four CAS then 2 explicit runs predecessor → target,
 draft cleanup и source unchanged. Новый exact Docker и physical iPhone
 отдельно; live changes отсутствуют.
+
+## Интеграционный кандидат AGENT controls + полный аудит
+[PR #62](https://github.com/ser121/ksusha-jarvis-/pull/62) exact
+dcee7a9d8ccba99de90d007d6481877d267edf7e:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51798910676),
+316 Python +116 JS=432, 20 exact assets. Новый candidate extends
+MEMORY v1–4 legacy smoke, AGENT v0→2→3 explicit copy, v2/v3
+exact digest across recreation/restore with MEMORY v4, original
+fingerprints, interrupted claim fixture and failed/cancelled dependency
+gate, explicit run-one order. Предыдущий v4 digest включал legacy queue;
+локальный smoke обнаружил, что с v2/v3 staged это несовместимо.
+Добавлен отдельный memory-only read-only digest, исходный mixed digest
+сохранён для прошлых ворот. Manifest format5, strict legacy 1–4.
+[Полный аудит](MODULE_AUDIT_2026-12-25.md): корректировка 69,1→68,2% по
+строгому SECURITY критерию, выявлены P0 generic remote consent/bounds,
+следом bounded persistent worker/restart. Установленная система не
+измерена. Docker результат сообщать только по exact CI.

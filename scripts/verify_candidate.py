@@ -30,9 +30,13 @@ CHECKS_V1 = (
 CHECKS_V2 = CHECKS_V1 + ("bounded_memory_preview", "local_reminder_persistence",
                       "folder_v2_staging_persistence", "folder_v2_backup_restore", "bounded_local_runner_idle")
 CHECKS_V3 = CHECKS_V2 + ("links_v3_staging_persistence", "links_v3_backup_restore_boot", "staging_source_fingerprints")
-CHECKS = CHECKS_V3 + ("attachments_v4_staging_persistence", "attachments_v4_backup_restore_boot",
+CHECKS_V4 = CHECKS_V3 + ("attachments_v4_staging_persistence", "attachments_v4_backup_restore_boot",
                      "attachments_v4_archived_bytes_recovery", "attachments_v1_v2_v3_fail_closed")
-CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS}
+CHECKS = CHECKS_V4 + ("agent_v0_controls_fail_closed", "agent_v2_control_staging_persistence",
+                    "agent_v2_backup_restore_boot", "agent_v3_dependency_staging_persistence",
+                    "agent_v3_backup_restore_boot", "agent_v3_interrupted_resolution_and_blocked_gate",
+                    "agent_staging_source_fingerprints")
+CHECKS_BY_VERSION = {1: CHECKS_V1, 2: CHECKS_V2, 3: CHECKS_V3, 4: CHECKS_V4, 5: CHECKS}
 FIELDS = {
     "format_version", "source_commit", "image", "image_id", "platform",
     "created_at", "checks", "deployment_authorized",

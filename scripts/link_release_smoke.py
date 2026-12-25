@@ -15,8 +15,9 @@ THIRD_TITLE = "Синтетический проект связи CI"
 THIRD_CONTENT = {"fixture": "relation archive"}
 
 
-def smoke_v3(port, phase, schema_version=3):
+def smoke_v3(port, phase, schema_version=3, *, include_agent=True):
     require(schema_version in (3,4) and (schema_version==3 or phase=="after"), "read-only v3 link regression on v4")
+    require(include_agent or (schema_version==4 and phase=="after"),"memory-only digest only on read-only v4 stage")
     # Reuse the read-only folder regression on v3, including exact
     # original placement, category projection and record edit revision.
     smoke_v2(port, "after", schema_version=schema_version)
@@ -122,21 +123,23 @@ def smoke_v3(port, phase, schema_version=3):
     require(json.loads(third["content_json"]) == THIRD_CONTENT and third["revision"] == 0, "linked record unchanged")
     _, placement = expect_json(port, "/v2/memory/folders/placement/" + quote(a, safe=""), 200, cookie=cookie)
     require(placement["revision"] == 1 and placement["folder_id"], "original placement unchanged")
-    _, tasks = expect_json(port, "/agent/tasks", 200, cookie=cookie)
-    require(len(tasks) == 3 and {t["tool"] for t in tasks} == {"clock.now","memory.search_count","reminder.local"}
-            and all(t["status"] == ("queued" if t["tool"] == "reminder.local" else "succeeded") for t in tasks),
-            "unchanged synthetic AGENT queue")
-    _, reminders = expect_json(port, "/agent/reminders", 200, cookie=cookie)
-    require(len(reminders["items"]) == 1 and reminders["items"][0]["text"] == "Синтетическое напоминание"
-            and not reminders["items"][0]["is_due"], "unchanged future reminder")
+    if include_agent:
+        _, tasks = expect_json(port, "/agent/tasks", 200, cookie=cookie)
+        require(len(tasks) == 3 and {t["tool"] for t in tasks} == {"clock.now","memory.search_count","reminder.local"}
+                and all(t["status"] == ("queued" if t["tool"] == "reminder.local" else "succeeded") for t in tasks),
+                "unchanged synthetic AGENT queue")
+        _, reminders = expect_json(port, "/agent/reminders", 200, cookie=cookie)
+        require(len(reminders["items"]) == 1 and reminders["items"][0]["text"] == "Синтетическое напоминание"
+                and not reminders["items"][0]["is_due"], "unchanged future reminder")
     expect_json(port, "/auth/session", 200, method="DELETE", cookie=cookie)
     expect_json(port, LINKS + "/capabilities", 401, cookie=cookie)
     # Digest the exact synthetic IDs, record/placement revisions, timestamps,
     # retained relation identities and task state; no record data in logs.
-    fixture = {"active": active, "archived": archived, "edited": edited, "third": third, "placement": placement,
-               "tasks": sorted(tasks, key=lambda x:x["id"]), "reminders": reminders["items"]}
+    fixture = {"active": active, "archived": archived, "edited": edited, "third": third, "placement": placement}
+    if include_agent:
+        fixture.update(tasks=sorted(tasks,key=lambda x:x["id"]),reminders=reminders["items"])
     digest = hashlib.sha256(json.dumps(fixture, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    print("K-01 v3 exact fixture digest: " + digest)
+    print(("K-01 v3 exact fixture digest: " if include_agent else "K-01 v3 exact memory-only fixture digest: ") + digest)
     print(f"K-01 v3 link loopback smoke ({phase}): OK")
     return digest
 

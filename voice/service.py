@@ -56,6 +56,9 @@ class VoiceService:
     def capabilities(self) -> dict:
         return {
             "transcription": self._stt is not None,
+            # The pure speaker policy contract is not a recognition model.
+            "speaker_verification": False,
+            "continuous_listening": False,
             "synthesis": self._tts is not None,
             "locale": "ru-RU",
             "audio_types": list(INPUT_TYPES),

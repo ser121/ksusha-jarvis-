@@ -569,3 +569,21 @@ release smoke: побайтово сверяет 13 публичных runtime a
 чистыми исходниками точного SHA в обеих фазах, в т.ч. SW и WebGL;
 регрессия stale/missing/redirect. Изолированная сборка, no deployment.
 Полный CI/Docker и артефакт проверять именно для нового коммита.
+
+[PR #42](https://github.com/ser121/ksusha-jarvis-/pull/42), 6f3c9ad:
+[стандартный CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51752473304)
+и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51752473256)
+success, 219 Python +64 JS, 13 exact assets/Persistence before/after,
+archive reload + verifier. Artifact 17834548848, ZIP SHA256
+02ccb6b4672f3f205fde73d431e1d11411952305d7f777dee7d496d199c55e36,
+expires 2027-01-01. No deployment.
+
+## VOICE: SPEAKER VERIFICATION — режим «Только Сергей»
+
+По запросу владельца в голосовом звонке: консервативный pure routing
+contract; trusted local calibrated evidence, session/utterance binding,
+active, consented, allowed enrollment, single speaker/quality/replay
+checks. Result IGNORE/DRAFT_ONLY, никак не auth или разрешение tools.
+Шесть unit-тестов на синтетических verdicts, capability false и UI
+пометка, SW v15. Модель/регистрация/интеграция не реализованы;
+не использованы реальные записи, биометрия, платные API или VPS.

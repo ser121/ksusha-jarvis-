@@ -1,4 +1,6 @@
 import sqlite3
+import concurrent.futures
+import threading
 import tempfile
 from pathlib import Path
 import unittest
@@ -87,6 +89,52 @@ class RankedMemoryTests(unittest.TestCase):
             result = self.store.ranked_search_items("sergio","проект елк")
         self.assertEqual(result["engine"],"unicode-fallback")
         self.assertEqual([x["id"] for x in result["items"]],[item])
+
+    def test_ranked_gate_bounds_concurrent_calls_and_recovers(self):
+        entered = threading.Barrier(main.MAX_CONCURRENT_RANKED_SEARCHES + 1)
+        release = threading.Event()
+        original = self.store.ranked_search_items
+        self.store.add_item("sergio", "fact", "Проект", "fixture")
+        def hold(*args, **kwargs):
+            entered.wait(timeout=5)
+            if not release.wait(5):
+                raise RuntimeError("fixture timeout")
+            return original(*args, **kwargs)
+        with patch.object(main, "_memory_store", self.store), patch.object(self.store, "ranked_search_items", side_effect=hold) as search:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=main.MAX_CONCURRENT_RANKED_SEARCHES) as workers:
+                futures = [workers.submit(main.ranked_search_memory_v2, "проект", 20)
+                           for _ in range(main.MAX_CONCURRENT_RANKED_SEARCHES)]
+                try:
+                    entered.wait(timeout=5)
+                    with self.assertRaises(HTTPException) as busy:
+                        main.ranked_search_memory_v2("synthetic-private-marker", 20)
+                    self.assertEqual(busy.exception.status_code, 503)
+                    self.assertEqual(busy.exception.headers["Retry-After"], "2")
+                    self.assertEqual(busy.exception.headers["Cache-Control"], "no-store")
+                    self.assertNotIn("synthetic-private-marker", busy.exception.detail)
+                    self.assertEqual(search.call_count, main.MAX_CONCURRENT_RANKED_SEARCHES)
+                finally:
+                    release.set()
+                for future in futures:
+                    self.assertEqual(len(future.result(timeout=5)["items"]), 1)
+        with patch.object(main, "_memory_store", self.store):
+            self.assertEqual(len(main.ranked_search_memory_v2("проект", 20)["items"]), 1)
+
+    def test_ranked_gate_releases_all_slots_on_validation_and_storage_exceptions(self):
+        for exc in (ValueError("Invalid fixture"), RuntimeError("fixture storage failure"), HTTPException(503,"Unavailable")):
+            with patch.object(main, "get_memory_store", side_effect=exc):
+                for _ in range(main.MAX_CONCURRENT_RANKED_SEARCHES+1):
+                    with self.assertRaises((HTTPException,RuntimeError)):
+                        main.ranked_search_memory_v2("fixture",20)
+            # If any slot leaked, acquiring all slots would fail.
+            acquired = []
+            try:
+                for _ in range(main.MAX_CONCURRENT_RANKED_SEARCHES):
+                    self.assertTrue(main._ranked_search_slots.acquire(blocking=False))
+                    acquired.append(True)
+            finally:
+                for _ in acquired:
+                    main._ranked_search_slots.release()
 
     def test_ranked_api_and_backups_do_not_create_durable_index(self):
         self.store.add_item("sergio","fact","Проект","fixture")

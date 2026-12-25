@@ -20,7 +20,7 @@ from memory.context import select_chat_memory
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from voice.service import VoiceService
-from .providers import OpenAICompatibleProvider, ProviderError
+from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES
 from .sessions import open_session_store
 
 from .config import (
@@ -29,6 +29,11 @@ from .config import (
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
+    AI_PROVIDER,
+    AI_YANDEX_FOLDER_ID,
+    AI_YANDEX_IAM_TOKEN,
+    AI_YANDEX_ALLOW_PAYG,
+    AI_YANDEX_FORWARD_MEMORY,
     APP_API_TOKEN,
     APP_SESSION_SECRET,
     K01_LOGIN_PASSWORD,
@@ -429,15 +434,15 @@ def chat(request: ChatRequest):
         }
     ]
 
-    sqlite_items = get_memory_store().list_items(MEMORY_PROFILE_ID, include_shared=False)
-    sqlite_memory = select_chat_memory(sqlite_items, request.message)
-    # SQLite is the sole runtime memory store. Legacy JSON is import-only.
-    memory_context = build_memory_context(sqlite_memory)
-    if memory_context:
-        messages.append({
-            "role": "system",
-            "content": memory_context,
-        })
+    # Named remote Yandex modes do not forward stored personal memory unless
+    # the operator explicitly enables that separate data-sharing choice.
+    store = get_memory_store()  # Keep the existing migration guard in all modes.
+    if AI_PROVIDER not in YANDEX_PROVIDER_MODES or AI_YANDEX_FORWARD_MEMORY:
+        sqlite_items = store.list_items(MEMORY_PROFILE_ID, include_shared=False)
+        sqlite_memory = select_chat_memory(sqlite_items, request.message)
+        memory_context = build_memory_context(sqlite_memory)
+        if memory_context:
+            messages.append({"role": "system", "content": memory_context})
 
     messages.extend([
         {
@@ -453,7 +458,11 @@ def chat(request: ChatRequest):
     })
 
     try:
-        provider = OpenAICompatibleProvider(AI_BASE_URL, AI_API_KEY, AI_MODEL)
+        provider = create_chat_provider(
+            AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL,
+            yandex_folder=AI_YANDEX_FOLDER_ID, yandex_iam_token=AI_YANDEX_IAM_TOKEN,
+            allow_yandex_payg=AI_YANDEX_ALLOW_PAYG,
+        )
         answer = provider.complete(messages)
     except ProviderError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from None

@@ -7,7 +7,7 @@
 
 | Модуль | Проверено в коде | Не проверено / следующий этап |
 |---|---|---|
-| CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
+| CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, Yandex named modes (mock contract), лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
 | MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API активного редактирования с CAS revision, локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, семантический поиск, эксплуатационное восстановление |
 | AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker, переносимый backup, ручное разрешение interrupted | Постоянный планировщик, мониторинг worker и эксплуатационная проверка |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
@@ -59,9 +59,10 @@
 | [#24 PWA review](https://github.com/ser121/ksusha-jarvis-/pull/24) | [a5d0e6d](https://github.com/ser121/ksusha-jarvis-/commit/a5d0e6d598f2f305c4da28bda6330505b67e50b2) | 169 Python, 21 JS локально; GitHub CI: YAML-сбой до запуска jobs |
 | [#25 MEMORY edit](https://github.com/ser121/ksusha-jarvis-/pull/25) | [fb99674](https://github.com/ser121/ksusha-jarvis-/commit/fb996746093807306fa84c1046c49723e4d5592d) | 178 Python, 21 JS локально; [YAML-сбой CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735) |
 | [#26 CI YAML](https://github.com/ser121/ksusha-jarvis-/pull/26) | [e6f7347](https://github.com/ser121/ksusha-jarvis-/commit/e6f7347ddf0407ddc9a560d99c380422b434264e) | [CI #122 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515), 179 Python, 21 JS |
+| [#27 Integration](https://github.com/ser121/ksusha-jarvis-/pull/27) | [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48) | [180 Python + 21 JS, Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911) |
 
-Последний проверенный контейнер: #16, commit [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763), 136 Python + 9 JS;
-[артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139).
+Последний проверенный контейнер: #27, commit [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48), 180 Python + 21 JS;
+[CI #123](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731225215) и [Docker candidate #8](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911) success. Обе фазы smoke и архив/reload SHA-256 прошли; артефакт 17827351137, SHA-256 ZIP 451f09e6e8dc51a138ad94c20a6eb9f5b447743c583fd8f43d0eb7604e4f3349.
 Он не разрешён к установке и хранится ограниченный срок. Проверки разных
 PR не суммируются; число тестов — покрытие всего соответствующего коммита.
 Статус проверки последующего коммита нужно сверять отдельно. У #16–25

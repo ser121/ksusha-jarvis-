@@ -38,8 +38,8 @@
     return x;
   }
   class LinksPanel{
-    constructor({get,element,api,active,openEdit}){
-      Object.assign(this,{get,element,api,active,openEdit});this.generation=0;this.controller=null;this.selection=null;
+    constructor({get,element,api,active,openEdit,onMutating=()=>{}}){
+      Object.assign(this,{get,element,api,active,openEdit,onMutating});this.generation=0;this.controller=null;this.selection=null;
       const bind=(id,fn)=>get(id).addEventListener("click",fn);
       bind("linksClose",()=>this.close());bind("linksRefresh",()=>this.reload());
       bind("linksActive",()=>this.switchStatus("active"));bind("linksArchived",()=>this.switchStatus("archived"));
@@ -151,7 +151,7 @@
     async confirm(){
       if(!this.ready()||!this.pending)return;
       const p=this.pending;this.clearPicker();const c=new AbortController(),g=++this.generation;this.controller=c;this.render();
-      this.status("Отправляю подтверждённое изменение…");
+      this.onMutating();this.status("Отправляю подтверждённое изменение…");
       const url="/v2/memory/links"+(p.id===null?"":"/"+p.id+"/"+(p.status==="active"?"restore":"archive"));
       try{
         const data=await this.api(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(p.body),redirect:"error",signal:c.signal},4096);

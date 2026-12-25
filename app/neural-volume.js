@@ -82,7 +82,7 @@
     return {clusters,edges};
   }
   const MAX_FOLDER_NODES=10;
-  function buildFolderScene(folders,entries,selected=null){
+  function buildFolderScene(folders,entries,selected=null,relations=[]){
     if(![folders,entries].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=MAX_FOLDER_NODES))throw Error("Invalid folder graph");
     const center=[0,0,0],clusters=[{key:null,center,count:null,points:[],color:[.5,.7,1,1]}],edges=[];
     for(const [kind,count,side,color] of [["folder",folders,-1,[.95,.72,.24,1]],["entry",entries,1,[.22,.84,1,1]]]){
@@ -91,8 +91,14 @@
         const p=[side*(.66+.22*Math.cos(a)),.63*Math.sin(a),.58*Math.cos(a)];
         const c=selected===key?[.75,1,.65,1]:color;
         clusters.push({key,center:p,count:1,points:[],color:c,selected:selected===key});
-        edges.push({a:center,b:p,seed:index,color:c});
+        edges.push({a:center,b:p,seed:index,color:c,kind:"containment"});
       }
+    }
+    if(!Array.isArray(relations)||relations.length>Math.max(0,entries-1))throw Error("Invalid record relations");
+    const seen=new Set(),nodes=new Map(clusters.filter(n=>n.key?.startsWith("entry:")).map(n=>[n.key,n]));
+    for(const pair of relations){
+      if(!Array.isArray(pair)||pair.length!==2||pair[0]!==selected||!nodes.has(pair[0])||!nodes.has(pair[1])||pair[0]===pair[1]||seen.has(pair[1]))throw Error("Invalid record relation");
+      seen.add(pair[1]);edges.push({a:nodes.get(pair[0]).center,b:nodes.get(pair[1]).center,color:[.86,.42,1,1],kind:"relation",seed:0});
     }
     return {clusters,edges,folderGraph:true};
   }
@@ -120,9 +126,9 @@
       for(const p of c.points)dots.push(...p,...tint,8);
     }
     for(const e of scene.edges){
-      const col=[...e.color.slice(0,3),.25];
+      const col=[...e.color.slice(0,3),e.kind==="relation" ? .86 : .25];
       links.push(...e.a,...col,1,...e.b,...col,1);
-      if(animate){
+      if(animate&&e.kind!=="relation"){
         const t=(time*.00028+random(e.seed,7))%1;
         pulses.push(...e.a.map((v,i)=>v+(e.b[i]-v)*t),1,.95,.6,.92,9);
       }
@@ -180,8 +186,8 @@ void main(){float a=vColor.a;if(uPoint){float r=length(gl_PointCoord-vec2(.5))*2
       if(!this.active){this.active=true;this.last=-Infinity;}
       this.draw(0);this.schedule();
     }
-    setFolderGraph(folders,entries,selected=null){
-      this.scene=buildFolderScene(folders,entries,selected);this.animate=false;this.focusKey=null;
+    setFolderGraph(folders,entries,selected=null,relations=[]){
+      this.scene=buildFolderScene(folders,entries,selected,relations);this.animate=false;this.focusKey=null;
       this.target=[0,0,0];this.camera.focus=[0,0,0];this.targetZoom=this.camera.zoom;
       this.active=true;this.draw(0);
     }

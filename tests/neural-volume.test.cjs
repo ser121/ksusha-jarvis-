@@ -60,3 +60,12 @@ test("folder scene contains only exact current-page counts and actual root-child
   assert.equal(v.buildFolderScene(0,0).edges.length,0);
   assert.throws(()=>v.buildFolderScene(11,0));assert.throws(()=>v.buildFolderScene(-1,0));
 });
+test("confirmed relation joins only selected displayed entry centers with distinct visual encoding",()=>{
+ const ordinary=v.buildFolderScene(2,3,"entry:0"),linked=v.buildFolderScene(2,3,"entry:0",[["entry:0","entry:1"],["entry:0","entry:2"]]);
+ assert.equal(linked.edges.length,ordinary.edges.length+2);assert.equal(linked.edges.filter(e=>e.kind==="containment").length,5);
+ const relation=linked.edges.filter(e=>e.kind==="relation");assert.equal(relation.length,2);
+ assert.deepEqual(relation[0].a,linked.clusters.find(n=>n.key==="entry:0").center);assert.deepEqual(relation[0].b,linked.clusters.find(n=>n.key==="entry:1").center);
+ const vertices=v.geometry(linked,0,false).links;assert.ok(Math.abs(vertices.at(-2)-.86)<1e-6);
+ assert.equal(v.geometry(linked,0,false).pulses.length,0);
+ for(const pairs of [[["entry:1","entry:0"]],[["entry:0","folder:0"]],[["entry:0","entry:9"]],[["entry:0","entry:0"]],[["entry:0","entry:1"],["entry:0","entry:1"]]])assert.throws(()=>v.buildFolderScene(2,3,"entry:0",pairs));
+});

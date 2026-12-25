@@ -606,6 +606,7 @@ async function requestEdit(selection,method,body) {
 }
 async function openMemoryEdit(id) {
   if(!gate.active||currentView!=="memory"||document.hidden)return;
+  folderGraph.invalidateRelations();
   closeMemoryEdit(true);
   const s={id,epoch:gate.snapshot().epoch,record:null,controller:null,busy:true,blocked:false,saving:false,prepared:null};
   editSelection=s;editPanel.hidden=false;editFields.hidden=true;editStatus.textContent="Загружаю полную запись…";editControls();
@@ -1267,7 +1268,7 @@ setGraphicsMode("economy");
 const memoryLinks=new window.K01MemoryLinks.LinksPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:s=>editCurrent(s)&&!!s.record&&!s.busy&&!s.blocked,
-  openEdit:id=>void openMemoryEdit(id)
+  openEdit:id=>void openMemoryEdit(id),onMutating:()=>folderGraph.invalidateRelations("Связи могли измениться. Проверь вручную.")
 });
 $("#linksOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked){memoryAttachments.close();void memoryLinks.open(editSelection);}});
 
@@ -1304,6 +1305,7 @@ $("#attachmentsOpen").addEventListener("click",()=>{if(editSelection&&!editSelec
 const folderGraph=new window.K01FolderGraph.FolderGraph({
   get:id=>$("#"+id),element:name=>document.createElement(name),
   current:()=>realFolderBrowser.graphSnapshot(),openNode:(key,gen)=>realFolderBrowser.openGraphNode(key,gen),
+  loadRelations:(key,gen,signal)=>memoryLinks.controller||editSelection?.saving?null:realFolderBrowser.graphRelations(key,gen,signal),
   active:neuralVisible,volume:volumeApi,Camera:avatarApi.OrbitCamera,win:window
 });
 const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({

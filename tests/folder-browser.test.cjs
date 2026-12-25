@@ -172,3 +172,20 @@ test("graph snapshot contains bounded page labels and selection cannot bypass ge
  assert.deepEqual(entered,["r1"]);assert.equal(f.calls.length,3);
  f.b.close();assert.equal(f.b.graphSnapshot(),null);assert.equal(f.b.openGraphNode("entry:0",graph.generation),false);
 });
+test("one explicit selected record relation read intersects current authorized page and excludes outside nodes",async()=>{
+ const ids=["r1","r2","r3"],entry=(id)=>({id,item_type:"project",title:"Test "+id,placement_revision:0});
+ const link=(related,id)=>({id,item_a:"r1",item_b:related,status:"active",revision:0,created_at:now,updated_at:now,related_id:related,related_type:"project",related_title:"Never draw title"});
+ const f=fixture(path=>{
+   if(path==="/v2/memory/folders/capabilities"||path==="/v2/memory/links/capabilities")return {enabled:true,migration_required:false};
+   if(path.includes("/folders/entries?"))return listing(ids.map(entry));
+   if(path.includes("/memory/links?"))return {...listing([link("r2",ID),link("z-outside",OTHER)]),item_id:"r1",status:"active"};
+   return listing([]);
+ });
+ await f.b.open();const gen=f.b.graphSnapshot().generation;assert.equal(f.calls.length,3);
+ const abort=new AbortController();assert.equal(await f.b.graphRelations("folder:0",gen,abort.signal),null);assert.equal(f.calls.length,3);
+ const result=await f.b.graphRelations("entry:0",gen,abort.signal);
+ assert.deepEqual(result,{available:true,pairs:[["entry:0","entry:1"]],total:2,received:2,omitted:0,more:false});
+ assert.equal(f.calls.length,5);assert.match(f.calls[4].path,/item_id=r1&status=active&offset=0&limit=20/);
+ assert.equal(JSON.stringify(result).includes("Never draw title"),false);assert.equal(JSON.stringify(result).includes("z-outside"),false);
+ f.b.close();assert.equal(await f.b.graphRelations("entry:0",gen,abort.signal),null);
+});

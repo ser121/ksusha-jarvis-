@@ -128,6 +128,7 @@ class MemoryV2CreateRequest(BaseModel):
 
 
 class MemorySuggestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     item_type: Literal["fact", "event", "preference", "decision", "task", "project", "conversation_note"]
     title: str = Field(min_length=1, max_length=500)
     content: Any
@@ -138,7 +139,8 @@ class MemorySuggestionRequest(BaseModel):
 
 
 class MemorySuggestionDecision(BaseModel):
-    approve: bool
+    model_config = ConfigDict(extra="forbid")
+    approve: StrictBool
 
 
 # ---------- API AUTHENTICATION ----------
@@ -537,7 +539,6 @@ def list_memory_v2(include_archived: bool = False):
     )
 
 
-@app.post("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
 def create_memory_suggestion(request: MemorySuggestionRequest):
     try:
         suggestion_id = get_memory_store().create_suggestion(
@@ -548,6 +549,28 @@ def create_memory_suggestion(request: MemorySuggestionRequest):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {"status": "pending_approval", "id": suggestion_id}
+
+async def read_suggestion_json(request: Request, model: type[BaseModel], byte_limit: int):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > byte_limit:
+            raise HTTPException(status_code=413, detail="Suggestion request too large")
+        body.extend(chunk)
+    try:
+        return model.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid suggestion request") from None
+
+
+@app.post("/v2/memory/suggestions", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": MemorySuggestionRequest.model_json_schema()}}}})
+async def create_memory_suggestion_http(request: Request):
+    suggestion = await read_suggestion_json(request, MemorySuggestionRequest, 64*1024)
+    return await run_in_threadpool(create_memory_suggestion, suggestion)
+
 
 
 @app.get("/v2/memory/search", dependencies=[Depends(require_api_token)])
@@ -629,7 +652,15 @@ def list_memory_suggestions(status: Literal["pending", "approved", "rejected"] =
     return get_memory_store().list_suggestions(MEMORY_PROFILE_ID, status=status)
 
 
-@app.post("/v2/memory/suggestions/{suggestion_id}/decision", dependencies=[Depends(require_api_token)])
+@app.get("/v2/memory/suggestions/review", dependencies=[Depends(require_api_token)])
+def review_memory_suggestions(limit: int = 20):
+    try:
+        result = get_memory_store().review_suggestions(MEMORY_PROFILE_ID, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return Response(content=ranked_json_bytes(result), media_type="application/json")
+
+
 def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecision):
     try:
         item_id = get_memory_store().decide_suggestion(
@@ -643,6 +674,14 @@ def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecis
         "status": "approved" if decision.approve else "rejected",
         "memory_item_id": item_id,
     }
+
+
+@app.post("/v2/memory/suggestions/{suggestion_id}/decision", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": MemorySuggestionDecision.model_json_schema()}}}})
+async def decide_memory_suggestion_http(suggestion_id: str, request: Request):
+    decision = await read_suggestion_json(request, MemorySuggestionDecision, 1024)
+    return await run_in_threadpool(decide_memory_suggestion, suggestion_id, decision)
 
 
 # ---------- AGENT / TOOLS: explicit owner-authorized, read-only tasks ----------

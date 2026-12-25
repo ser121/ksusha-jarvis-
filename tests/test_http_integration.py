@@ -448,6 +448,47 @@ MemoryStore.ranked_search_items = hold
                         bodies.append(raw)
                 self.assertEqual(*bodies)
 
+    def test_suggestion_owner_decision_review_and_safe_payloads_over_http(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            memory=MemoryStore(root/"memory.sqlite3")
+            memory.create_profile("other","Synthetic")
+            foreign=memory.create_suggestion("other","fact","Other","fixture")
+            own=memory.create_suggestion("sergio","fact","Fixture","synthetic")
+            with local_api(env_for(root)) as port:
+                base="/v2/memory/suggestions"
+                review=base+"/review"
+                decision=base+"/"+own+"/decision"
+                self.assertEqual(request(port,review,auth=False)[0],401)
+                self.assertEqual(request(port,decision,method="POST",body={"approve":True},auth=False)[0],401)
+                status,headers,data=request(port,review)
+                self.assertEqual(status,200)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+                self.assertEqual([x["id"] for x in data["items"]],[own])
+                self.assertEqual(data["total_pending"],1)
+                self.assertEqual(request(port,review+"?limit=21")[0],422)
+                for approve in (True,False):
+                    self.assertEqual(request(port,base+"/"+foreign+"/decision",method="POST",body={"approve":approve})[0],404)
+                for value in ("synthetic-private-marker","true",1,None):
+                    status,headers,result=request(port,decision,method="POST",body={"approve":value})
+                    self.assertEqual(status,422)
+                    self.assertEqual(headers.get("Cache-Control"),"no-store")
+                    self.assertNotIn("synthetic-private-marker",json.dumps(result))
+                self.assertEqual(request(port,decision,method="POST",body={"approve":True,"profile_id":"other"})[0],422)
+                self.assertEqual(request(port,decision,method="POST",body={"approve":True,"padding":"x"*1500})[0],413)
+                self.assertEqual(request(port,base,method="POST",body={"item_type":"fact","title":"fixture","content":"x"*70000})[0],413)
+                self.assertEqual(request(port,base,method="POST",body={"item_type":"fact","title":"fixture","content":"x"*17000})[0],422)
+                self.assertEqual(request(port,base,method="POST",body={"item_type":"fact","title":"fixture","content":"x","profile_id":"other"})[0],422)
+                status,headers,result=request(port,decision,method="POST",body={"approve":True})
+                self.assertEqual(status,200)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+                self.assertEqual(result["status"],"approved")
+                self.assertEqual(request(port,decision,method="POST",body={"approve":False})[0],409)
+                self.assertEqual(request(port,review)[2]["total_pending"],0)
+                self.assertEqual(len(memory.list_items("sergio")),1)
+                self.assertEqual(memory.list_items("other"),[])
+                self.assertEqual(memory.list_suggestions("other")[0]["status"],"pending")
+
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":
             self.skipTest("Release shell is for Linux runner")

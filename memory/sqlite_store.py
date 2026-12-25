@@ -29,6 +29,18 @@ ITEM_TYPES = {
 }
 ITEM_STATUSES = {"active", "archived"}
 SUGGESTION_STATUSES = {"pending", "approved", "rejected"}
+MAX_SUGGESTION_CONTENT_BYTES = 16 * 1024
+MAX_SUGGESTION_REVIEW_ROW_BYTES = 32 * 1024
+MAX_SUGGESTION_REVIEW_RESPONSE_BYTES = 256 * 1024
+MAX_SUGGESTION_REVIEW_LIMIT = 20
+_SUGGESTION_REVIEW_TEXT_COLUMNS = (
+    "id", "profile_id", "item_type", "item_key", "title", "content_json",
+    "source_type", "source_ref", "status", "created_at", "decided_at", "decided_by",
+    "result_memory_item_id",
+)
+_SUGGESTION_REVIEW_RAW_BYTES_SQL = " + ".join(
+    f"length(CAST(coalesce({column}, '') AS BLOB))" for column in _SUGGESTION_REVIEW_TEXT_COLUMNS
+)
 
 
 def utc_now() -> str:
@@ -605,6 +617,14 @@ class MemoryStore:
             raise ValueError("Unsupported memory item type")
         if not title.strip():
             raise ValueError("Suggestion title must not be empty")
+        try:
+            content_bytes = ranked_json_bytes(content)
+        except (ValueError, TypeError, RecursionError):
+            raise ValueError("Suggestion content must be valid JSON") from None
+        if len(content_bytes) > MAX_SUGGESTION_CONTENT_BYTES:
+            raise ValueError("Suggestion content exceeds 16 KiB")
+        if confidence is not None and not 0 <= confidence <= 1:
+            raise ValueError("Confidence must be between 0 and 1")
         suggestion_id = str(uuid.uuid4())
         now = utc_now()
         with _database(self.db_path) as connection:
@@ -621,7 +641,7 @@ class MemoryStore:
                 """,
                 (
                     suggestion_id, profile_id, item_type, key, title.strip(),
-                    _json_dump(content), source_type, source_ref, confidence, now,
+                    content_bytes.decode("utf-8"), source_type, source_ref, confidence, now,
                 ),
             )
         return suggestion_id
@@ -645,28 +665,67 @@ class MemoryStore:
             results.append(item)
         return results
 
+    def review_suggestions(self, profile_id: str, limit: int = MAX_SUGGESTION_REVIEW_LIMIT) -> dict:
+        """Bounded, pending-only owner review; never offer partial records."""
+        if not 1 <= limit <= MAX_SUGGESTION_REVIEW_LIMIT:
+            raise ValueError("Suggestion review limit must be 1–20")
+        scope = "profile_id=? AND status='pending'"
+        eligible = scope + " AND (" + _SUGGESTION_REVIEW_RAW_BYTES_SQL + ")<=?"
+        args = (profile_id, MAX_SUGGESTION_REVIEW_ROW_BYTES)
+        with _database(self.db_path) as connection:
+            connection.execute("BEGIN")
+            total = connection.execute("SELECT COUNT(*) FROM memory_suggestions WHERE "+scope, (profile_id,)).fetchone()[0]
+            count = connection.execute("SELECT COUNT(*) FROM memory_suggestions WHERE "+eligible, args).fetchone()[0]
+            rows = connection.execute("SELECT * FROM memory_suggestions WHERE "+eligible+
+                                      " ORDER BY created_at,id LIMIT ?", (*args, limit)).fetchall()
+            result = {"items": [], "total_pending": total, "omitted_oversized": total-count,
+                      "omitted_invalid": 0, "truncated": total>len(rows)}
+            # Reserve metadata bytes for the final omitted count/flags.
+            budget = MAX_SUGGESTION_REVIEW_RESPONSE_BYTES-64
+            used = len(ranked_json_bytes(result))
+            for row in rows:
+                try:
+                    item = dict(row)
+                    item["content"] = json.loads(item.pop("content_json"))
+                    size = len(ranked_json_bytes(item)) + bool(result["items"])
+                except (ValueError, TypeError, RecursionError):
+                    result["omitted_invalid"] += 1
+                    continue
+                if used + size <= budget:
+                    result["items"].append(item)
+                    used += size
+            result["truncated"] = len(result["items"]) < total
+            return result
+
     def decide_suggestion(
         self, suggestion_id: str, *, approve: bool, decided_by: str
     ) -> str | None:
+        if type(approve) is not bool:
+            raise ValueError("Decision must be an explicit boolean")
         now = utc_now()
         with _database(self.db_path) as connection:
+            # Lock before reading, so two requests cannot decide the same
+            # pending suggestion. The authenticated actor must own it.
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT * FROM memory_suggestions WHERE id = ?",
-                (suggestion_id,),
+                "SELECT id, status FROM memory_suggestions WHERE id = ? AND profile_id = ?",
+                (suggestion_id, decided_by),
             ).fetchone()
             if row is None:
                 raise KeyError("Memory suggestion not found")
             if row["status"] != "pending":
                 raise ValueError("Memory suggestion has already been decided")
             if not approve:
-                connection.execute(
+                updated = connection.execute(
                     """
                     UPDATE memory_suggestions
                     SET status = 'rejected', decided_at = ?, decided_by = ?
-                    WHERE id = ?
+                    WHERE id = ? AND profile_id = ? AND status = 'pending'
                     """,
-                    (now, decided_by, suggestion_id),
+                    (now, decided_by, suggestion_id, decided_by),
                 )
+                if updated.rowcount != 1:
+                    raise ValueError("Memory suggestion has already been decided")
                 connection.execute(
                     """
                     INSERT INTO audit_log
@@ -677,6 +736,22 @@ class MemoryStore:
                 )
                 return None
 
+            # Approval must never promote a legacy record that cannot be
+            # completely reviewed. Rejection needs only ID/status, not content.
+            row = connection.execute(
+                "SELECT * FROM memory_suggestions WHERE id=? AND profile_id=? AND (" +
+                _SUGGESTION_REVIEW_RAW_BYTES_SQL + ")<=?",
+                (suggestion_id, decided_by, MAX_SUGGESTION_REVIEW_ROW_BYTES),
+            ).fetchone()
+            if row is None:
+                raise ValueError("Suggestion is too large for safe approval")
+            try:
+                view = dict(row)
+                view["content"] = json.loads(view.pop("content_json"))
+                if len(ranked_json_bytes(view)) > MAX_SUGGESTION_REVIEW_RESPONSE_BYTES-256:
+                    raise ValueError("Suggestion is too large for safe approval")
+            except (ValueError,TypeError,RecursionError):
+                raise ValueError("Suggestion is not safely reviewable") from None
             item_id = str(uuid.uuid4())
             connection.execute(
                 """
@@ -692,15 +767,17 @@ class MemoryStore:
                     row["source_ref"], row["confidence"], now, now,
                 ),
             )
-            connection.execute(
+            updated = connection.execute(
                 """
                 UPDATE memory_suggestions
                 SET status = 'approved', decided_at = ?, decided_by = ?,
                     result_memory_item_id = ?
-                WHERE id = ?
+                WHERE id = ? AND profile_id = ? AND status = 'pending'
                 """,
-                (now, decided_by, item_id, suggestion_id),
+                (now, decided_by, item_id, suggestion_id, decided_by),
             )
+            if updated.rowcount != 1:
+                raise ValueError("Memory suggestion has already been decided")
             connection.execute(
                 """
                 INSERT INTO audit_log

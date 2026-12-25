@@ -28,6 +28,7 @@ const agentNotifications=require("../app/agent-notifications.js");
 const planPreview=require("../app/plan-preview.js");
 const planRuntimeUI=require("../app/plan-runtime-ui.js");
 const coreReadinessUI=require("../app/core-readiness-ui.js");
+const textStatsUI=require("../app/text-stats.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -56,7 +57,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -69,8 +70,10 @@ test("service worker never handles private APIs and preserves other app caches",
   let response;
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
+  handlers.fetch({request:{method:"GET",url:"https://k01.example/app/text-stats.js"},respondWith:p=>response=p});
+  assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40"]);
 });
 
 class Element {
@@ -160,7 +163,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,K01TextStats:textStatsUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,speechSynthesis,SpeechSynthesisUtterance:Utterance,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -947,4 +950,22 @@ test("explicit device-reported local TTS has no provider request, cancels on edi
   e("speechText").value="Другой";e("speechText").handlers.input();assert.equal(cancels,1);
   e("localSpeechSpeak").handlers.click();f.document.hidden=true;f.documentEvents.visibilitychange();assert.equal(cancels,2);assert.equal(e("speechText").value,"");
   assert.equal(e("speechPanel").hidden,true);assert.equal(f.syntheses.length,0);
+});
+
+test("WORK text statistics is manual, no HTTP, and clears on navigation, hidden tab, pagehide and logout",async()=>{
+  const f=browserFixture(),e=id=>f.elements.get("#"+id);
+  await f.windowEvents.load();await tick();f.nav[3].handlers.click();await tick();await tick();
+  const before=f.requests.length;
+  const open=()=>e("textStatsOpen").handlers.click();
+  const fill=()=>{e("textStatsInput").value="Синтетический текст 😀";e("textStatsInput").handlers.input();e("textStatsCalculate").handlers.click();assert.equal(e("textStatsResult").children.length,7);};
+  const cleared=()=>{assert.equal(e("textStatsInput").value,"");assert.equal(e("textStatsResult").children.length,0);assert.equal(e("textStatsPanel").hidden,true);};
+  open();fill();assert.equal(f.requests.length,before);
+  f.nav[0].handlers.click();cleared();
+  f.nav[3].handlers.click();await tick();await tick();open();fill();
+  f.document.hidden=true;f.documentEvents.visibilitychange();cleared();
+  f.document.hidden=false;f.documentEvents.visibilitychange();await tick();await tick();open();fill();
+  f.windowEvents.pagehide();cleared();
+  f.windowEvents.pageshow({persisted:true});await tick();await tick();f.nav[3].handlers.click();await tick();await tick();
+  open();fill();await e("logoutButton").handlers.click();cleared();
+  assert.ok(f.requests.every(x=>!String(x.options.body).includes("Синтетический текст")));
 });

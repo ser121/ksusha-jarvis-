@@ -4,6 +4,7 @@ from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
+import stat
 
 from agent.backup import verify_agent_backup
 from agent.queue_schema import install_controls, install_dependencies, LEGACY_VERSION, CONTROL_VERSION, DEPENDENCY_VERSION, schema_version
@@ -54,6 +55,14 @@ def stage_plan_ledger(source: Path | str, staging: Path | str) -> dict:
     from backend.config import AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH
     source,_=canonical_queue(source)
     require_separate_store(source,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    # Exclusive creation is only safe if the destination directory itself
+    # is owner-controlled. Resolve the parent once, before the new file exists.
+    candidate=Path(staging)
+    parent=candidate.parent.resolve(strict=True)
+    info=parent.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o022:
+        raise ValueError("AGENT plan staging destination directory is not owner-controlled")
+    staging=parent/candidate.name
     require_separate_store(staging,source,AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
     with source.open("rb") as stream:header=stream.read(100)
     if len(header)!=100 or header[18:20]!=b"\x01\x01":

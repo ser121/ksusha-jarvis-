@@ -11,7 +11,8 @@ application or worker at a v4 file. Do not modify the working VPS.
    owner-controlled directory, with a 0600 rollback-journal SQLite file.
 2. Stage into an exclusively new separate path:
    `python -m agent.queue_controls --plans --source v3-copy.db --staging v4-copy.db`.
-   Earlier v0/v2/v3 files remain unchanged. Configured runtime AGENT,
+   The new destination parent must be an owner-controlled directory
+   (not writable by group/others). Earlier v0/v2/v3 files remain unchanged. Configured runtime AGENT,
    MEMORY, legacy and SESSION destinations are not accepted as v4 staging.
 3. Validate an owner-chosen plan with the existing
    `python -m agent.plans < plan.json` preview. Inspect the complete

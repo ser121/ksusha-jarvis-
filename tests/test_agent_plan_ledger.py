@@ -190,6 +190,13 @@ class PlanLedgerTests(unittest.TestCase):
         self.assertEqual(fingerprint(self.v4),before)
         self.assertFalse((self.root/"missing").exists())
         with self.assertRaises(FileExistsError):stage_plan_ledger(self.v3,self.v4)
+        unsafe=self.root/"unsafe";unsafe.mkdir();unsafe.chmod(0o777)
+        with self.assertRaises(ValueError):stage_plan_ledger(self.v3,unsafe/"new.db")
+        self.assertFalse((unsafe/"new.db").exists())
+        runtime_target=self.root/"runtime.db"
+        with patch("backend.config.AGENT_DB_PATH",runtime_target):
+            with self.assertRaises(ValueError):stage_plan_ledger(self.v3,runtime_target)
+        self.assertFalse(runtime_target.exists())
         self.assertEqual(fingerprint(self.v3),self.source3)
 
 

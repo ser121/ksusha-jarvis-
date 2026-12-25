@@ -281,6 +281,20 @@
     <section class="view" id="workView" aria-labelledby="workTitle" hidden>
       <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle" tabindex="-1">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
       <div class="work-card"><div><p class="eyebrow">ACTIVE PROJECT</p><h2>K-01 · Джарвис</h2><p class="muted">Собственное ядро личного ассистента</p></div><span class="project-mark">K·01</span></div>
+      <section class="control-panel" aria-labelledby="textStatsHeading">
+        <h2 id="textStatsHeading">Локальные инструменты</h2>
+        <p class="muted">Только ручной подсчёт. Не задача AGENT и не запрос к нейросети.</p>
+        <div class="control-row"><button id="textStatsOpen" type="button" aria-controls="textStatsPanel" aria-expanded="false">Статистика текста</button></div>
+        <section id="textStatsPanel" aria-labelledby="textStatsTitle" hidden>
+          <div class="avatar-stage-head"><h3 id="textStatsTitle" tabindex="-1">Подсчёт текста на устройстве</h3><button id="textStatsClose" type="button" class="folder-close">Закрыть</button></div>
+          <label for="textStatsInput">Введите или вставьте текст вручную</label>
+          <textarea id="textStatsInput" rows="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="textStatsHelp"></textarea>
+          <p id="textStatsHelp" class="muted">До 8192 символов Unicode (32768 байт). Без отправки или сохранения приложением. Поле очищается при уходе из раздела, сворачивании или выходе. Браузер может привести переносы строк к LF. Слова считаются как группы букв и цифр.</p>
+          <div class="control-row"><button id="textStatsCalculate" type="button">Посчитать</button><button id="textStatsClear" type="button">Очистить</button></div>
+          <p id="textStatsStatus" role="status" aria-live="polite"></p>
+          <div id="textStatsResult" class="agent-totals" aria-label="Статистика текста" hidden></div>
+        </section>
+      </section>
       <section id="agentWorkerPanel" class="control-panel" aria-labelledby="agentWorkerTitle">
         <h2 id="agentWorkerTitle">Локальный исполнитель</h2>
         <p id="agentWorkerStatus" role="status" aria-live="polite">Не проверено</p>
@@ -453,6 +467,7 @@
   <script src="./plan-preview.js" defer></script>
   <script src="./plan-runtime-ui.js" defer></script>
   <script src="./core-readiness-ui.js" defer></script>
+  <script src="./text-stats.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

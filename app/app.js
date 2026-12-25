@@ -9,7 +9,7 @@ let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [],
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
-let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null;
+let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,textStatsPanel=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -226,7 +226,7 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkSe
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
-    coreReadinessPanel?.close();
+    coreReadinessPanel?.close();textStatsPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
@@ -240,7 +240,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function resetPrivate() {
-  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();
+  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();textStatsPanel?.close();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -344,7 +344,7 @@ function showView(name) {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
-  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();}
+  if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();textStatsPanel?.close();}
   if(currentView==="more"&&name!=="more")coreReadinessPanel?.close();
   currentView = name;coreReadinessPanel?.refresh(); syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
@@ -1392,6 +1392,9 @@ planRuntimePanel=new window.K01PlanRuntimeUI.RuntimePanel({
 coreReadinessPanel=new window.K01CoreReadinessUI.CoreReadinessPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="more"&&!document.hidden
+});
+textStatsPanel=new window.K01TextStats.TextStatsPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),active:agentVisible
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

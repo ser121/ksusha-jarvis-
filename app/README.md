@@ -9,7 +9,7 @@ This directory contains the mobile-first PWA client for K-01.
 - On page load, the client checks the session using `GET /auth/session`.
 - Logout calls `DELETE /auth/session`.
 - Chat sends messages to the protected `POST /chat` endpoint and keeps a bounded conversation history in memory for the current page session.
-- The memory map remains demonstration data; SQLite is not yet connected to the client.
+- Memory folders display authorized active SQLite records. Debounced ranked API search preserves relevance order, indicates corpus truncation, cancels stale requests and labels local snapshot fallback explicitly.
 - No provider API key, application API token, login password, or session signing secret is stored in browser code.
 
 ## Deployment requirements
@@ -31,9 +31,9 @@ On iPhone, once hosted over HTTPS, open the PWA in Safari, use Share, then Add t
 
 - Production deployment and live HTTPS origin.
 - Face ID / Passkeys.
-- Server-side rate limiting and owner recovery.
+- Shared production rate limiting and an approved owner recovery procedure.
 - Persistent client-side chat history.
-- Live SQLite memory browser and editing.
-- Voice input/output.
+- Editing/approving memory records.
+- Actual server-side speech recognition/synthesis (local microphone recording is available).
 
 The PWA is not a production service until deployment, environment configuration, rate limiting, and end-to-end checks are complete.

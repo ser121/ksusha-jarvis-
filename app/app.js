@@ -7,6 +7,8 @@ const loginPassword = $("#loginPassword"), loginError = $("#loginError"), logout
 const chatHistory = [];
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
+let memoryLoaded = false, searchTimer = null, searchController = null, rankedState = null;
+const SEARCH_LIMIT = 20, SEARCH_DELAY = 300;
 
 function state(selector, text, kind) {
   const el = $(selector);
@@ -43,11 +45,11 @@ function resetPrivate() {
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
-  memoryRecords = []; activeFolder = null; memoryAttempt++; agentAttempt++; agentBusy = false;
+  memoryRecords = []; memoryLoaded = false; activeFolder = null; cancelMemorySearch(); memoryAttempt++; agentAttempt++; agentBusy = false;
   setAgentButtons(false);
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
-  $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = "";
+  $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = ""; $("#memorySearchStatus").textContent = "";
   $("#agentTaskList").replaceChildren(); $("#agentStatus").textContent = "Не загружено";
   document.querySelectorAll(".branch small").forEach(el => {el.textContent = "Не загружено";});
   state("#coreState", "Не проверено", "warn"); $("#coreDetail").textContent = "Проверка API";
@@ -70,21 +72,27 @@ function showAuthenticated() {
 }
 function apiError(payload, fallback) { return typeof payload?.detail === "string" ? payload.detail : fallback; }
 async function api(path, options = {}) {
-  const {epoch, signal} = gate.snapshot();
-  if (!gate.valid(epoch)) return null;
+  const {epoch, signal: sessionSignal} = gate.snapshot();
+  const signal = options.signal || sessionSignal;
+  const valid = () => gate.valid(epoch) && !signal?.aborted;
+  if (!valid()) return null;
   let response;
   try {
     response = await fetch(path, {...options, credentials:"same-origin", cache:"no-store", signal,
       headers:{Accept:"application/json", ...(options.headers || {})}});
   } catch (error) {
-    if (!gate.valid(epoch)) return null;
+    if (!valid()) return null;
     throw error;
   }
-  if (!gate.valid(epoch)) return null;
+  if (!valid()) return null;
   if (response.status === 401) { showLogin("Сессия истекла. Войди снова."); return null; }
   const payload = await response.json().catch(() => null);
-  if (!gate.valid(epoch)) return null;
-  if (!response.ok) throw new Error(apiError(payload, "Сервер не смог обработать запрос."));
+  if (!valid()) return null;
+  if (!response.ok) {
+    const error = new Error(apiError(payload, "Сервер не смог обработать запрос."));
+    error.status = response.status;
+    throw error;
+  }
   if (payload === null) throw new Error("Сервер вернул непонятный ответ.");
   return payload;
 }
@@ -128,6 +136,10 @@ const views = ["home","chat","memory","work","more"];
 function showView(name) {
   if (!views.includes(name)) return;
   if (name !== "chat") voice.reset();
+  if (currentView === "memory" && name !== "memory") {
+    cancelMemorySearch(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
+    activeFolder = null; search.value = ""; renderMemory();
+  }
   currentView = name;
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
@@ -187,20 +199,96 @@ form.addEventListener("submit", async event => {
 input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight,120)+"px"; });
 
 const panel = $("#folderPanel"), branches = $("#memoryBranches"), search = $("#memorySearch");
+function cancelMemorySearch() {
+  clearTimeout(searchTimer); searchTimer = null;
+  searchController?.abort(); searchController = null; rankedState = null;
+}
+function currentLocalItems(query) {
+  // A fallback is only a local snapshot of the last successful list request.
+  // Never show expired or unparseable validity dates as current results.
+  return memoryItems(memoryRecords, null, query).filter(item => {
+    if (item.valid_until == null) return true;
+    if (typeof item.valid_until !== "string") return false;
+    const iso = item.valid_until;
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(iso)) return false;
+    const utc = /(?:Z|[+-]\d{2}:\d{2})$/i.test(iso) ? iso : iso + "Z";
+    return Date.parse(utc) > Date.now();
+  });
+}
+function validateRanked(data) {
+  if (!data || !Array.isArray(data.items) || data.items.length > SEARCH_LIMIT ||
+      !["fts5", "unicode-fallback", "none"].includes(data.engine) ||
+      !Number.isSafeInteger(data.indexed_count) || data.indexed_count < 0 ||
+      !(data.active_total === null || (Number.isSafeInteger(data.active_total) &&
+        data.active_total >= data.indexed_count)) || typeof data.truncated !== "boolean" ||
+      data.items.length > data.indexed_count ||
+      data.items.some(item => !item || item.status !== "active")) {
+    throw new Error("Некорректный ответ поиска.");
+  }
+  return data;
+}
+function scheduleMemorySearch() {
+  cancelMemorySearch();
+  const query = search.value.trim(), {epoch} = gate.snapshot();
+  if (!query || !gate.valid(epoch) || currentView !== "memory") { renderMemory(); return; }
+  const controller = new AbortController();
+  searchController = controller;
+  const stillCurrent = () => gate.valid(epoch) && currentView === "memory" &&
+    searchController === controller && !controller.signal.aborted && search.value.trim() === query;
+  rankedState = {mode:"pending", query}; renderMemory();
+  searchTimer = setTimeout(async () => {
+    searchTimer = null;
+    if (!stillCurrent()) return;
+    try {
+      const data = await api("/v2/memory/search/ranked?q=" + encodeURIComponent(query) +
+        "&limit=" + SEARCH_LIMIT, {signal:controller.signal});
+      if (!data || !stillCurrent()) return;
+      rankedState = {mode:"ranked", query, data:validateRanked(data)};
+    } catch (error) {
+      if (!stillCurrent()) return;
+      rankedState = {mode:error.status === 422 ? "invalid" : error.status === 403 ? "denied" : "fallback", query};
+    }
+    if (stillCurrent()) renderMemory();
+  }, SEARCH_DELAY);
+}
 function renderMemory() {
   const query = search.value.trim();
-  $("#memoryCount").textContent = memoryRecords.length + " активных записей";
+  $("#memoryCount").textContent = memoryLoaded ? memoryRecords.length + " активных записей" : "Не загружено";
   document.querySelectorAll(".branch").forEach(button => {
-    button.querySelector("small").textContent = memoryItems(memoryRecords, button.dataset.folder).length + " записей";
+    button.querySelector("small").textContent = memoryLoaded ?
+      memoryItems(memoryRecords, button.dataset.folder).length + " записей" : "Не загружено";
   });
   const detail = activeFolder || query;
   panel.hidden = !detail; branches.hidden = !!detail;
-  if (!detail) return;
-  const items = memoryItems(memoryRecords, activeFolder, query);
+  const list = $("#folderItems"), status = $("#memorySearchStatus"), count = $("#folderCount");
+  list.replaceChildren(); status.textContent = ""; count.textContent = "";
+  if (!detail) { $("#folderTitle").textContent = ""; return; }
   $("#folderTitle").textContent = activeFolder ? FOLDERS[activeFolder].title : "Результаты поиска";
-  $("#folderCount").textContent = items.length + " записей";
-  const list = $("#folderItems"); list.replaceChildren();
-  if (!items.length) { const el = document.createElement("p"); el.className = "muted"; el.textContent = "Записей нет."; list.append(el); }
+  let items = [], emptyLabel = "Записей нет.";
+  if (!query) {
+    items = memoryItems(memoryRecords, activeFolder);
+  } else if (rankedState?.query !== query || rankedState.mode === "pending") {
+    status.textContent = "Поиск на сервере…"; return;
+  } else if (rankedState.mode === "ranked") {
+    const result = rankedState.data;
+    items = result.items;
+    const engine = {fts5:"FTS5", "unicode-fallback":"Unicode", none:"без индекса"}[result.engine];
+    status.textContent = "Серверный поиск · " + engine + " · проиндексировано: " + result.indexed_count +
+      (result.active_total === null ? "" : " из " + result.active_total + " активных") +
+      (result.truncated ? ". Корпус поиска ограничен, уточни запрос." : ".") +
+      (items.length === SEARCH_LIMIT ? " Показано до " + SEARCH_LIMIT + " результатов." : "");
+    if (result.truncated) emptyLabel = "В проверенной части памяти совпадений нет.";
+  } else if (rankedState.mode === "denied") {
+    status.textContent = "Нет доступа к серверному поиску."; return;
+  } else if (rankedState.mode === "invalid") {
+    status.textContent = "Запрос слишком длинный или содержит слишком много слов. Уточни его."; return;
+  } else {
+    if (!memoryLoaded) { status.textContent = "Серверный поиск недоступен. Нет загруженной памяти для локального поиска."; return; }
+    items = currentLocalItems(query);
+    status.textContent = "Серверный поиск недоступен. Локальный поиск только по загруженным записям; полнота и актуальность не гарантированы.";
+  }
+  count.textContent = items.length + " записей";
+  if (!items.length) { const el = document.createElement("p"); el.className = "muted"; el.textContent = emptyLabel; list.append(el); }
   for (const item of items.slice(0,100)) {
     const row = document.createElement("article"); row.className = "folder-item";
     const title = document.createElement("b"); title.textContent = item.title || "Запись";
@@ -217,19 +305,19 @@ async function loadMemory() {
     const data = await api("/v2/memory");
     if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
     if (!Array.isArray(data)) throw new Error("Некорректный ответ памяти.");
-    memoryRecords = memoryItems(data); renderMemory();
+    memoryRecords = memoryItems(data); memoryLoaded = true; renderMemory();
     $("#memoryStatus").textContent = "Актуально";
     state("#memoryState", "API доступен", "ok"); $("#memoryDetail").textContent = memoryRecords.length + " активных записей";
   } catch (error) {
     if (!gate.valid(epoch) || attempt !== memoryAttempt) return;
-    memoryRecords = []; renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
+    memoryRecords = []; memoryLoaded = false; renderMemory(); $("#memoryStatus").textContent = error.message || "Память недоступна";
     state("#memoryState", "Недоступна", "warn"); $("#memoryDetail").textContent = "Проверь сервер";
   }
 }
-document.querySelectorAll(".branch").forEach(button => button.addEventListener("click", () => { activeFolder = button.dataset.folder; renderMemory(); }));
-$("#folderBack").addEventListener("click", () => { activeFolder = null; search.value = ""; renderMemory(); });
-search.addEventListener("input", () => { activeFolder = null; renderMemory(); });
-$("#memoryRefresh").addEventListener("click", () => { if (gate.active) void loadMemory(); });
+document.querySelectorAll(".branch").forEach(button => button.addEventListener("click", () => { cancelMemorySearch(); search.value = ""; activeFolder = button.dataset.folder; renderMemory(); }));
+$("#folderBack").addEventListener("click", () => { cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
+search.addEventListener("input", () => { activeFolder = null; scheduleMemorySearch(); });
+$("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
 
 function setAgentButtons(disabled) { ["#agentAdd","#agentRun","#agentRefresh"].forEach(sel => { $(sel).disabled = disabled; }); }
 function renderTasks(tasks) {

@@ -1008,3 +1008,25 @@ mutating attachments because parser did not register memory-only flag
 (AttributeError). Added flag with explicit read-only-after guard, actual
 loopback subprocess tests for both CLI modes and dispatch invalid combinations,
 no retry of failed mutation and no deployment. New exact candidate retested.
+
+#63 final f3d86e851adaea71054ef9228ffe24ba2b7cf0b2:
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114557)
+и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462)
+success, 318 Python +116 JS=434, exact 20 assets. v2 digest
+5d190f58cf279c8ecbc16649fc1c30feb14ab225bb8b64db1e6f25c77e3db7d6,
+v3 08e1c59022b0860adcd30214b88eb756dca68c0919bb4a551282fb5b28e3f055
+before/recreate/restored match, sources unchanged.
+[Artifact](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462/artifacts/17855135548)
+56016045 bytes archive ZIP SHA256
+ee8be197c7718c5844ddcc212265bca1c6aaca3382d51f9476b287b30a4b4135.
+Same-run offline verifier, image reload, no deployment.
+
+## CORE P0 — согласие и сквозные ограничения
+Generic remote требует distinct false-default consent/possible charges
+и отдельный DB memory opt-in; numeric loopback only exemption, no ambient
+proxy, 64KiB request/512 token limit/response caps. Owner-auth-first
+strict raw JSON body 64KiB/15s, history<=20, text<=40KiB, no-store.
+Bounded owner-only context <=256 projected candidates, skip if off-consent,
+remote positive relevance, local fallback; PWA complete recent suffix
+wire budget and no current clipping, SW v25. Synthetic/loopback tests;
+не вводились реальные ключи и не выполнялись внешние запросы.

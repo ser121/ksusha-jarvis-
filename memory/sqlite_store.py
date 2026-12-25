@@ -48,6 +48,9 @@ _SUGGESTION_REVIEW_RAW_BYTES_SQL = " + ".join(
 )
 
 
+MAX_CHAT_CANDIDATES = 256
+MAX_CHAT_CANDIDATE_BYTES = 16 * 1024
+
 MAX_EDIT_CONTENT_BYTES = 16 * 1024
 MAX_EDIT_ROW_BYTES = 64 * 1024
 MAX_EDIT_RESPONSE_BYTES = 64 * 1024
@@ -469,6 +472,29 @@ class MemoryStore:
         with _database(self.db_path) as connection:
             rows = connection.execute(sql, params).fetchall()
         return [self._item_from_row(row) for row in rows]
+
+    def list_chat_candidates(self, profile_id: str) -> list[dict]:
+        """Bounded, owner-only CORE sample. Omit oversized/corrupt rows, not partial JSON."""
+        columns = ("id","item_key","item_type","title","content_json","updated_at","valid_until","status")
+        raw_bytes = " + ".join(f"length(CAST(coalesce({column}, '') AS BLOB))" for column in columns)
+        with _database(self.db_path) as connection:
+            rows = connection.execute(
+                "SELECT " + ",".join(columns) + ", importance FROM memory_items "
+                "WHERE profile_id=? AND status='active' AND (" + raw_bytes + ")<=? "
+                "ORDER BY importance DESC, updated_at DESC,id LIMIT ?",
+                (profile_id,MAX_CHAT_CANDIDATE_BYTES,MAX_CHAT_CANDIDATES),
+            ).fetchall()
+        candidates=[]
+        for row in rows:
+            item=dict(row)
+            try:
+                item["content"]=strict_json_loads(item.pop("content_json"))
+                ranked_json_bytes(item)
+            except (TypeError,ValueError,RecursionError):
+                continue
+            candidates.append(item)
+        return candidates
+
 
     def list_preview_page(
         self, profile_id: str, *, folder: str = "all", offset: int = 0,

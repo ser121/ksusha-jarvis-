@@ -87,6 +87,25 @@
     }
   }
   function folderCount(page,folder){return FOLDERS[folder].types.reduce((sum,t)=>sum+page.counts[t],0);}
+  function chatPayload(message, history){
+    // Retain a contiguous suffix of whole previous turns, never silently
+    // cut the current message. Leave headroom for server-owned context.
+    const maxWire=24*1024, encoder=new TextEncoder();
+    const valid=text=>typeof text==="string"&&text.length>0&&[...text].length<=10000&&
+      !/[\uD800-\uDFFF]/u.test(text);
+    if(!valid(message))throw new Error("Сообщение слишком большое или некорректное.");
+    let selected=[],wire=JSON.stringify({message,history:selected});
+    if(encoder.encode(wire).length>maxWire)throw new Error("Сообщение превышает допустимый объём.");
+    for(let i=history.length-2;i>=0&&selected.length<20;i-=2){
+      const user=history[i], assistant=history[i+1];
+      if(user?.role!=="user"||assistant?.role!=="assistant"||!valid(user.content)||!valid(assistant.content))break;
+      const next=[{role:"user",content:user.content},{role:"assistant",content:assistant.content},...selected];
+      const candidate=JSON.stringify({message,history:next});
+      if(encoder.encode(candidate).length>maxWire)break;
+      selected=next;wire=candidate;
+    }
+    return wire;
+  }
   class SessionGate {
     constructor() { this.epoch = 0; this.active = false; this.controller = null; }
     start() { this.end(); this.active = true; this.controller = new AbortController(); return this.epoch; }
@@ -95,7 +114,7 @@
     valid(epoch) { return this.active && this.epoch === epoch; }
   }
   const taskLabels = {queued: "В очереди", running: "Выполняется", succeeded: "Завершено", failed: "Ошибка", cancelled: "Отменено"};
-  const moduleApi = {FOLDERS, textValue, memoryItems, russianCount, SessionGate, taskLabels, MEMORY_PAGE_LIMIT,MEMORY_PAGE_BYTES,MEMORY_PAGE_MAX_OFFSET,validateMemoryPage,boundedJson,folderCount};
+  const moduleApi = {FOLDERS, textValue, memoryItems, russianCount, SessionGate, taskLabels, MEMORY_PAGE_LIMIT,MEMORY_PAGE_BYTES,MEMORY_PAGE_MAX_OFFSET,validateMemoryPage,boundedJson,folderCount,chatPayload};
   if (typeof module !== "undefined" && module.exports) module.exports = moduleApi;
   else root.K01UI = moduleApi;
 })(globalThis);

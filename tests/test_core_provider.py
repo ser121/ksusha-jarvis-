@@ -1,4 +1,5 @@
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import threading
 import unittest
@@ -6,9 +7,9 @@ from unittest.mock import patch
 from pathlib import Path
 import tempfile
 
-from backend import main
+from backend import main,config
 from backend.providers import (
-    OpenAICompatibleProvider, ProviderConfigurationError, ProviderError, ProviderTimeout, chat_endpoint,
+    OpenAICompatibleProvider, ProviderConfigurationError, ProviderError, ProviderInputError, ProviderTimeout, chat_endpoint, create_chat_provider,
 )
 from memory.sqlite_store import MemoryStore
 
@@ -59,6 +60,8 @@ class CoreProviderTests(unittest.TestCase):
         self.assertEqual(path, "/v1/chat/completions")
         self.assertEqual(authorization, "Bearer synthetic-token")
         self.assertEqual(payload["model"], "fixture-model")
+        self.assertEqual(payload["max_tokens"],512)
+        self.assertIs(payload["stream"],False)
         self.assertEqual(payload["messages"][0]["content"], "Привет")
 
     def test_redirect_is_never_followed(self):
@@ -74,7 +77,8 @@ class CoreProviderTests(unittest.TestCase):
         self.assertEqual(str(error.exception), "AI provider returned HTTP 401")
 
     def test_malformed_provider_responses_are_rejected(self):
-        for result in (b"\xff", {"choices": None}, {"choices": []},
+        for result in (b"\xff", b'{"choices":[{"message":{"content":"\\ud800"}}]}',
+                       {"choices":[{"message":{"content":"x"*10001}}]}, {"choices": None}, {"choices": []},
                        {"choices": [{"message": {"content": None}}]},
                        {"choices": [{"message": {"content": " "}}]}):
             self.server.reply = (200, result)
@@ -101,6 +105,84 @@ class CoreProviderTests(unittest.TestCase):
                 chat_endpoint(url)
         self.assertEqual(chat_endpoint("https://example.test/v1/"), "https://example.test/v1/chat/completions")
         self.assertEqual(chat_endpoint("http://[::1]:8000/v1/chat/completions"), "http://[::1]:8000/v1/chat/completions")
+
+    def test_generic_remote_requires_independent_explicit_opt_ins(self):
+        base="https://synthetic.invalid/v1"
+        with patch("urllib.request.OpenerDirector.open") as send:
+            for opts in ({},{"allow_remote":True},{"allow_remote_charges":True},
+                         {"allow_remote":1,"allow_remote_charges":True}):
+                with self.subTest(opts=opts),self.assertRaises(ProviderConfigurationError):
+                    OpenAICompatibleProvider(base,"fixture-key","fixture",**opts)
+            remote=OpenAICompatibleProvider(base,"fixture-key","fixture",allow_remote=True,allow_remote_charges=True)
+            self.assertEqual(remote.endpoint,base+"/chat/completions")
+            # A hostname, even localhost, is not a literal loopback exemption.
+            for url in ("http://localhost:8000/v1","https://localhost:8000/v1","https://127.0.0.2.example.invalid/v1"):
+                with self.subTest(url=url),self.assertRaises(ProviderConfigurationError):
+                    OpenAICompatibleProvider(url,"fixture-key","fixture")
+            send.assert_not_called()
+        with patch.multiple(config,AI_PROVIDER="openai_compatible",AI_BASE_URL=base,AI_API_KEY="fixture-key",AI_MODEL="fixture",
+                            AI_OPENAI_ALLOW_REMOTE=False,AI_OPENAI_ALLOW_PAYG=False):
+            self.assertFalse(config.ai_is_configured())
+            with patch.object(config,"AI_OPENAI_ALLOW_REMOTE",True):
+                self.assertFalse(config.ai_is_configured())
+                with patch.object(config,"AI_OPENAI_ALLOW_PAYG",True),patch("urllib.request.OpenerDirector.open") as send:
+                    self.assertTrue(config.ai_is_configured())
+                    send.assert_not_called()
+
+    def test_generic_transport_ignores_environment_proxy_and_bounds_request(self):
+        with patch.dict(os.environ,{"http_proxy":"http://127.0.0.1:1","https_proxy":"http://127.0.0.1:1","no_proxy":""}):
+            provider=OpenAICompatibleProvider(self.base,"fixture-key","fixture")
+            self.assertEqual(provider.complete([{"role":"user","content":"fixture"}]),"Локальный ответ")
+        self.assertEqual(len(self.server.requests),1)
+        with patch.object(provider._opener,"open") as send:
+            for messages in ([{"role":"user","content":"я"*40000}], [{"role":"user","content":"\ud800"}]):
+                with self.assertRaises(ProviderInputError):
+                    provider.complete(messages)
+            with self.assertRaises(ProviderInputError):
+                provider.complete([],temperature=float("nan"))
+            send.assert_not_called()
+
+    def test_generic_remote_memory_requires_third_opt_in_and_positive_relevance(self):
+        from unittest.mock import MagicMock
+        base="https://synthetic.invalid/v1"
+        with tempfile.TemporaryDirectory() as directory:
+            store=MemoryStore(Path(directory)/"fixture.sqlite3")
+            store.add_item("sergio","fact","Проект","relevant-fixture")
+            store.add_item("sergio","fact","Финансы","irrelevant-synthetic-fixture")
+            provider=MagicMock()
+            provider.complete.return_value="fixture answer"
+            with patch.multiple(main,AI_PROVIDER="openai_compatible",AI_BASE_URL=base,AI_API_KEY="fixture-key",AI_MODEL="fixture",
+                                AI_OPENAI_ALLOW_REMOTE=True,AI_OPENAI_ALLOW_PAYG=True,AI_OPENAI_FORWARD_MEMORY=False,
+                                _memory_store=store),patch.object(main,"ai_is_configured",return_value=True),patch.object(main,"create_chat_provider",return_value=provider):
+                with patch.object(store,"list_chat_candidates",side_effect=AssertionError("memory not approved for remote")):
+                    main.chat(main.ChatRequest(message="Проект"))
+                    self.assertNotIn("relevant-fixture",json.dumps(provider.complete.call_args.args[0]))
+                with patch.object(main,"AI_OPENAI_FORWARD_MEMORY",True):
+                    main.chat(main.ChatRequest(message="Проект"))
+                    payload=json.dumps(provider.complete.call_args.args[0])
+                    self.assertIn("relevant-fixture",payload)
+                    self.assertNotIn("irrelevant-synthetic-fixture",payload)
+                # The forwarding flag alone cannot bypass the actual constructor gate.
+                with patch.object(main,"AI_OPENAI_ALLOW_REMOTE",False),patch.object(main,"create_chat_provider",side_effect=create_chat_provider):
+                    with self.assertRaises(main.HTTPException) as error:
+                        main.chat(main.ChatRequest(message="Проект"))
+                    self.assertEqual(error.exception.status_code,503)
+
+    def test_context_projection_owner_only_bounded_and_excludes_large_rows(self):
+        import memory.sqlite_store as sqlite_store
+        with tempfile.TemporaryDirectory() as directory:
+            store=MemoryStore(Path(directory)/"fixture.sqlite3")
+            store.add_item("sergio","fact","Large","я"*12000,importance=1)
+            store.create_profile("other","Synthetic")
+            store.add_item("other","fact","Other","other-private",importance=1)
+            for i in range(3):
+                store.add_item("sergio","fact",f"Title {i}","bounded",importance=i/3)
+            archived=store.add_item("sergio","fact","Archived","archived",importance=1)
+            store.archive_item(archived,changed_by="sergio")
+            with patch.object(sqlite_store,"MAX_CHAT_CANDIDATES",2):
+                result=store.list_chat_candidates("sergio")
+            self.assertEqual([x["title"] for x in result],["Title 2","Title 1"])
+            self.assertTrue(all("metadata" not in x and "source_ref" not in x for x in result))
 
     def test_actual_chat_route_uses_provider_and_selected_memory(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -23,7 +23,7 @@ def is_current_memory(item: dict, now: datetime) -> bool:
         return False
 
 
-def select_chat_memory(items: list[dict], query: str, *, now: datetime | None = None) -> dict:
+def select_chat_memory(items: list[dict], query: str, *, now: datetime | None = None, require_relevance: bool = False) -> dict:
     """Rank current memory locally; keep the best item per key, with provenance."""
     now = now or datetime.now(timezone.utc)
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{3,}", query.casefold(), flags=re.UNICODE)))[:24]
@@ -40,6 +40,8 @@ def select_chat_memory(items: list[dict], query: str, *, now: datetime | None = 
         except (TypeError, ValueError):
             continue
         relevance = sum(3 * (term in key_title) + (term in content_text) for term in terms)
+        if require_relevance and relevance == 0:
+            continue
         rank = (relevance, float(item.get("importance") or 0), item.get("updated_at") or "")
         ranked.append((rank, key, item))
 

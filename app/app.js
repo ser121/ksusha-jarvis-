@@ -361,7 +361,7 @@ form.addEventListener("submit", async event => {
   const send = form.querySelector("button"); send.disabled = true;
   try {
     const data = await api("/chat", {method:"POST", headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({message:value, history:chatHistory})});
+      body:window.K01UI.chatPayload(value,chatHistory)});
     if (!data || !gate.valid(epoch)) return;
     const answer = typeof data.answer === "string" ? data.answer : "Сервер вернул пустой ответ.";
     chatHistory.push({role:"user",content:value},{role:"assistant",content:answer});

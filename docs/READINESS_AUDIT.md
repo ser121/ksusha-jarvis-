@@ -162,3 +162,17 @@ AGENT частичные критерии пока остаются ½: нет �
 и постоянного планировщика. Поэтому общая рубрика не повышена механически.
 
 Строгий аудит всех 11 направлений и приоритетные блокеры: [25.12.2026](MODULE_AUDIT_2026-12-25.md).
+
+### Точный checkpoint #63 и исправление CORE P0
+[PR #63](https://github.com/ser121/ksusha-jarvis-/pull/63)
+f3d86e851adaea71054ef9228ffe24ba2b7cf0b2:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114557)
+и [Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462),
+318 Python +116 JS=434, 20 exact assets; MEMORY v4/staged AGENT v0/v2/v3
+recreate/independent restore, original fingerprints unchanged, interrupted
+resolution/blocked gate, archive reload/offline verification. Интеграция
+точного #63 4/5=80%, реальные провайдер/iPhone и установка неизвестны.
+Следующий исправленный слой CORE: generic remote consent/payg/DB memory
+opt-in, no proxy, bounded body/history/provider/owner context verified locally.
+Общая рубрика остаётся консервативной (68,2%) до сквозных resource limits,
+внешних проверок и актуального полного аудита.

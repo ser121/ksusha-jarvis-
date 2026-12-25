@@ -10,6 +10,10 @@ import urllib.request
 
 
 MAX_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024
+MAX_PROVIDER_ANSWER_BYTES = 40 * 1024
+MAX_PROVIDER_ANSWER_CHARS = 10000
+MAX_GENERIC_REQUEST_BYTES = 64 * 1024
+MAX_GENERIC_OUTPUT_TOKENS = 512
 
 
 class ProviderError(Exception):
@@ -38,6 +42,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def is_literal_loopback(endpoint: str) -> bool:
+    """Only numeric loopback addresses are exempt from remote consent; no DNS probe."""
+    try:
+        host = urllib.parse.urlsplit(endpoint).hostname
+        return bool(host and "%" not in host and ipaddress.ip_address(host).is_loopback)
+    except (TypeError, ValueError):
+        return False
+
+
 def chat_endpoint(base_url: str) -> str:
     if not base_url or any(ch.isspace() or ord(ch) < 32 for ch in base_url):
         raise ProviderConfigurationError("Invalid AI provider URL")
@@ -54,11 +67,7 @@ def chat_endpoint(base_url: str) -> str:
     if parts.scheme != "https":
         if parts.scheme != "http":
             raise ProviderConfigurationError("AI provider URL must use HTTPS or local loopback HTTP")
-        try:
-            loopback = ipaddress.ip_address(host).is_loopback
-        except ValueError:
-            loopback = host.lower() == "localhost"
-        if not loopback:
+        if not is_literal_loopback(base_url):
             raise ProviderConfigurationError("Non-local AI provider URLs must use HTTPS")
     path = parts.path.rstrip("/")
     if not path.endswith("/chat/completions"):
@@ -69,23 +78,36 @@ def chat_endpoint(base_url: str) -> str:
 class OpenAICompatibleProvider:
     """OpenAI-compatible chat-completions transport, independent of model vendor."""
 
-    def __init__(self, base_url: str, api_key: str, model: str, *, timeout: float = 60):
-        if not api_key or not model or any(ch in api_key for ch in "\r\n"):
+    def __init__(self, base_url: str, api_key: str, model: str, *, timeout: float = 60,
+                 allow_remote: bool = False, allow_remote_charges: bool = False):
+        if (not isinstance(api_key,str) or not re.fullmatch(r"[!-~]{1,8192}",api_key)
+                or not isinstance(model,str) or not 1<=len(model)<=256
+                or any(ord(ch)<32 for ch in model)):
             raise ProviderConfigurationError("AI provider is not configured")
         if not 0 < timeout <= 120:
             raise ProviderConfigurationError("Invalid AI provider timeout")
         self.endpoint = chat_endpoint(base_url)
+        if not is_literal_loopback(self.endpoint) and (allow_remote is not True or allow_remote_charges is not True):
+            raise ProviderConfigurationError("Remote CORE requires explicit data and billing consent")
         self.model = model
         self._api_key = api_key
         self.timeout = timeout
-        self._opener = urllib.request.build_opener(_NoRedirect())
+        # Do not silently use HTTP(S)_PROXY environment credentials/paths.
+        self._opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
 
     def _headers(self) -> dict:
         return {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
 
     def _body(self, messages: list[dict], temperature: float) -> bytes:
-        payload = {"model": self.model, "messages": messages, "temperature": temperature}
-        return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        try:
+            raw = json.dumps({"model": self.model, "messages": messages, "temperature": temperature,
+                              "max_tokens": MAX_GENERIC_OUTPUT_TOKENS, "stream": False},
+                             ensure_ascii=False, allow_nan=False).encode("utf-8")
+        except (ValueError,TypeError,RecursionError):
+            raise ProviderInputError("Invalid model request") from None
+        if len(raw)>MAX_GENERIC_REQUEST_BYTES:
+            raise ProviderInputError("Model request is too large; shorten the conversation")
+        return raw
 
     def complete(self, messages: list[dict], *, temperature: float = 0.7) -> str:
         req = urllib.request.Request(
@@ -115,10 +137,11 @@ class OpenAICompatibleProvider:
         if len(raw) > MAX_PROVIDER_RESPONSE_BYTES:
             raise ProviderError("AI provider response exceeded the size limit")
         try:
-            result = json.loads(raw)
+            result = json.loads(raw.decode("utf-8",errors="strict"))
             answer = result["choices"][0]["message"]["content"]
-            if not isinstance(answer, str) or not answer.strip():
-                raise ValueError("Empty or non-text response")
+            if (not isinstance(answer,str) or not answer.strip() or len(answer)>MAX_PROVIDER_ANSWER_CHARS
+                    or len(answer.encode("utf-8",errors="strict"))>MAX_PROVIDER_ANSWER_BYTES):
+                raise ValueError("Empty, non-text or oversized response")
         except (KeyError, IndexError, TypeError, ValueError, UnicodeDecodeError):
             raise ProviderError("Invalid response from AI provider") from None
         return answer
@@ -150,7 +173,9 @@ class YandexChatProvider(OpenAICompatibleProvider):
         # A stale config from another billing mode fails closed, not redirects.
         if base_url not in ("", endpoint, endpoint + "/"):
             raise ProviderConfigurationError("Yandex endpoint does not match the selected billing mode")
-        super().__init__(endpoint, credential, model)
+        # A named mode is separately validated above; selecting subscription
+        # or explicitly consenting to PAYG is its existing billing contract.
+        super().__init__(endpoint, credential, model, allow_remote=True, allow_remote_charges=True)
         self.mode = mode
         self.folder = folder
         # Do not silently use HTTP(S)_PROXY environment credentials/paths.
@@ -177,9 +202,12 @@ class YandexChatProvider(OpenAICompatibleProvider):
 
 def create_chat_provider(mode: str, base_url: str, api_key: str, model: str, *,
                          yandex_folder: str = "", yandex_iam_token: str = "",
-                         allow_yandex_payg: bool = False) -> ChatProvider:
+                         allow_yandex_payg: bool = False,
+                         allow_generic_remote: bool = False,
+                         allow_generic_charges: bool = False) -> ChatProvider:
     if mode == "openai_compatible":
-        return OpenAICompatibleProvider(base_url, api_key, model)
+        return OpenAICompatibleProvider(base_url, api_key, model,
+                    allow_remote=allow_generic_remote, allow_remote_charges=allow_generic_charges)
     if mode in YANDEX_PROVIDER_MODES:
         credential = api_key if mode == "yandex_payg" else yandex_iam_token
         return YandexChatProvider(mode, yandex_folder, model, credential,

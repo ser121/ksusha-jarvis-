@@ -16,7 +16,7 @@ from typing import Any, Literal
 from urllib.parse import quote
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads, MAX_MEMORY_PAGE_BYTES
@@ -34,7 +34,7 @@ from agent.dependency_graph import canonical_id, MAX_PREDECESSORS
 from voice.service import AudioSample, VoiceService, VoiceUnavailable
 from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHARS, MAX_TTS_AUDIO_BYTES
 from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
-from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES
+from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES, is_literal_loopback
 from .sessions import open_session_store
 
 from .config import (
@@ -44,6 +44,7 @@ from .config import (
     AI_BASE_URL,
     AI_MODEL,
     AI_PROVIDER,
+    AI_OPENAI_ALLOW_REMOTE, AI_OPENAI_ALLOW_PAYG, AI_OPENAI_FORWARD_MEMORY,
     AI_YANDEX_FOLDER_ID,
     AI_YANDEX_IAM_TOKEN,
     AI_YANDEX_ALLOW_PAYG,
@@ -77,6 +78,10 @@ async def prevent_private_caching(request: Request, call_next):
 
 
 MAX_MEMORY_CONTEXT_CHARS = 6000
+MAX_CHAT_HISTORY = 20
+MAX_CHAT_BODY_BYTES = 64 * 1024
+MAX_CHAT_TEXT_BYTES = 40 * 1024
+CHAT_BODY_TIMEOUT_SECONDS = 15
 SESSION_COOKIE_NAME = "k01_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
@@ -131,13 +136,25 @@ class MemoryRequest(BaseModel):
 
 
 class ChatMessage(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     role: Literal["user", "assistant"]
     content: str = Field(min_length=1, max_length=10000)
 
 
 class ChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     message: str = Field(min_length=1, max_length=10000)
-    history: list[ChatMessage] = Field(default_factory=list)
+    history: list[ChatMessage] = Field(default_factory=list, max_length=MAX_CHAT_HISTORY)
+
+    @model_validator(mode="after")
+    def check_text_budget(self):
+        try:
+            used = len(self.message.encode("utf-8")) + sum(len(item.content.encode("utf-8")) for item in self.history)
+        except UnicodeError:
+            raise ValueError("Invalid chat text") from None
+        if used > MAX_CHAT_TEXT_BYTES:
+            raise ValueError("Chat text is too large")
+        return self
 
 
 class MemoryV2CreateRequest(BaseModel):
@@ -430,7 +447,40 @@ def health():
 
 # ---------- AI CHAT ----------
 
+async def read_chat_request(request: Request) -> ChatRequest:
+    """Owner authentication is a route dependency, before this reads any body."""
+    if (len(request.headers.getlist("content-type")) != 1
+            or request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json"):
+        raise HTTPException(status_code=415,detail="Expected application/json")
+    if len(request.headers.getlist("content-encoding"))>1 or request.headers.get("content-encoding","identity").strip().lower()!="identity":
+        raise HTTPException(status_code=415,detail="Unsupported content encoding")
+    declared=request.headers.get("content-length")
+    if declared is not None:
+        if len(request.headers.getlist("content-length"))!=1 or not declared.isascii() or not declared.isdecimal() or len(declared)>10:
+            raise HTTPException(status_code=400,detail="Invalid content length")
+        if int(declared)>MAX_CHAT_BODY_BYTES:
+            raise HTTPException(status_code=413,detail="Chat request too large")
+    body=bytearray()
+    try:
+        async with asyncio.timeout(CHAT_BODY_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body)+len(chunk)>MAX_CHAT_BODY_BYTES:
+                    raise HTTPException(status_code=413,detail="Chat request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408,detail="Chat request timed out") from None
+    try:
+        return ChatRequest.model_validate(strict_json_loads(body.decode("utf-8",errors="strict")))
+    except (ValueError,TypeError,RecursionError):
+        raise HTTPException(status_code=422,detail="Invalid chat request; shorten the conversation or check its format") from None
+
+
 @app.post("/chat", dependencies=[Depends(require_api_token)])
+async def chat_http(request: Request):
+    data = await read_chat_request(request)
+    return await run_in_threadpool(chat,data)
+
+
 def chat(request: ChatRequest):
 
     if not ai_is_configured():
@@ -453,13 +503,31 @@ def chat(request: ChatRequest):
         }
     ]
 
-    # Named remote Yandex modes do not forward stored personal memory unless
-    # the operator explicitly enables that separate data-sharing choice.
-    store = get_memory_store()  # Keep the existing migration guard in all modes.
-    if AI_PROVIDER not in YANDEX_PROVIDER_MODES or AI_YANDEX_FORWARD_MEMORY:
-        sqlite_items = store.list_items(MEMORY_PROFILE_ID, include_shared=False)
-        sqlite_memory = select_chat_memory(sqlite_items, request.message)
-        memory_context = build_memory_context(sqlite_memory)
+    # Construct and validate consent before touching the memory or provider.
+    try:
+        provider = create_chat_provider(
+            AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL,
+            yandex_folder=AI_YANDEX_FOLDER_ID, yandex_iam_token=AI_YANDEX_IAM_TOKEN,
+            allow_yandex_payg=AI_YANDEX_ALLOW_PAYG,
+            allow_generic_remote=AI_OPENAI_ALLOW_REMOTE,
+            allow_generic_charges=AI_OPENAI_ALLOW_PAYG,
+        )
+    except ProviderError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
+
+    local = AI_PROVIDER=="openai_compatible" and is_literal_loopback(AI_BASE_URL)
+    forward_memory = (local or
+        (AI_PROVIDER in YANDEX_PROVIDER_MODES and AI_YANDEX_FORWARD_MEMORY) or
+        (AI_PROVIDER=="openai_compatible" and AI_OPENAI_ALLOW_REMOTE and
+         AI_OPENAI_ALLOW_PAYG and AI_OPENAI_FORWARD_MEMORY))
+    store = get_memory_store()  # Existing migration guard; no context rows if sharing is off.
+    if forward_memory:
+        try:
+            sqlite_items = store.list_chat_candidates(MEMORY_PROFILE_ID)
+            sqlite_memory = select_chat_memory(sqlite_items, request.message, require_relevance=not local)
+            memory_context = build_memory_context(sqlite_memory)
+        except (ValueError,TypeError,RecursionError,sqlite3.Error,OSError):
+            raise HTTPException(status_code=503,detail="Memory context unavailable") from None
         if memory_context:
             messages.append({"role": "system", "content": memory_context})
 
@@ -477,11 +545,6 @@ def chat(request: ChatRequest):
     })
 
     try:
-        provider = create_chat_provider(
-            AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL,
-            yandex_folder=AI_YANDEX_FOLDER_ID, yandex_iam_token=AI_YANDEX_IAM_TOKEN,
-            allow_yandex_payg=AI_YANDEX_ALLOW_PAYG,
-        )
         answer = provider.complete(messages)
     except ProviderError as error:
         raise HTTPException(status_code=error.status_code, detail=str(error)) from None

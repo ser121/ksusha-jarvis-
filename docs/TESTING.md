@@ -85,3 +85,10 @@ optional `python scripts/voice_browser_smoke.py --chromium /path/to/chromium`.
 Actual loopback and fake microphone: local capture, decoded/played preview,
 discard/revoke and navigation stop, 3 mobile sizes, zero voice/chat POST.
 No microphone recording from a real person, provider calls or paid service.
+
+AGENT PWA: `node --test tests/agent-controls.test.cjs`; actual optional
+`python scripts/agent_controls_browser_smoke.py --chromium /path/to/chromium`.
+v0/v2/v3 synthetic loopback, three mobile layouts for v3, exact candidate
+page/target/revision, four explicit confirmed CAS, separate resume and
+run-one predecessor gate, stale/ambiguous refusal, cleanup on nav/hidden/logout.
+SW v24 static asset check; no private API caching.

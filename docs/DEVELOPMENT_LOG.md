@@ -959,3 +959,23 @@ invocation. Исправлены default timer wrappers, SW cache v23, strict
 receiver unit regression и genuine Chromium synthetic mic smoke на трёх
 размерах: запись, decode и playback, discard, release, выход из диалога,
 без отправки. Реальные STT/TTS/голос владельца/iPhone не проверены.
+
+[PR #61](https://github.com/ser121/ksusha-jarvis-/pull/61) exact
+9a672e5d74607cd2e079e8c1b1f7b764823c75f8:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795562626),
+316 Python +108 JS=424; 19 exact assets. Новый Docker не проводился.
+
+## AGENT PWA — приоритет, пауза, зависимости
+
+[Контракт интерфейса](AGENT_CONTROLS_PWA.md). В «Работа» queued tasks
+под открытым owner session доступны exact controls; capabilities v0/v2/v3,
+metadata-only GET, bounded keyset page до 20 на exact paused target.
+Выбор до 8 из реальной страницы/существующего набора, черновик отмечен,
+на несохранённом наборе priority/pause/resume блокируются (явный reset).
+Отдельные подтверждения, strict revision+1/target/status/priority/paused/
+dependency set; после неоднозначного ответа только явная проверка, no
+implicit retry. Run/add/cancel выключены при панели; close/nav/hidden/logout
+clear/abort. SW v24 и 20 exact runtime assets. Actual Chromium synthetic
+v0/v2/v3, 3 mobile sizes, four CAS then 2 explicit runs predecessor → target,
+draft cleanup и source unchanged. Новый exact Docker и physical iPhone
+отдельно; live changes отсутствуют.

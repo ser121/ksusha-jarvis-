@@ -187,7 +187,7 @@ K-01 помогает Серджо развивать собственное д�
 - [x] Переносимый снимок AGENT и восстановление состояний без автоисполнения.
 - [x] Явное разрешение зависшей running-задачи владельцем: CAS по claim,
   минимальный возраст, без auto-retry, защита от позднего результата.
-- [x] Staged v2 priority/pause и v3 зависимости, [закрытый API](AGENT_CONTROL_HTTP.md) с CAS, metadata, explicit confirm; PWA и exact Docker отдельно.
+- [x] Staged v2 priority/pause и v3 зависимости, [закрытый API](AGENT_CONTROL_HTTP.md) с CAS, metadata, explicit confirm; [PWA управление](AGENT_CONTROLS_PWA.md) на synthetic Chromium, exact Docker отдельно.
 - [ ] Расширенный журнал запусков, наблюдение за worker и эксплуатационные
   сценарии восстановления.
 - [x] [Локальные напоминания](AGENT_REMINDERS.md): текст/UTC/confirmation,

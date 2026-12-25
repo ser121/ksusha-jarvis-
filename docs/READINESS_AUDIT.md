@@ -67,9 +67,9 @@ real provider/voice, real phone e2e. Это не означает, что ста
 |---|---:|---|
 | CORE | **80%** | 1 сменяемый адаптер и named провайдеры; 1 mock/loopback HTTP contract, timeout/limits; 1 отбор подтверждённого контекста MEMORY; ½ долговременная личность и контекст в длинном диалоге; ½ выбранная реально доступная модель/локальное inference и перенос личности между провайдерами |
 | MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, и staged v4 attachment storage, и закрытый HTTP, и attachment PWA на synthetic Chromium, но нет full on-device/real-files verification |
-| AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, staged v2/v3 pause/resume/priority/dependency CAS и закрытый HTTP есть, но нет полного PWA/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика и автоматического планирования цепочек |
+| AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, staged v2/v3 pause/resume/priority/dependency CAS, закрытый HTTP и PWA на Chromium есть, но нет полного отчёта и мониторинга; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика и автоматического планирования цепочек |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
-| VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
+| VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent, исправление #61 и реальный synthetic Chromium playback; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
 | SECURITY | **80%** | 1 owner token/cookie и revoke; 1 auth/owner scope и no-store; 1 rate/byte limits и no redirects/private cleanup; ½ secure-by-default config, но live HTTPS/proxy/secret store не проверены; ½ pinning и safe rollback, passkeys/Face ID/dependency audit и fine-grained permissions не готовы |
 | INTERFACE | **80%** | 1 owner PWA и пять разделов, nav fix; 1 real MEMORY search/review/exact edit; 1 чат, очередь, explicit voice UI; ½ 3 graphics modes, neutral avatar and memory WebGL, нет финальных 3D assets; ½ mobile Chromium layouts/fallback, iPhone/Safari/VoiceOver не проверены |
 | SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #57, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
@@ -88,7 +88,7 @@ real provider/voice, real phone e2e. Это не означает, что ста
 |---|---|---|
 | CORE | Mock HTTP/loopback, отключённый без ключа | Реальная модель/регион и независимость |
 | MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI, v3 links и v4 attachment exact Docker | реальный iPhone, полная пользовательская память |
-| AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner; v2/v3 staged controls/DAG CI | Длительный worker, PWA controls и exact Docker AGENT v2/v3 |
+| AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner; v2/v3 staged controls/DAG CI | Длительный worker, полный отчёт/мониторинг и exact Docker AGENT v2/v3 |
 | TOOLS | Три read-only tool и отказ неподдерживаемым | Расширение инструментов, granular policy |
 | VOICE | Mock STT/TTS, speaker routing policy и UI, disabled by default | Реальный русский голос/микрофон |
 | SECURITY | Auth/owner scope, revoke/no-store, mock | Реальный HTTPS/Face ID |
@@ -142,3 +142,19 @@ exact synthetic MEMORY v4+AGENT v3 backup/restore. Docker самого #59 не
 metadata page. Шкала 69,1% — рубрика по проверенным критериям выше;
 AGENT всё ещё не имеет полного UI/отчёта/постоянного worker, поэтому
 частичные критерии не повышены до 1. Установленная система не измерена.
+
+[PR #60](https://github.com/ser121/ksusha-jarvis-/pull/60)
+ad1a1d092fd55bfb3053556146b50daf63a39628:
+[CI success 423](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795100448),
+316 Python +107 JS, 19 exact assets. Metadata-only owner control HTTP,
+strict bounded candidate scope, CAS, auth and legacy refusal.
+[PR #61](https://github.com/ser121/ksusha-jarvis-/pull/61)
+9a672e5d74607cd2e079e8c1b1f7b764823c75f8:
+[CI success 424](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795562626),
+316 Python +108 JS, 19 exact assets. Native Window timer recording fix,
+actual Chromium 3 sizes synthetic recording/decoded+played preview, cleanup,
+zero voice/chat POST. Last Docker #57; all later candidates CI only.
+Следующий [PWA controls](AGENT_CONTROLS_PWA.md) проверен на трёх размерах:
+distinct pause/dependency/priority/resume and explicit run-one gate.
+AGENT частичные критерии пока остаются ½: нет полного report/monitor
+и постоянного планировщика. Поэтому общая рубрика не повышена механически.

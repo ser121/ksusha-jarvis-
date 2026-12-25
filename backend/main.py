@@ -41,6 +41,7 @@ from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODE
 from .sessions import open_session_store
 from .chat_capacity import CHAT_CAPACITY, ChatCapacity, ChatCapacityUnavailable
 from .core_budget import require_budget_separation, BudgetStorageConflict
+from .core_readiness import describe_readiness, ReadinessUnavailable
 from .plan_runtime_api import (runtime_capabilities, runtime_action, require_mode,
     RuntimeAPIUnavailable, RuntimeAPIForbidden, RuntimeAPIConflict, RuntimeAPIBusy)
 
@@ -79,7 +80,7 @@ app = FastAPI(
 async def prevent_private_caching(request: Request, call_next):
     response = await call_next(request)
     path = request.url.path
-    private_roots = ("/auth", "/chat", "/memory", "/v2/memory", "/agent", "/voice")
+    private_roots = ("/auth", "/chat", "/core", "/memory", "/v2/memory", "/agent", "/voice")
     if any(path == root or path.startswith(root + "/") for root in private_roots):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -457,6 +458,16 @@ def health():
         "assistant": "Ksyusha K-01",
         "ai_configured": ai_is_configured(),
     }
+
+
+@app.get("/core/readiness", dependencies=[Depends(require_api_token)])
+def core_readiness(request: Request):
+    if request.query_params:
+        raise HTTPException(status_code=422, detail="Invalid CORE readiness query")
+    try:
+        return describe_readiness()
+    except ReadinessUnavailable:
+        raise HTTPException(status_code=503, detail="CORE readiness unavailable") from None
 
 
 # ---------- AI CHAT ----------

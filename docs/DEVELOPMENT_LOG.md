@@ -320,3 +320,23 @@ redirect/retry/env proxy, no-store, nosniff, logging opt-out.
 
 Локально: 192/192 Python (6 новых regressions), 21/21 JS;
 compileall, docs links и diff проверены. CI нового SHA отдельно.
+
+
+[PR #29](https://github.com/ser121/ksusha-jarvis-/pull/29), commit `876e24b`:
+[CI #125 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734508171),
+192 Python +21 JS.
+
+## VOICE — узкий русский STT, проверка контейнера
+
+SpeechKit v1 fixed HTTPS ru-RU/general raw LPCM. Canonical 44-byte
+WAV mono 16 kHz signed 16-bit, exact RIFF/data length, 30s/960044
+bytes max, no extra chunks or guessing formats. Auth POST binary
+audio/wav, exact X-Voice-Confirm:true, STT flag additional to PAYG
+and explicit provider mode; disabled mode rejects before reading body.
+Bounded JSON 32KiB/2000 chars, generic errors, no storage or forwarding,
+shared rate limiter across STT/TTS, no redirects/retries/env proxy,
+no-store, logging opt-out. Mock transport and HTTP synthetic PCM only.
+No actual audio or paid provider. Docs tariff and owner actions updated.
+
+Локально: 197/197 Python (5 новых regressions), 21/21 JS;
+compileall, docs links и diff проверены. CI нового SHA отдельно.

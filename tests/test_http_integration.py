@@ -291,7 +291,7 @@ class RealHttpTests(unittest.TestCase):
         self.assertEqual(status,200)
         self.assertFalse(capabilities["transcription"])
         self.assertFalse(capabilities["synthesis"])
-        self.assertEqual(request(self.port,"/voice/transcribe",method="POST",body={})[0],404)
+        self.assertEqual(request(self.port,"/voice/transcribe",method="POST",body={})[0],422)
         status,_,html = request(self.port,"/app/",auth=False)
         self.assertEqual(status,200)
         for marker in (b"voiceStart",b"agentTaskList",b"memoryRefresh",b"reviewOpen",b"reviewItems",b"ui-state.js"):

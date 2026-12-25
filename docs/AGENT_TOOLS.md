@@ -90,3 +90,5 @@ API и тестовые инструменты не используют пла�
 reminder.local, отдельный explicit confirmed endpoint, due time,
 очередь и переносимый backup, ограниченный opt-in runner.
 Нет внешней отправки или постоянно включённого сервиса.
+
+См. [AGENT staged queue controls](AGENT_QUEUE_CONTROLS.md): priority/pause, exact CAS, backup и ограничения.

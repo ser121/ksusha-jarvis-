@@ -83,3 +83,5 @@ JSON, его проверенной копией (`MEMORY_LEGACY_JSON_PATH`). В
 running/queued требуют ручной сверки; только отдельно разрешённый runner
 может захватить готовую queued задачу. Старый реестр браузерных сессий
 не восстанавливать; при восстановлении системы потребовать повторный вход. Полную независимость K-01 проверяем отдельно.
+
+Для отдельно staged AGENT schema v2 добавлен bundle format 3 с agent_schema_version и agent_controls. Legacy format 1/2 сохраняются; restore только в новую директорию, см. [AGENT_QUEUE_CONTROLS](AGENT_QUEUE_CONTROLS.md).

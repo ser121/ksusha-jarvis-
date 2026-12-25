@@ -22,6 +22,7 @@ AGENT_NAME = "agent.sqlite3"
 MANIFEST_NAME = "manifest.json"
 FORMAT_VERSION = 1
 AGENT_FORMAT_VERSION = 2
+AGENT_CONTROL_FORMAT_VERSION = 3
 
 
 def _sha256(path: Path) -> str:
@@ -104,11 +105,11 @@ def verify_bundle(bundle: Path) -> dict:
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise ValueError("Invalid snapshot manifest") from error
-    if not isinstance(manifest, dict) or manifest.get("format_version") not in (FORMAT_VERSION, AGENT_FORMAT_VERSION):
+    if not isinstance(manifest, dict) or type(manifest.get("format_version")) is not int or manifest.get("format_version") not in (FORMAT_VERSION, AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION):
         raise ValueError("Unsupported snapshot manifest version")
     files = manifest.get("files")
     required = {DB_NAME}
-    if manifest["format_version"] == AGENT_FORMAT_VERSION:
+    if manifest["format_version"] in (AGENT_FORMAT_VERSION, AGENT_CONTROL_FORMAT_VERSION):
         required.add(AGENT_NAME)
     if not isinstance(files, dict) or set(files) not in (required, required | {LEGACY_NAME}):
         raise ValueError("Invalid snapshot file list")
@@ -132,7 +133,18 @@ def verify_bundle(bundle: Path) -> dict:
         result = verify_agent_backup(bundle / AGENT_NAME)
         if result["status_counts"] != manifest.get("agent_status_counts"):
             raise ValueError("Snapshot AGENT task counts do not match")
-    elif manifest.get("agent_status_counts") is not None:
+        if manifest["format_version"] == AGENT_CONTROL_FORMAT_VERSION:
+            controls = manifest.get("agent_controls")
+            if (result["schema_version"] != 2 or type(manifest.get("agent_schema_version")) is not int or
+                    manifest["agent_schema_version"] != 2 or type(controls) is not dict or
+                    set(controls) != {"priority_counts","paused_count"} or type(controls["paused_count"]) is not int or
+                    type(controls["priority_counts"]) is not dict or
+                    any(type(n) is not int for n in controls["priority_counts"].values()) or
+                    result["controls"] != controls):
+                raise ValueError("Snapshot AGENT controls do not match")
+        elif result["schema_version"] != 0 or "agent_schema_version" in manifest or "agent_controls" in manifest:
+            raise ValueError("Legacy AGENT snapshot cannot contain control schema")
+    elif manifest.get("agent_status_counts") is not None or "agent_schema_version" in manifest or "agent_controls" in manifest:
         raise ValueError("Snapshot AGENT counts are inconsistent")
     return manifest
 
@@ -158,12 +170,14 @@ def export_bundle(db: Path, destination: Path, legacy: Path | None, agent: Path 
             legacy_entries = len(_legacy_data(destination / LEGACY_NAME))
             files[LEGACY_NAME] = _sha256(destination / LEGACY_NAME)
         agent_status_counts = None
+        agent_report = None
         if agent is not None:
             agent_report = _online_snapshot(agent, destination / AGENT_NAME, verify_agent_backup)
             files[AGENT_NAME] = _sha256(destination / AGENT_NAME)
             agent_status_counts = agent_report["status_counts"]
         manifest = {
-            "format_version": AGENT_FORMAT_VERSION if agent is not None else FORMAT_VERSION,
+            "format_version": (AGENT_CONTROL_FORMAT_VERSION if agent_report and agent_report["schema_version"] == 2
+                               else AGENT_FORMAT_VERSION if agent is not None else FORMAT_VERSION),
             "created_at": utc_now(),
             "files": files,
             "row_counts": verification["row_counts"],
@@ -171,6 +185,9 @@ def export_bundle(db: Path, destination: Path, legacy: Path | None, agent: Path 
         }
         if agent is not None:
             manifest["agent_status_counts"] = agent_status_counts
+            if agent_report["schema_version"] == 2:
+                manifest["agent_schema_version"] = 2
+                manifest["agent_controls"] = agent_report["controls"]
         _write_private(
             destination / MANIFEST_NAME,
             (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode("utf-8"),

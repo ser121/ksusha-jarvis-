@@ -40,6 +40,7 @@ from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SA
 from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES, is_literal_loopback
 from .sessions import open_session_store
 from .chat_capacity import CHAT_CAPACITY, ChatCapacityUnavailable
+from .core_budget import require_budget_separation, BudgetStorageConflict
 
 from .config import (
     AGENT_DB_PATH,
@@ -102,6 +103,12 @@ def get_memory_store() -> MemoryStore:
     # Publish the store only after validating the configured legacy source.
     # Otherwise a concurrent first request could bypass the migration guard.
     with _memory_store_lock:
+        # Before cache reuse, database initialization or legacy JSON audit.
+        try:
+            require_budget_separation(MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH,
+                                      *(() if _memory_store is None else (_memory_store.db_path,)))
+        except BudgetStorageConflict:
+            raise HTTPException(status_code=503,detail="Memory storage unavailable or unsupported schema") from None
         if _memory_store is not None:
             return _memory_store
         try:

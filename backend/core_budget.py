@@ -37,6 +37,38 @@ class BudgetExhausted(Exception):
     pass
 
 
+class BudgetStorageConflict(ValueError):
+    """Fixed diagnostic for another K-01 store; never reveal either path."""
+
+
+def require_budget_separation(*paths, agent_worker=False):
+    """Guard both directions of database/sidecar aliases, even before creation.
+
+    This is metadata-only; it never opens or validates the selected budget DB.
+    The configured budget path is reserved even if missing or invalid.
+    """
+    if BUDGET_PATH == "":
+        return
+    try:
+        # Check both literal names and resolved names. SQLite may use the
+        # canonical pathname for sidecars even if the configured path is a link.
+        selected = Path(BUDGET_PATH)
+        forbidden = set(_companions(selected)) | set(_companions(selected.resolve()))
+        for value in paths:
+            candidate = Path(value)
+            names = (candidate, candidate.resolve())
+            for name in names:
+                candidates = list(_companions(name))
+                if agent_worker:
+                    candidates.extend(Path(str(name) + suffix) for suffix in
+                                      (".worker.lock", ".worker-status.json"))
+                for own in candidates:
+                    if any(_alias(own, other) for other in forbidden):
+                        raise BudgetStorageConflict("Storage must be separate from remote CORE attempt budget")
+    except (OSError, ValueError, TypeError, RuntimeError):
+        raise BudgetStorageConflict("Storage must be separate from remote CORE attempt budget") from None
+
+
 def _unavailable():
     return BudgetUnavailable("Remote CORE durable attempt budget unavailable")
 

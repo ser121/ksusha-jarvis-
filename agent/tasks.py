@@ -8,6 +8,8 @@ from pathlib import Path
 import sqlite3
 import uuid
 
+from backend.core_budget import require_budget_separation
+
 from agent.tools import ToolRegistry
 from agent.dependency_graph import canonical_id, dependency_state, read_graph, MAX_PREDECESSORS, MAX_EDGES, STATUSES
 from agent.queue_schema import (LEGACY_VERSION, CONTROL_VERSION, CONTROL_VERSIONS, DEPENDENCY_VERSION, LEGACY_TABLE, CONTROL_TABLE, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE,
@@ -67,6 +69,7 @@ def due_text(value: datetime | str | None) -> str:
 def _db(path: Path):
     # Queue creation is explicit in the constructor, never an incidental
     # side effect of reconnecting to a missing database.
+    require_budget_separation(path, agent_worker=True)
     with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=rw", uri=True, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
@@ -79,6 +82,7 @@ class TaskStore:
 
     def __init__(self, path: Path | str, *, require_version: int | None = None):
         self.path = Path(path)
+        require_budget_separation(self.path, agent_worker=True)
         if require_version is None:
             self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             try:

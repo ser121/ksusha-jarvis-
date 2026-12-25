@@ -24,6 +24,7 @@ image="k01:candidate-$commit"
 d() { docker --host unix:///var/run/docker.sock "$@"; }
 cleanup() {
     d rm -f "$name" >/dev/null 2>&1 || true
+    d rm -f "$name-worker" >/dev/null 2>&1 || true
     d volume rm "$volume" >/dev/null 2>&1 || true
     rm -rf -- "$scratch"
 }
@@ -262,6 +263,25 @@ printf '%s
 echo "K-01 AGENT v3 recreate and restored v4+AGENT v3 boot and source fingerprints: OK"
 d rm -f "$name" >/dev/null
 
+# Test the actual shipped non-root worker in a dedicated container, without
+# network, mounted storage, production environment or mutable root filesystem.
+# Stream only the committed synthetic lifecycle suite, no test files in image.
+d run --rm -i --name "$name-worker" --network none --read-only \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" -c '
+import sys, unittest, os
+if os.geteuid() != 10001:
+    raise SystemExit("Expected non-root K-01 image user")
+namespace = {"__name__": "synthetic_worker_smoke", "__file__": "/srv/k01/tests/test_agent_local_service.py"}
+exec(compile(sys.stdin.read(), namespace["__file__"], "exec"), namespace)
+suite = unittest.defaultTestLoader.loadTestsFromTestCase(namespace["WorkerLifecycleTests"])
+result = unittest.TextTestRunner(verbosity=2).run(suite)
+if not result.wasSuccessful() or result.testsRun != 9 or result.skipped:
+    raise SystemExit(1)
+print("K-01 isolated container worker lifecycle 9 tests: OK")
+' < tests/test_agent_local_service.py
+
 mkdir "$export_dir"
 image_id="$(d image inspect --format '{{.Id}}' "$image")"
 platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
@@ -278,7 +298,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 5,
+    "format_version": 6,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -295,7 +315,8 @@ manifest = {
                "attachments_v4_archived_bytes_recovery", "attachments_v1_v2_v3_fail_closed",
                "agent_v0_controls_fail_closed", "agent_v2_control_staging_persistence", "agent_v2_backup_restore_boot",
                "agent_v3_dependency_staging_persistence", "agent_v3_backup_restore_boot",
-               "agent_v3_interrupted_resolution_and_blocked_gate", "agent_staging_source_fingerprints"],
+               "agent_v3_interrupted_resolution_and_blocked_gate", "agent_staging_source_fingerprints",
+               "agent_local_service_isolated_container_lifecycle"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

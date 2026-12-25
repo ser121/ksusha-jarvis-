@@ -263,3 +263,21 @@ Artifact manifest format 5 имеет семь дополнительных то
 Это иной manifest, чем MEMORY bundle format 4. Docker candidate/checksum
 не разрешает deploy. Результат exact CI фиксировать отдельно, без
 реального VPS/данных/прав/платежей.
+
+## Artifact manifest format 6: отдельная изолированная проверка worker
+
+В дополнение ко всем воротам format 1–5 `prepare_candidate.sh` запускает
+поставленный K-01 image как отдельный одноразовый контейнер с UID 10001,
+без сети, volume, production env, root write, capabilities; ограничены
+PID, RAM и единственный tmpfs. Из точного Git checkout передаётся только
+синтетический `tests/test_agent_local_service.py`. Требуются 9 выполненных
+успешных тестов и ноль пропущенных, иначе архив не выпускается.
+Настоящие subprocess внутри образа проверяют opt-in `--serve`, отказ
+дублирующего автоматического запуска, SIGTERM, SIGKILL и restart только
+queued, не перезапуск running/failed; сохраняются приватный статус и
+lock, проверяются alias/refusal. Production worker не устанавливается,
+не auto-start, VPS/реальные данные не подключаются. Новый точный check:
+`agent_local_service_isolated_container_lifecycle`. Верификатор принимает
+исторические format 1–5 только с историческими наборами, format 6 только
+с полным новым набором. Степень реальной эксплуатации и независимости
+остаются не измерены до отдельной разрешённой проверки.

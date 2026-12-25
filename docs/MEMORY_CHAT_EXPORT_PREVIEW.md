@@ -131,3 +131,21 @@ provide a source-ref unique constraint across future merges; deduplication is
 validated only within the reviewed draft. An approved future integration must
 verify origin and design collision resolution, backup/rollback, permissions,
 retention/deletion, and explicit live admission separately.
+
+### Isolated staging and recovery release smoke
+
+`python - --synthetic-only < scripts/chat_export_stage_release_smoke.py`
+exercises generated synthetic history through review, explicitly confirmed
+private draft, independent exact draft digest, metadata preflight, create-only
+staging and separately verified memory-only backup/restore. The receipt is
+`K-01 offline synthetic private chat stage/backup/restore: OK`.
+Subprocesses use whitelisted synthetic paths in a fixed private `/tmp`
+directory, deny outbound socket connections and deny SQLite access outside
+that directory or to the configured protected stores/companions. The smoke
+compares exact staged provenance, text, timestamps, profile scope and review
+digests in memory; the default owner profile remains empty. It verifies source
+and backup fingerprints unchanged, restored manifest/database bytes, protected
+path/overwrite/confirmation/digest refusal and injected mid-write failure
+without partial publication. It is designed for nonroot, network-none,
+read-only containers with writable `/tmp`. It neither reads actual history
+nor verifies origin, live merge, activation, real recovery or provider access.

@@ -394,3 +394,25 @@ staged v5 exact плана с отдельным подтверждением, �
 format 11 и 12 не взаимозаменяемы. Реальный импорт истории, рабочее
 хранилище, permanent background service, внешние поставщики и production
 rollout не активируются и не подтверждаются этими тестами.
+
+## Artifact manifest format 13 — isolated chat stage/backup/restore and standalone tool
+
+Сохраняются все format1–12 exact gates. Два новых отдельных одноразовых
+контейнера UID10001, network-none, read-only root, private limited tmpfs,
+без host ports, volumes, provider/production settings и capabilities.
+Оба stdin smoke требуют `--synthetic-only`. `chat_export_stage_release_smoke.py`
+проверяет synthetic export→explicit reviewed draft→preflight→create-only
+standalone v1 staging, default owner пустой, только dedicated profile и
+точные source IDs, отказ configured paths/overwrite/tamper/fault без частичного
+файла, фактическое memory-only backup/verify/restore и unchanged source/backup
+fingerprints. Не merge/activation или реальные данные. Новый check
+`memory_chat_export_create_only_stage_backup_restore_synthetic`.
+`text_stats_release_smoke.py` фактический CLI на синтетическом кириллическом
+Unicode/emoji/combining fixture, только exact метрики, strict refusal,
+обычный и staged AGENT не получают tool grant, sentinel неизменен и queue
+не создаётся. Новый check `tools_standalone_text_stats_exact_unicode_no_agent_grant`.
+Верификатор поддерживает точные исторические наборы 1–12 и новый 13;
+format 12 и 13 не взаимозаменяемы. Neutral skeletal fixture and optional local
+browser TTS assets in image are verified by exact static checks; actual WebGL
+and device-reported speech UI tested separately in Chromium, not actual iPhone
+or real Russian speech. No real history/provider or deployment authorized.

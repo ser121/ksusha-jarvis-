@@ -28,8 +28,10 @@
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install --require-hashes --only-binary=:all: -r requirements.lock.txt
 ```
+
+Lockfile рассчитан на Linux x86_64/Python 3.12 и используется CI/Docker; для локальной разработки на другой платформе используйте `pip install -r requirements.txt`.
 
 В Windows активация окружения: `.venv\\Scripts\\activate`.
 

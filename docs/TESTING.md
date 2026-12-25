@@ -6,13 +6,17 @@
 20+ (реальные ключи и данные не нужны):
 
 ```bash
-python -m pip install -r requirements.txt
+python -m pip install --require-hashes --only-binary=:all: -r requirements.lock.txt
 python -m compileall -q backend memory agent voice tests scripts
 python -m unittest discover -s tests -v
 for file in app/*.js; do node --check "$file"; done
 node --test tests/*.test.cjs
 python -c "from backend.main import app; print(app.title)"
 ```
+
+Команда с lockfile рассчитана на Python 3.12/Linux x86_64 (CI и Docker).
+Для другого окружения можно использовать requirements.txt при локальной
+разработке; оно не является закреплённой production-конфигурацией.
 
 Тесты не должны использовать production URL, реальные файлы памяти,
 SSH, платные модели или голосовые сервисы. HTTP-тесты запускают

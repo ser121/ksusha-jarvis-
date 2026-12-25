@@ -30,7 +30,7 @@ docker run --name k01 \
   k01:latest
 ```
 
-Pass secrets through the host's secret manager or protected environment configuration. Do not put real values in shell history, source control, container build arguments, or this document. The application container runs as an unprivileged user. The separate SQLite MEMORY, AGENT and browser-session hash allowlist databases and WAL/journal files must remain on protected persistent storage mounted at `/data`. A missing session allowlist invalidates old cookies. Never restore an older session allowlist to resume old sessions; rotate the signing secret and require login after recovering storage. The current MEMORY snapshot does not include AGENT; backup/restore for the queue is a separate production prerequisite.
+Pass secrets through the host's secret manager or protected environment configuration. Do not put real values in shell history, source control, container build arguments, or this document. The application container runs as an unprivileged user. The separate SQLite MEMORY, AGENT and browser-session hash allowlist databases and WAL/journal files must remain on protected persistent storage mounted at `/data`. A missing session allowlist invalidates old cookies. Never restore an older session allowlist to resume old sessions; rotate the signing secret and require login after recovering storage. The portable snapshot can include AGENT via explicit --agent; use a verified snapshot for all real data before deployment. Session state is deliberately excluded.
 
 The PWA is served by FastAPI at `/app/`. It uses same-origin requests for `/auth/session` and `/chat`; keep the PWA and API behind the same HTTPS origin. The root `/` endpoint remains a small API status response.
 

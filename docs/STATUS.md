@@ -9,7 +9,7 @@
 |---|---|---|
 | CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
 | MEMORY | SQLite, подтверждения/версии/архив, поиск, актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, семантический поиск, эксплуатационное восстановление |
-| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker | Постоянный планировщик, резервирование очереди, восстановление после аварии |
+| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker, переносимый backup | Постоянный планировщик, восстановление после аварии |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, Siri |
 | INTERFACE | PWA-чаты, активная память, очередь, голосовая запись, очистка личного состояния | Проверка на iPhone, редактирование/одобрение памяти, 3D-аватар |
@@ -29,7 +29,7 @@
 Начальные PR #1 (SQLite), #2 (PWA), #3 (сессии), #4 (интеграция) и #5
 (переносимый MEMORY) остаются для ревью. Интеграционный кандидат #6
 базируется на #4 и **включает** #5; #7–#12 наращивают его зависимыми
-ветками. Не объединять все PR параллельно без проверки зависимостей.
+ветками. Дополнительные улучшения #13–#14 продолжают цепочку. Не объединять все PR параллельно без проверки зависимостей.
 
 | PR | Коммит | Результат |
 |---|---|---|
@@ -45,17 +45,18 @@
 | [#10 VOICE](https://github.com/ser121/ksusha-jarvis-/pull/10) | [adbec8d](https://github.com/ser121/ksusha-jarvis-/commit/adbec8d8ba68a7f45943efa14916f0bef9f5e565) | [113 Python, 5 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697872562) |
 | [#11 INTERFACE](https://github.com/ser121/ksusha-jarvis-/pull/11) | [f057ee1](https://github.com/ser121/ksusha-jarvis-/commit/f057ee179965cffc21e4a7b07d8216fea2ecf708) | [113 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698378451) |
 | [#12 TESTS](https://github.com/ser121/ksusha-jarvis-/pull/12) | [58e2390](https://github.com/ser121/ksusha-jarvis-/commit/58e2390901996122a401b154131369fb9a5ef257) | 121 Python, 9 JS; [CI #98](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698653999) |
+| [#13 Docs](https://github.com/ser121/ksusha-jarvis-/pull/13) | [ad3610b](https://github.com/ser121/ksusha-jarvis-/commit/ad3610ba637eed439cbf5ce6198a2f4778ee5128) | [122 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699051053) |
+| [#14 Security](https://github.com/ser121/ksusha-jarvis-/pull/14) | [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de) | [129 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255) |
 
-Последний проверенный контейнер: #13, commit [ad3610b](https://github.com/ser121/ksusha-jarvis-/commit/ad3610ba637eed439cbf5ce6198a2f4778ee5128), 122 Python + 9 JS;
-[артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699051053).
+Последний проверенный контейнер: #14, commit [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de), 129 Python + 9 JS;
+[артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255).
 Он не разрешён к установке и хранится ограниченный срок. Проверки разных
 PR не суммируются; число тестов — покрытие всего соответствующего коммита.
 Статус проверки последующего коммита нужно сверять отдельно.
 
 ## Приоритеты дальнейшего безопасного развития
 
-До разрешения на VPS остаются полезные независимые задачи: отдельное
-backup/restore AGENT, тесты сценариев сбоя, репродуцируемые зависимости и сборки, отбор/поиск MEMORY и расширение
+До разрешения на VPS остаются полезные независимые задачи: тесты сценариев сбоя, репродуцируемые зависимости и сборки, отбор/поиск MEMORY и расширение
 только безопасных инструментов. Не добавлять внешние полномочия.
 
 После согласования разрешённой инвентаризации VPS подготовить отдельный

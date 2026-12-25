@@ -30,6 +30,8 @@ cleanup() {
     d rm -f "$name-plan-api" >/dev/null 2>&1 || true
     d rm -f "$name-core-readiness" >/dev/null 2>&1 || true
     d rm -f "$name-plan-artifact" >/dev/null 2>&1 || true
+    d rm -f "$name-chat-export" >/dev/null 2>&1 || true
+    d rm -f "$name-scheduler" >/dev/null 2>&1 || true
     d volume rm "$volume" >/dev/null 2>&1 || true
     rm -rf -- "$scratch"
 }
@@ -320,6 +322,17 @@ d run --rm -i --name "$name-plan-artifact" --network none --read-only --user 100
     --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
     --entrypoint python "$image" - --synthetic-only < scripts/agent_plan_artifact_release_smoke.py
 
+# Offline reviewed synthetic chat draft and explicitly activated finite scheduler.
+# Separate nonroot/network-none/read-only tmpfs, no production data or config.
+d run --rm -i --name "$name-chat-export" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/chat_export_release_smoke.py
+d run --rm -i --name "$name-scheduler" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/agent_plan_scheduler_release_smoke.py
+
 mkdir "$export_dir"
 image_id="$(d image inspect --format '{{.Id}}' "$image")"
 platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
@@ -336,7 +349,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 11,
+    "format_version": 12,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -360,7 +373,9 @@ manifest = {
                "agent_v5_staged_owner_http_isolated_confirmed_run_one",
                "agent_v5_staged_owner_terminal_report_stable_no_replay",
                "core_owner_readiness_read_only_default_off_rollover",
-               "agent_reviewed_plan_artifact_stdin_exact_digest_no_queue"],
+               "agent_reviewed_plan_artifact_stdin_exact_digest_no_queue",
+               "memory_chat_export_metadata_and_reviewed_private_draft_synthetic",
+               "agent_v5_finite_local_scheduler_isolated_no_replay"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

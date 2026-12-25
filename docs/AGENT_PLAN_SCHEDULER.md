@@ -57,3 +57,27 @@ provider, permissions, external calls, arbitrary commands or service
 installation. Production activation, deployment and service supervision
 remain separate approvals. Existing v0/v2/v3 and offline v4 runtime
 semantics are unchanged.
+
+## Synthetic release smoke
+
+From the repository root, run the exact standalone stdin script:
+
+```sh
+python - --synthetic-only < scripts/agent_plan_scheduler_release_smoke.py
+```
+
+The smoke also runs in an isolated candidate image whose working
+directory contains the installed application modules. It requires the
+explicit synthetic-only flag, creates its own private fixture under
+`/tmp`, and gives application subprocesses a whitelist-only environment
+with synthetic paths and no real credentials. It verifies separate
+activation, two actual automatic ticks, memory owner count, graceful
+SIGTERM, explicit restart, real killed synthetic claim (no replay),
+dependency/future-due gating, exact previous execution timestamps,
+and unchanged fingerprints of prior queue versions and the verified
+offline memory copy. Its success marker is:
+
+`K-01 staged AGENT v5 finite local scheduler/stop/restart/no-replay: OK`
+
+This verifies a finite isolated scheduler only, not a deployed service,
+production recovery, real provider, or continuous operation.

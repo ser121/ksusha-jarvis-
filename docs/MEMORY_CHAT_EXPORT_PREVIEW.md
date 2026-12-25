@@ -77,3 +77,17 @@ limits apply. SHA-256 digests and metadata are themselves private. The draft's
 source conversation/message UUIDs support later deduplication design, but no
 existing database is consulted, and no collision resolution, merge, or import
 is implemented. Actual ChatGPT export compatibility remains unverified.
+
+### Isolated release smoke
+
+`python - --synthetic-only < scripts/chat_export_release_smoke.py` runs the
+actual offline CLI implementations through bounded subprocesses in a private
+`/tmp` directory, with a whitelisted synthetic environment and explicit
+socket/SQLite refusal. The exact receipt is only
+`K-01 offline synthetic conversation preview/private text draft: OK`.
+It checks inventory/selection, independently computed review digest, canonical
+private text draft bytes with source IDs (not displayed in the receipt),
+tamper/confirmation/selection/unsupported-content/duplicate refusal and an
+unchanged sentinel file. It is designed for nonroot, network-none, read-only
+candidate containers with writable `/tmp`; passing does not verify actual
+history compatibility or database import, neither of which has been attempted.

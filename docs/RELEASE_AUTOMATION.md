@@ -371,3 +371,26 @@ export→verify→unpack точного синтетического canonical A
 format 10 и 11 не взаимозаменяемы. Рублёвого лимита, реального AI-провайдера,
 создания плана в рабочем хранилище, автозапуска, deployment, iPhone или
 доставки OS notifications эти гейты не подтверждают.
+
+## Artifact manifest format 12 — offline chat export rehearsal and finite local scheduler
+
+Все format1–11 exact gates сохранены. Два новых отдельных одноразовых
+контейнера UID10001, network-none, read-only root, private limited tmpfs,
+без host ports, volumes, provider/production settings и capabilities.
+Оба stdin smoke требуют `--synthetic-only` и не принимают реальную историю
+или рабочие хранилища. `chat_export_release_smoke.py` проверяет фактические
+локальные CLI preview/inventory/selection, отдельный metadata review,
+независимо вычисленный input/selection digest, подтверждённый synthetic
+текстовый черновик с canonical bytes и provenance UUIDs, исключение
+hidden/system/tool, отказ tamper/unsupported/duplicate без частичного
+stdout, отсутствие изменений файлов/SQLite/сетевых вызовов.
+Новый check `memory_chat_export_metadata_and_reviewed_private_draft_synthetic`.
+`agent_plan_scheduler_release_smoke.py` проверяет фактический конечный
+локальный планировщик только ранее явно активированного синтетического
+staged v5 exact плана с отдельным подтверждением, существующие local tools
+и безопасное отсутствие повторов; новый check
+`agent_v5_finite_local_scheduler_isolated_no_replay`.
+Верификатор поддерживает точные исторические наборы 1–11 и новый 12;
+format 11 и 12 не взаимозаменяемы. Реальный импорт истории, рабочее
+хранилище, permanent background service, внешние поставщики и production
+rollout не активируются и не подтверждаются этими тестами.

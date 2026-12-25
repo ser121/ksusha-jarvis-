@@ -1492,6 +1492,11 @@ async def plan_runtime_status(request: Request):
     return await configured_plan_runtime_action(request,"status")
 
 
+@app.post("/agent/plan-runtime/report",dependencies=[Depends(require_api_token)])
+async def plan_runtime_report(request: Request):
+    return await configured_plan_runtime_action(request,"report")
+
+
 @app.post("/agent/plan-runtime/activate",dependencies=[Depends(require_api_token)])
 async def plan_runtime_activate(request: Request):
     return await configured_plan_runtime_action(request,"activate")

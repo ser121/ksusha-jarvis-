@@ -7,8 +7,6 @@ import time
 import threading
 from pathlib import Path
 from collections import defaultdict, deque
-import urllib.request
-import urllib.error
 
 from typing import Any, Literal
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
@@ -16,6 +14,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from memory.sqlite_store import MemoryStore
+from memory.context import select_chat_memory
+from .providers import OpenAICompatibleProvider, ProviderError
 
 from .config import (
     AI_API_KEY,
@@ -370,15 +370,7 @@ def chat(request: ChatRequest):
     ]
 
     sqlite_items = get_memory_store().list_items(MEMORY_PROFILE_ID, include_shared=False)
-    sqlite_memory = {
-        item["item_key"] or item["id"]: {
-            "type": item["item_type"],
-            "title": item["title"],
-            "content": item["content"],
-            "updated_at": item["updated_at"],
-        }
-        for item in sqlite_items
-    }
+    sqlite_memory = select_chat_memory(sqlite_items, request.message)
     # SQLite is the sole runtime memory store. Legacy JSON is import-only.
     memory_context = build_memory_context(sqlite_memory)
     if memory_context:
@@ -400,59 +392,18 @@ def chat(request: ChatRequest):
         "content": request.message,
     })
 
-    payload = {
-        "model": AI_MODEL,
-        "messages": messages,
-        "temperature": 0.7,
-    }
-
-    url = AI_BASE_URL.rstrip("/") + "/chat/completions"
-
-    data = json.dumps(payload).encode("utf-8")
-
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {AI_API_KEY}",
-        },
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=60) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        provider = OpenAICompatibleProvider(AI_BASE_URL, AI_API_KEY, AI_MODEL)
+        answer = provider.complete(messages)
+    except ProviderError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
 
-        answer = result["choices"][0]["message"]["content"]
-
-        if not isinstance(answer, str):
-            raise ValueError("Unexpected AI response format")
-
-        return {
-            "assistant": "Ksyusha K-01",
-            "answer": answer,
-            "model": AI_MODEL,
-            "status": "success",
-        }
-
-    except urllib.error.HTTPError as error:
-        raise HTTPException(
-            status_code=502,
-            detail=f"AI provider returned HTTP {error.code}"
-        )
-
-    except urllib.error.URLError:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not connect to AI provider"
-        )
-
-    except (KeyError, IndexError, ValueError, json.JSONDecodeError):
-        raise HTTPException(
-            status_code=502,
-            detail="Invalid response from AI provider"
-        )
+    return {
+        "assistant": "Ksyusha K-01",
+        "answer": answer,
+        "model": AI_MODEL,
+        "status": "success",
+    }
 
 
 # ---------- MEMORY: CREATE ----------

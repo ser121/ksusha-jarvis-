@@ -32,7 +32,7 @@ trap cleanup EXIT
 # Export only committed build inputs; no memory database, legacy JSON, .env,
 # Git credentials, project history, or test data enter the build context.
 mkdir "$scratch/context"
-git archive "$commit" -- Dockerfile .dockerignore requirements.txt backend app memory/*.py agent/*.py voice/*.py \
+git archive "$commit" -- Dockerfile .dockerignore requirements.lock.txt backend app memory/*.py agent/*.py voice/*.py \
     | tar -xf - -C "$scratch/context"
 d build --label "org.opencontainers.image.revision=$commit" --tag "$image" "$scratch/context"
 d volume create "$volume" >/dev/null

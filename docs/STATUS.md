@@ -14,7 +14,7 @@
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, Siri |
 | INTERFACE | PWA-чаты, активная память, очередь, голосовая запись, очистка личного состояния | Проверка на iPhone, редактирование/одобрение памяти, 3D-аватар |
 | SECURITY | Single-owner auth, cookie/токен, серверный отзыв текущей сессии, no-store, запрет redirects | Реальный HTTPS и прокси, multi-user права |
-| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
+| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, закреплённые build inputs, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
 | TESTS | Локальные Python и JS тесты, mock DOM, HTTP интеграция, Docker-кандидат | Реальное устройство, нагрузка, отказоустойчивость всех хранилищ |
 | IDEAS | Архив концепций в общей дорожной карте | Не активная разработка до решения владельца |
 
@@ -47,6 +47,7 @@
 | [#12 TESTS](https://github.com/ser121/ksusha-jarvis-/pull/12) | [58e2390](https://github.com/ser121/ksusha-jarvis-/commit/58e2390901996122a401b154131369fb9a5ef257) | 121 Python, 9 JS; [CI #98](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698653999) |
 | [#13 Docs](https://github.com/ser121/ksusha-jarvis-/pull/13) | [ad3610b](https://github.com/ser121/ksusha-jarvis-/commit/ad3610ba637eed439cbf5ce6198a2f4778ee5128) | [122 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699051053) |
 | [#14 Security](https://github.com/ser121/ksusha-jarvis-/pull/14) | [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de) | [129 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255) |
+| [#15 AGENT recovery](https://github.com/ser121/ksusha-jarvis-/pull/15) | [40103b6](https://github.com/ser121/ksusha-jarvis-/commit/40103b6a556aa9e9b08567b6b134cebb5155778f) | [135 Python, 9 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699702186) |
 
 Последний проверенный контейнер: #14, commit [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de), 129 Python + 9 JS;
 [артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255).
@@ -56,7 +57,7 @@ PR не суммируются; число тестов — покрытие в�
 
 ## Приоритеты дальнейшего безопасного развития
 
-До разрешения на VPS остаются полезные независимые задачи: тесты сценариев сбоя, репродуцируемые зависимости и сборки, отбор/поиск MEMORY и расширение
+До разрешения на VPS остаются полезные независимые задачи: тесты сценариев сбоя, проверка воспроизводимости следующих сборок, отбор/поиск MEMORY и расширение
 только безопасных инструментов. Не добавлять внешние полномочия.
 
 После согласования разрешённой инвентаризации VPS подготовить отдельный

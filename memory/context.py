@@ -7,7 +7,7 @@ import re
 MAX_CONTEXT_ITEMS = 40
 
 
-def _current(item: dict, now: datetime) -> bool:
+def is_current_memory(item: dict, now: datetime) -> bool:
     if item.get("status", "active") != "active":
         return False
     valid_until = item.get("valid_until")
@@ -29,7 +29,7 @@ def select_chat_memory(items: list[dict], query: str, *, now: datetime | None = 
     terms = list(dict.fromkeys(re.findall(r"[^\W_]{3,}", query.casefold(), flags=re.UNICODE)))[:24]
     ranked = []
     for item in items:
-        if not _current(item, now):
+        if not is_current_memory(item, now):
             continue
         key = item.get("item_key") or item["id"]
         title = item["title"]

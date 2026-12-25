@@ -274,8 +274,8 @@ K-01 помогает Серджо развивать собственное д�
   owner/revision/parent/depth/placement/empty-only archive, staged migration, backup.
 - [x] PWA-проводник реальных папок (v2 capability, breadcrumb, страницы,
   create/rename/move/empty archive, placement и точный editor с confirmation).
-- [ ] Единая визуальная иерархия категорий/папок; файлы и подтверждённые связи, bounded graph,
-  brain → area → category → folder → record/file.
+- [x] Brain → area/category → scoped real folder path → exact record editor (v2, 2D/3D entrance).
+- [ ] Объёмная визуализация внутренних папок, файлы и подтверждённые связи, bounded graph.
 - [ ] Интерактивная полупрозрачная 3D-модель, rotate/zoom, подсветка
   реальных поисковых совпадений, анимация новых подтверждённых связей.
 - [ ] Визуальная навигация и мутации с revision/owner/audit/backup.

@@ -15,7 +15,7 @@ from memory.folder_schema import (
     BASE_TABLES, FOLDER_TABLES, FOLDER_SCHEMA_VERSION, MAX_FOLDERS_PER_OWNER,
     MAX_REVISION, SCHEMA_STATEMENTS, normalize_name, verify_tree,
 )
-from memory.sqlite_store import MemoryStore, _database, utc_now
+from memory.sqlite_store import MEMORY_PAGE_FOLDERS, MemoryStore, _database, utc_now
 
 
 MAX_LIST_LIMIT = 20
@@ -86,6 +86,14 @@ def _check_page(offset, limit):
     if (type(offset) is not int or not 0 <= offset <= MAX_LIST_OFFSET
             or type(limit) is not int or not 1 <= limit <= MAX_LIST_LIMIT):
         raise ValueError("Invalid folder page")
+
+
+def _category_types(category):
+    if category is None:
+        return None
+    if type(category) is not str or category == "all" or category not in MEMORY_PAGE_FOLDERS:
+        raise ValueError("Invalid memory category")
+    return MEMORY_PAGE_FOLDERS[category]
 
 
 def _audit(connection, owner, action, entity, entity_id, details):
@@ -192,11 +200,54 @@ class FolderStore:
             _audit(c,owner,"folder_archive","memory_folder",folder_id,{"revision":expected_revision+1})
             return self._view(c.execute("SELECT * FROM memory_folders WHERE profile_id=? AND id=?",(owner,folder_id)).fetchone())
 
-    def list_children(self,owner,parent_id=None,offset=0,limit=MAX_LIST_LIMIT):
-        _check_page(offset,limit)
+    def _category_children(self,c,owner,parent_id,offset,limit,category,types):
+        """Project the existing tree through active records of one category.
+
+        Only the bounded owner's tree and grouped counts are read. Ancestors
+        of matching descendants stay visible; empty/nonmatching folders do
+        not become synthetic categories. Nothing is written.
+        """
+        tree=self._tree(c,owner)
+        try:
+            verify_tree(tree)
+        except ValueError:
+            raise FolderConflict("Folder tree unavailable") from None
+        placeholders=",".join("?" for _ in types)
+        rows=c.execute(
+            "SELECT f.id,count(*) AS n FROM memory_folders f "
+            "JOIN memory_folder_items p ON p.profile_id=f.profile_id AND p.folder_id=f.id "
+            "JOIN memory_items m ON m.profile_id=p.profile_id AND m.id=p.item_id "
+            "WHERE f.profile_id=? AND f.status='active' AND m.status='active' "
+            "AND m.item_type IN ("+placeholders+") GROUP BY f.id",
+            (owner,*types)).fetchall()
+        counts={r["id"]:r["n"] for r in rows}
+        visible=set()
+        for folder_id in counts:
+            while folder_id is not None and folder_id not in visible:
+                visible.add(folder_id)
+                folder_id=tree[folder_id][0]
+        children=[f for f in visible if tree[f][0]==parent_id]
+        if not children:
+            return {**self._page(0,offset,limit,[]),"category":category}
+        child_counts={}
+        for f in visible:
+            parent=tree[f][0]
+            child_counts[parent]=child_counts.get(parent,0)+1
+        placeholders=",".join("?" for _ in children)
+        rows=c.execute(
+            "SELECT * FROM memory_folders WHERE profile_id=? AND status='active' AND id IN ("
+            +placeholders+") ORDER BY name_key,id LIMIT ? OFFSET ?",
+            (owner,*children,limit,offset)).fetchall()
+        items=[{**self._view(r),"folder_count":child_counts.get(r["id"],0),
+                "item_count":counts.get(r["id"],0)} for r in rows]
+        return {**self._page(len(children),offset,limit,items),"category":category}
+
+    def list_children(self,owner,parent_id=None,offset=0,limit=MAX_LIST_LIMIT,category=None):
+        _check_page(offset,limit);types=_category_types(category)
         with _folder_db(self.path) as c:
             c.execute("BEGIN");self._profile(c,owner)
             if parent_id is not None:self._active_folder(c,owner,parent_id)
+            if types is not None:return self._category_children(c,owner,parent_id,offset,limit,category,types)
             total=c.execute("SELECT count(*) FROM memory_folders WHERE profile_id=? AND parent_id IS ? AND status='active'",(owner,parent_id)).fetchone()[0]
             rows=c.execute("""SELECT f.*,
                 (SELECT count(*) FROM memory_folders AS child WHERE child.profile_id=f.profile_id AND child.parent_id=f.id AND child.status='active') AS folder_count,
@@ -249,19 +300,25 @@ class FolderStore:
             _audit(c,owner,"folder_assign","memory_item",item_id,{"folder_id":folder_id,"placement_revision":revision})
             return self._placement(c,owner,item_id)
 
-    def list_entries(self,owner,folder_id=None,offset=0,limit=MAX_LIST_LIMIT):
-        _check_page(offset,limit)
+    def list_entries(self,owner,folder_id=None,offset=0,limit=MAX_LIST_LIMIT,category=None):
+        _check_page(offset,limit);types=_category_types(category)
         with _folder_db(self.path) as c:
             c.execute("BEGIN");self._profile(c,owner)
             if folder_id is not None:self._active_folder(c,owner,folder_id)
             scope="""FROM memory_items m LEFT JOIN memory_folder_items p ON p.item_id=m.id AND p.profile_id=m.profile_id
                 WHERE m.profile_id=? AND m.status='active' AND p.folder_id IS ?"""
-            total=c.execute("SELECT count(*) "+scope,(owner,folder_id)).fetchone()[0]
+            args=(owner,folder_id)
+            if types is not None:
+                scope+=" AND m.item_type IN ("+",".join("?" for _ in types)+")"
+                args+=types
+            total=c.execute("SELECT count(*) "+scope,args).fetchone()[0]
             rows=c.execute("SELECT CASE WHEN length(CAST(m.id AS BLOB))<=128 THEN m.id END id,m.item_type,substr(m.title,1,160) title,coalesce(p.revision,0) placement_revision "
                            +scope+" ORDER BY m.importance DESC,m.updated_at DESC,m.id LIMIT ? OFFSET ?",
-                           (owner,folder_id,limit,offset)).fetchall()
+                           (*args,limit,offset)).fetchall()
             items=[dict(r) for r in rows if isinstance(r["id"],str) and r["id"] not in (".","..") and re.fullmatch(r"[-!#$&'()*+,.:;=@_~a-zA-Z0-9]+",r["id"])]
-            return self._page(total,offset,limit,items,len(rows),len(rows)-len(items))
+            result=self._page(total,offset,limit,items,len(rows),len(rows)-len(items))
+            if category is not None:result["category"]=category
+            return result
 
 
 def main():

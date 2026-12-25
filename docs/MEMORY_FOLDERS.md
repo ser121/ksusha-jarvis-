@@ -5,9 +5,9 @@
 размещение существующих записей внутри неё. Она не подменяет тип,
 содержимое или историю MEMORY, и не представляет фиктивные данные
 как реальные. Добавлен PWA-проводник реальных папок с отдельным capability check,
-работающий на подготовленной v2 копии. Из карты/категории доступен
-переход к проводнику; типы и дерево папок пока не являются одной
-иерархией. Файлы и явные межзаписные связи — следующие этапы.
+работающий на подготовленной v2 копии. Из карты/категории доступна
+фильтрованная проекция реальных путей по типам, без копирования
+записей или искусственных папок. Файлы и явные межзаписные связи — следующие этапы.
 
 ## Миграция только в отдельную новую копию
 
@@ -84,7 +84,7 @@ forbid extra fields. No external calls, no upload, no deletion.
 
 ## PWA-проводник
 
-Кнопка «Настоящие папки» (и «Перейти к папкам» из типа записи)
+Кнопка «Настоящие папки» (и «Папки этой области» из типа записи)
 явно открывает отдельный workspace: сначала capability, на v1 —
 честная пометка о staging migration, без дополнительных запросов.
 На v2 — breadcrumb корень→папки, независимые bounded child/entry pages,
@@ -111,3 +111,35 @@ CAS, no-op, empty-only archive, placement move/null, неизменность
 semantic verifier rejects damaged tree, actual HTTP v1 disabled
 и v2 auth/confirm/owner/CAS. Реальный VPS не открывался,
 staging user data и фактический iPhone ещё не проверены.
+
+
+## Категория → реальная папка → запись
+
+Опциональный category (people/projects/tasks/ideas/knowledge/notes)
+в существующих GET child/entry pages. Без параметра контракт не меняется.
+С ним ответ явно подтверждает category; неизвестный тип — 422,
+v1 — 503, неавторизованный — 401. Фильтр использует те же типы, что
+bounded memory page. В одной read transaction: до 500 папок owner,
+проверка дерева, grouped counts активных подходящих записей, подъём
+к реальным предкам; сортировка и pagination 20. Пустые и не относящиеся
+к категории пути скрыты. folder_count — число непосредственно видимых
+дочерних папок, item_count — подходящие записи прямо в папке, не сумма
+поддерева. Корень показывает записи без папки. Никакой новой схемы,
+перемещения записей или записи в БД.
+
+Из 2D или 3D области открывается «Папки этой области» с breadcrumb и
+точным editor существующей записи. Scoped mode не даёт create/rename/
+move/archive/placement: неполный список не должен вводить в заблуждение.
+«Все папки · управление» явно возвращает полный workspace с подтверждением.
+При смене области, поиске, закрытии/выходе scoped состояние отменяется.
+Ответ старого backend без аттестации category и записи неверного типа
+отклоняются, без автоматического broad fallback.
+
+Synthetic tests: matching leaf/ancestors, mixed types, notes union,
+root, archive, empty/excluded folder, owner separation, bounded pagination,
+scope attestation, v1, unchanged schema/row counts, old server response,
+stale page cancellation, mutation refusal. Реальный Chromium 131
+390×844, 320×568, 844×390: 2D/3D area → scoped nested folder → exact
+record edit → explicit all-folder controls; no folder POST in scoped mode.
+Физический iPhone, реальные файлы и 3D-представление внутренних папок
+ещё не проверены/не реализованы.

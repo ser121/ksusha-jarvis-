@@ -432,3 +432,23 @@ owner actions обновлены.
 mobile sticky navigation/scroll и русское склонение счётчиков.
 211 Python (2 новых проверки профиля) +34 JS локально; docs links
 и diff пройдены, CI нового SHA отдельно.
+
+[PR #35](https://github.com/ser121/ksusha-jarvis-/pull/35), commit 95d593c:
+[CI #132 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51744814479),
+211 Python +34 JS.
+
+## INTERFACE/MEMORY — явное активное редактирование
+
+GET полной записи с ID/revision, bounded stream 64 KiB, same-origin
+no-store redirect:error. Raw JSON и большие целые не преобразуются;
+неизменённые поля сохраняют CR/CRLF, без скрытого trim/усечения.
+Два шага подтверждения точного snapshot; PATCH only expected_revision,
+title/content_json. Проверка changed/revision/точных возвращённых полей.
+409/404/unknown блокируют до явного reload, нет auto-retry; refresh
+актуальной памяти/поиска. Abort/stale guards на смену строки/папки,
+view/hidden/logout/pagehide, очистка черновика. SW v10 static only.
+Mock DOM/fetch, real backend CAS ранее проверен loopback. Реальный
+iPhone/production data не использовались.
+
+Локально: 211 Python, 42 JS (8 новых); JS syntax/docs/diff проверены.
+CI нового SHA отдельно.

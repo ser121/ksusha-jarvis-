@@ -181,7 +181,7 @@ $("#voiceUseDraft").addEventListener("click", () => {
 });
 window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
-document.addEventListener("visibilitychange", () => { if (document.hidden) voice.reset(); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) { voice.reset(); if(editSelection?.saving)editRefreshOnVisible=true; closeMemoryEdit(); } else if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();} });
 
 function resetPrivate() {
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
@@ -189,7 +189,7 @@ function resetPrivate() {
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
   memoryRecords = []; memoryLoaded = false; activeFolder = null; cancelMemorySearch(); memoryAttempt++; agentAttempt++; agentBusy = false;
-  setAgentButtons(false); clearSuggestionReview();
+  setAgentButtons(false); clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
   $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = ""; $("#memorySearchStatus").textContent = "";
@@ -282,7 +282,7 @@ function showView(name) {
   if (!views.includes(name)) return;
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
-    cancelMemorySearch(); clearSuggestionReview(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
+    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); memoryAttempt++; memoryRecords = []; memoryLoaded = false;
     activeFolder = null; search.value = ""; renderMemory();
   }
   currentView = name;
@@ -408,7 +408,9 @@ function scheduleMemorySearch() {
     if (stillCurrent()) renderMemory();
   }, SEARCH_DELAY);
 }
+let memoryRenderVersion=0;
 function renderMemory() {
+  const version=++memoryRenderVersion, {epoch}=gate.snapshot();
   const query = search.value.trim();
   $("#memoryCount").textContent = memoryLoaded ? memoryRecords.length + " активных записей" : "Не загружено";
   document.querySelectorAll(".branch").forEach(button => {
@@ -455,7 +457,14 @@ function renderMemory() {
     const title = document.createElement("b"); title.textContent = item.title || "Запись";
     const content = document.createElement("small"); const value = textValue(item.content);
     content.textContent = value.length > 2000 ? value.slice(0,2000) + "…" : value;
-    row.append(title, content); list.append(row);
+    row.append(title, content);
+    if (typeof item.id==="string" && item.id && item.id.length<=128 && !/[\uD800-\uDFFF]/u.test(item.id) && ![".",".."].includes(item.id)) {
+      const actions=document.createElement("div"); actions.className="control-row";
+      const edit=document.createElement("button"); edit.type="button"; edit.textContent="Редактировать";
+      edit.addEventListener("click",()=>{if(gate.valid(epoch)&&currentView==="memory"&&!document.hidden&&version===memoryRenderVersion)void openMemoryEdit(item.id);});
+      actions.append(edit);row.append(actions);
+    }
+    list.append(row);
   }
   if (items.length > 100) { const note=document.createElement("p"); note.className="muted"; note.textContent="Показаны первые 100 записей. Уточни поиск."; list.append(note); }
 }
@@ -475,10 +484,115 @@ async function loadMemory() {
     state("#memoryState", "Недоступна", "warn"); $("#memoryDetail").textContent = "Проверь сервер";
   }
 }
-document.querySelectorAll(".branch").forEach(button => button.addEventListener("click", () => { cancelMemorySearch(); search.value = ""; activeFolder = button.dataset.folder; renderMemory(); }));
-$("#folderBack").addEventListener("click", () => { cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
-search.addEventListener("input", () => { activeFolder = null; scheduleMemorySearch(); });
-$("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
+document.querySelectorAll(".branch").forEach(button => button.addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); search.value = ""; activeFolder = button.dataset.folder; renderMemory(); }));
+$("#folderBack").addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
+search.addEventListener("input", () => { closeMemoryEdit(true); activeFolder = null; scheduleMemorySearch(); });
+$("#memoryRefresh").addEventListener("click", () => { if (gate.active && currentView === "memory") { closeMemoryEdit(); void loadMemory(); if (search.value.trim()) scheduleMemorySearch(); } });
+
+// Edit state belongs to one selected record, view and session. A stale
+// request or detached row can never select/overwrite another record.
+const editApi=window.K01MemoryEdit;
+const editPanel=$("#editPanel"),editFields=$("#editFields"),editName=$("#editName"),editContent=$("#editContent"),
+  editStatus=$("#editStatus"),editPrepare=$("#editPrepare"),editConfirm=$("#editConfirm"),
+  editConfirmPanel=$("#editConfirmPanel"),editConfirmText=$("#editConfirmText"),editReload=$("#editReload");
+let editSelection=null, editRefreshOnVisible=false;
+function refreshMemoryAfterEdit() {
+  if(gate.active&&currentView==="memory"&&!document.hidden){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
+}
+function clearEditConfirmation() {
+  if(editSelection)editSelection.prepared=null;
+  editConfirmPanel.hidden=true;editConfirm.disabled=true;editConfirmText.textContent="";
+}
+function closeMemoryEdit(refresh=false) {
+  const prior=editSelection;editSelection=null;prior?.controller?.abort();
+  editPanel.hidden=true;editFields.hidden=true;editName.value="";editContent.value="";
+  editName.disabled=true;editContent.disabled=true;editPrepare.disabled=true;editReload.disabled=true;
+  editStatus.textContent="";clearEditConfirmation();
+  if(refresh&&prior?.saving)refreshMemoryAfterEdit();
+}
+function editCurrent(selection) {
+  return editSelection===selection && gate.valid(selection.epoch)&&currentView==="memory"&&!document.hidden;
+}
+function editControls() {
+  const s=editSelection;
+  editName.disabled=editContent.disabled=!(s?.record&&!s.busy&&!s.blocked);
+  editPrepare.disabled=editName.disabled;
+  editReload.disabled=!s||s.busy;
+}
+async function requestEdit(selection,method,body) {
+  const controller=selection.controller=new AbortController();
+  const valid=()=>editCurrent(selection)&&selection.controller===controller&&!controller.signal.aborted;
+  const response=await fetch("/v2/memory/items/"+encodeURIComponent(selection.id)+"/edit",{
+    method,credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,
+    headers:{Accept:"application/json",...(body!==undefined?{"Content-Type":"application/json"}:{})},...(body!==undefined?{body}:{})});
+  if(!valid()){try{void response.body?.cancel().catch(()=>{});}catch(_){}return null;}
+  if(response.status===401){showLogin("Сессия истекла. Войди снова.");return null;}
+  if(!response.ok){try{void response.body?.cancel().catch(()=>{});}catch(_){}
+    const error=new Error("Edit rejected");error.status=response.status;throw error;}
+  const data=await editApi.boundedJson(response,controller.signal);
+  return valid()?data:null;
+}
+async function openMemoryEdit(id) {
+  if(!gate.active||currentView!=="memory"||document.hidden)return;
+  closeMemoryEdit(true);
+  const s={id,epoch:gate.snapshot().epoch,record:null,controller:null,busy:true,blocked:false,saving:false,prepared:null};
+  editSelection=s;editPanel.hidden=false;editFields.hidden=true;editStatus.textContent="Загружаю полную запись…";editControls();
+  editPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
+  try {
+    const data=await requestEdit(s,"GET");
+    if(!editCurrent(s))return;
+    s.record=editApi.validateRecord(data,id);
+    editName.value=editApi.normalized(s.record.title);editContent.value=editApi.normalized(s.record.content_json);
+    editFields.hidden=false;editStatus.textContent="Версия "+s.record.revision+". Изменения ещё не отправлены.";
+  }catch(error){
+    if(editCurrent(s))editStatus.textContent=error.status===409?"Запись изменилась, архивирована или недоступна для редактирования.":error.status===404?"Запись не найдена или нет доступа.":"Полная запись недоступна. Повторная загрузка только вручную.";
+  }finally{if(editCurrent(s)){s.busy=false;editControls();}}
+}
+function prepareMemoryEdit() {
+  const s=editSelection;
+  if(!s||!editCurrent(s)||s.busy||s.blocked||!s.record)return;
+  clearEditConfirmation();
+  try{
+    s.prepared=editApi.draft(s.record,editName.value,editContent.value);
+    const p=s.prepared.payload;
+    editConfirmText.textContent="Версия: "+p.expected_revision+"\nНазвание:\n"+p.title+"\nJSON:\n"+p.content_json;
+    editConfirmPanel.hidden=false;editConfirm.disabled=false;
+    editStatus.textContent="Проверь черновик и подтверди сохранение.";
+  }catch(_){editStatus.textContent="Название должно быть непустым (до 500 символов), JSON до 16 КиБ, запрос до 64 КиБ. Формат JSON проверит сервер.";}
+}
+async function saveMemoryEdit() {
+  const s=editSelection;
+  if(!s||!editCurrent(s)||s.busy||s.blocked||!s.record||!s.prepared)return;
+  const prepared=s.prepared;
+  try{if(editApi.draft(s.record,editName.value,editContent.value).body!==prepared.body){clearEditConfirmation();return;}}
+  catch(_){clearEditConfirmation();return;}
+  clearEditConfirmation();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
+  try{
+    const data=await requestEdit(s,"PATCH",prepared.body);
+    if(!editCurrent(s))return;
+    s.record=editApi.validateResult(data,s.record,prepared.payload);
+    editName.value=editApi.normalized(s.record.title);editContent.value=editApi.normalized(s.record.content_json);
+    editStatus.textContent=data.changed?"Сохранено. Версия "+data.revision+".":"Запись уже совпадает. Версия "+data.revision+".";
+  }catch(error){
+    if(!editCurrent(s))return;
+    if(error.status===422||error.status===413){editStatus.textContent="Сервер отклонил формат или размер. Исправь черновик и подтверди заново.";}
+    else {
+      s.blocked=true;
+      editStatus.textContent=error.status===409||error.status===404?
+        "Запись изменилась или недоступна. Сохранять эту версию нельзя. Загрузи заново.":
+        "Сервер не подтвердил результат. Запрос мог быть обработан. Повторять нельзя; загрузи актуальную запись.";
+    }
+  }finally{
+    if(editCurrent(s)){s.busy=false;s.saving=false;editControls();refreshMemoryAfterEdit();}
+  }
+}
+editName.addEventListener("input",clearEditConfirmation);
+editContent.addEventListener("input",clearEditConfirmation);
+editPrepare.addEventListener("click",prepareMemoryEdit);
+editConfirm.addEventListener("click",()=>void saveMemoryEdit());
+$("#editCancelConfirm").addEventListener("click",clearEditConfirmation);
+editReload.addEventListener("click",()=>{if(editSelection&&!editSelection.busy)void openMemoryEdit(editSelection.id);});
+$("#editClose").addEventListener("click",()=>closeMemoryEdit(true));
 
 // A review snapshot is view- and session-local. No decision is sent while
 // merely loading, displaying or selecting a suggestion.

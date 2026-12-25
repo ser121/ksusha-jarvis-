@@ -329,7 +329,14 @@ function showView(name) {
   if (gate.active && name === "memory") void loadMemory();
   if (gate.active && name === "work") {void openAgentWork();}
 }
-document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view)));
+document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", event => {
+  const name=button.dataset.view;
+  if(!gate.active||document.hidden||!views.includes(name))return;
+  showView(name);
+  // Keyboard/assistive-technology activation enters the destination reading order,
+  // while pointer navigation retains the ordinary touch interaction.
+  if(event?.detail===0)$("#"+name+"Title")?.focus({preventScroll:true});
+}));
 
 async function refreshStatus() {
   const {epoch} = gate.snapshot();

@@ -217,3 +217,5 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .core-readiness-item{border-top:1px solid #264961;padding:10px 0}.core-readiness-item h3{margin:0 0 5px;color:#a7dcef;font-size:13px}.core-readiness-item p{margin:5px 0;font-size:12px;line-height:1.55;overflow-wrap:anywhere}.core-readiness-item small{display:block;line-height:1.5}
 
 #coreReadinessFlags p{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}#coreReadinessFlags p b{flex:none;color:#b9daef}
+
+.brand{border:0;background:none;text-align:left;padding:0;min-height:44px}.brand:focus-visible{outline:2px solid var(--cyan);outline-offset:3px;border-radius:4px}.view h1[tabindex="-1"]:focus-visible{outline:2px solid var(--cyan);outline-offset:0;border-radius:4px}

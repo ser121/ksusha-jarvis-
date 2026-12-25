@@ -16,7 +16,7 @@
   <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
   <main class="app" id="mainApp" data-graphics="economy" hidden>
     <header class="topbar">
-      <a class="brand" href="#home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></a>
+      <button class="brand" id="brandHome" type="button" data-view="home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></button>
       <div class="top-actions"><span class="system-state"><i></i> SERVER</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
     </header>
 
@@ -26,7 +26,7 @@
 
     <section class="view active" id="homeView" aria-labelledby="homeTitle">
       <div class="hero">
-        <div class="hero-copy"><p class="eyebrow">PERSONAL INTELLIGENCE SYSTEM</p><h1 id="homeTitle">Доброе утро.<br><em>Я на связи.</em></h1><p class="muted">Единый центр управления K-01.</p></div>
+        <div class="hero-copy"><p class="eyebrow">PERSONAL INTELLIGENCE SYSTEM</p><h1 id="homeTitle" tabindex="-1">Доброе утро.<br><em>Я на связи.</em></h1><p class="muted">Единый центр управления K-01.</p></div>
         <div class="avatar-orb" aria-label="Символ ядра K-01"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-symbol">K<span>01</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
       </div>
       <div id="avatarHomeMount">
@@ -74,7 +74,7 @@
     </section>
 
     <section class="view" id="chatView" aria-labelledby="chatTitle" hidden>
-      <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle">Диалог</h1><p class="muted">Канал общения K-01</p></div>
+      <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle" tabindex="-1">Диалог</h1><p class="muted">Канал общения K-01</p></div>
       <div class="control-row" id="avatarChatLaunch"><button id="avatarOpenChat" type="button">Полноэкранный AVATAR (тест)</button></div>
       <div id="avatarChatMount" hidden></div>
       <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
@@ -123,7 +123,7 @@
     </section>
 
     <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>
-      <div class="page-heading"><p class="eyebrow">NEURAL MEMORY MAP</p><h1 id="memoryTitle">Ядро памяти</h1><p class="muted">Навигация по знаниям и связанным записям</p></div>
+      <div class="page-heading"><p class="eyebrow">NEURAL MEMORY MAP</p><h1 id="memoryTitle" tabindex="-1">Ядро памяти</h1><p class="muted">Навигация по знаниям и связанным записям</p></div>
       <section id="neuralPanel" class="control-panel neural-panel" aria-labelledby="neuralTitle">
         <div class="avatar-stage-head"><div><p class="eyebrow">NEURAL · MEMORY</p><h2 id="neuralTitle">Карта областей памяти</h2></div><span id="neuralModeBadge" class="avatar-stage-state">2D</span></div>
         <p id="neuralSummary" class="muted" role="status" aria-live="polite">Память ещё не загружена.</p>
@@ -263,7 +263,7 @@
     </section>
 
     <section class="view" id="workView" aria-labelledby="workTitle" hidden>
-      <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
+      <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle" tabindex="-1">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
       <div class="work-card"><div><p class="eyebrow">ACTIVE PROJECT</p><h2>K-01 · Джарвис</h2><p class="muted">Собственное ядро личного ассистента</p></div><span class="project-mark">K·01</span></div>
       <section id="agentWorkerPanel" class="control-panel" aria-labelledby="agentWorkerTitle">
         <h2 id="agentWorkerTitle">Локальный исполнитель</h2>
@@ -372,7 +372,7 @@
     </section>
 
     <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
-      <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
+      <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle" tabindex="-1">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
       <div class="settings-list"><article><b>Подключение сервера</b><small>Статус проверяется на главной · требуется HTTPS</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>Просмотр через защищённый SQLite API; резервирование отдельно</small></article><article><b>Голос и устройства</b><small>Локальная запись; реальные провайдеры не включены</small></article><article><b>Журнал действий</b><small>Очередь AGENT доступна на рабочей станции</small></article></div>
       <section class="control-panel" aria-labelledby="coreReadinessTitle">
         <h2 id="coreReadinessTitle">CORE · локальная готовность</h2>

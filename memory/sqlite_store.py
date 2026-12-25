@@ -619,19 +619,25 @@ class MemoryStore:
             )
             return item_id
 
-    def migrate_legacy_json(self, json_path: Path | str = LEGACY_JSON_PATH) -> dict:
+    def migrate_legacy_json(
+        self, json_path: Path | str = LEGACY_JSON_PATH, *, expected_checksum: str | None = None
+    ) -> dict:
         """Import legacy memory once per content checksum, even after relocation.
 
         The original source path remains in migration_runs for provenance.
         """
         source = Path(json_path)
         if not source.exists():
+            if expected_checksum is not None:
+                raise ValueError("Legacy source disappeared after inspection")
             raw = b"{}"
             source_name = str(source.resolve())
         else:
             raw = source.read_bytes()
             source_name = str(source.resolve())
         checksum = hashlib.sha256(raw).hexdigest()
+        if expected_checksum is not None and checksum != expected_checksum:
+            raise ValueError("Legacy source changed after inspection; rerun dry-run")
         try:
             legacy_data = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -778,7 +784,7 @@ class MemoryStore:
         }
 
     def backup_to(self, destination: Path | str) -> None:
-        """Create and verify an atomic SQLite backup using the online backup API."""
+        """Create and verify a SQLite backup without replacing an existing file."""
         target = Path(destination)
         if target.resolve() == self.db_path.resolve():
             raise ValueError("Backup destination must differ from the live database")
@@ -793,7 +799,9 @@ class MemoryStore:
                 with sqlite3.connect(str(temporary)) as backup:
                     source.backup(backup)
             self.verify_backup(temporary)
-            os.replace(temporary, target)
+            # Publish atomically only if the destination does not exist.
+            # The temporary and destination files are on the same filesystem.
+            os.link(temporary, target)
         finally:
             if temporary.exists():
                 temporary.unlink()

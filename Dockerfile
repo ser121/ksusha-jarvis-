@@ -2,7 +2,8 @@ FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    MEMORY_DB_PATH=/data/k01.sqlite3
+    MEMORY_DB_PATH=/data/k01.sqlite3 \
+    MEMORY_LEGACY_JSON_PATH=/data/data.json
 
 WORKDIR /srv/k01
 

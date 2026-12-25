@@ -2,7 +2,7 @@ name: K-01 release candidate (no deployment)
 
 on:
   pull_request:
-    branches: [main, feature/pwa-session-login]
+    branches: [main, feature/pwa-session-login, automation/release-candidate]
   workflow_dispatch:
 
 permissions:

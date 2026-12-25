@@ -25,6 +25,7 @@ from .config import (
     APP_SESSION_SECRET,
     K01_LOGIN_PASSWORD,
     MEMORY_DB_PATH,
+    MEMORY_LEGACY_JSON_PATH,
     ai_is_configured,
 )
 
@@ -44,22 +45,25 @@ _login_attempts: dict[str, deque[float]] = defaultdict(deque)
 _login_attempts_lock = threading.Lock()
 MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
 _memory_store: MemoryStore | None = None
+_memory_store_lock = threading.Lock()
 
 
 def get_memory_store() -> MemoryStore:
     global _memory_store
-    if _memory_store is None:
-        _memory_store = MemoryStore(MEMORY_DB_PATH)
+    # Publish the store only after validating the configured legacy source.
+    # Otherwise a concurrent first request could bypass the migration guard.
+    with _memory_store_lock:
+        if _memory_store is not None:
+            return _memory_store
+        candidate = MemoryStore(MEMORY_DB_PATH)
         try:
-            migration = _memory_store.legacy_json_migration_status()
+            migration = candidate.legacy_json_migration_status(MEMORY_LEGACY_JSON_PATH)
         except (OSError, ValueError) as error:
-            _memory_store = None
             raise HTTPException(
                 status_code=503,
-                detail=f"Legacy JSON memory cannot be validated: {error}",
+                detail="Legacy JSON memory cannot be validated; check server configuration.",
             ) from error
         if migration["required"]:
-            _memory_store = None
             raise HTTPException(
                 status_code=503,
                 detail=(
@@ -68,7 +72,8 @@ def get_memory_store() -> MemoryStore:
                     "<protected-backup-path>' after reviewing the dry run."
                 ),
             )
-    return _memory_store
+        _memory_store = candidate
+        return candidate
 
 
 # ---------- MODELS ----------

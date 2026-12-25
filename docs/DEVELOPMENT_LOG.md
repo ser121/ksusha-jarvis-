@@ -489,3 +489,23 @@ view/nav bounding geometry and internal scroll, graphics mode buttons.
 Fixture local pinned FastAPI/synthetic only; no real phone/VPS.
 Local tests: 218 Python +44 JS (2 new), JS syntax/docs/diff.
 CI нового SHA отдельно.
+
+[PR #38](https://github.com/ser121/ksusha-jarvis-/pull/38), commit 0b35bfe:
+[CI #135 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51747881373),
+218 Python +44 JS.
+
+## AVATAR / VIRTUAL — нейтральная интерактивная сцена
+
+CSS 3D test cube (не образ Ксюши), локальная orbit 360/pinch zoom,
+кнопки rotate/zoom/reset, нейтральный CSS room toggle. Один DOM stage
+перемещается из home в existing chat при явном immersive mode,
+без nav/header overlay; voice/text controls/confirm сохранены,
+no autoplay/mic/network/assets, без frame loop. Actual recording,
+pending request, media playing/waiting/pause, hidden cleanup,
+exit/Escape/logout. CSS immersive не native fullscreen, не
+GLB/WebGL и не финальная сцена. SW v12, synthetic test only.
+
+Actual Chromium 131: 390×844, 320×568, 844×390; home/immersive camera, room,
+quick message/stage navigation, exit, zero extra network requests; synthetic
+local pinned backend. Screenshots private, not Safari/iPhone.
+Local tests: 218 Python +50 JS (6 new), syntax/docs/diff. CI отдельно.

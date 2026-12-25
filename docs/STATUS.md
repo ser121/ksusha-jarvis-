@@ -12,7 +12,7 @@
 | AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker, переносимый backup, ручное разрешение interrupted | Постоянный планировщик, мониторинг worker и эксплуатационная проверка |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, Siri |
-| INTERFACE | PWA-чаты, активная память и ранжированный поиск, очередь, голосовая запись, очистка личного состояния | Проверка на iPhone, редактирование/одобрение памяти, 3D-аватар |
+| INTERFACE | PWA-чаты, активная память и ранжированный POST-поиск без текста в URL, очередь, голосовая запись, очистка личного состояния | Проверка на iPhone, редактирование/одобрение памяти, 3D-аватар |
 | SECURITY | Single-owner auth, cookie/токен, серверный отзыв текущей сессии, no-store, запрет redirects | Реальный HTTPS и прокси, multi-user права |
 | SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, закреплённые build inputs, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
 | TESTS | Локальные Python и JS тесты, mock DOM, HTTP интеграция, Docker-кандидат | Реальное устройство, нагрузка, отказоустойчивость всех хранилищ |
@@ -29,7 +29,7 @@
 Начальные PR #1 (SQLite), #2 (PWA), #3 (сессии), #4 (интеграция) и #5
 (переносимый MEMORY) остаются для ревью. Интеграционный кандидат #6
 базируется на #4 и **включает** #5; #7–#12 наращивают его зависимыми
-ветками. Дополнительные улучшения #13–#18 продолжают цепочку. Не объединять все PR параллельно без проверки зависимостей.
+ветками. Дополнительные улучшения #13–#19 продолжают цепочку. Не объединять все PR параллельно без проверки зависимостей.
 
 | PR | Коммит | Результат |
 |---|---|---|
@@ -51,6 +51,7 @@
 | [#16 Build lock](https://github.com/ser121/ksusha-jarvis-/pull/16) | [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763) | [136 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139) |
 | [#17 Ranked MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/17) | [347a1ed](https://github.com/ser121/ksusha-jarvis-/commit/347a1edf00cea23b1d34c45b83cef218f8aa345b) | 144 Python, 9 JS локально; GitHub CI пока не отображается |
 | [#18 PWA search](https://github.com/ser121/ksusha-jarvis-/pull/18) | [86d749a](https://github.com/ser121/ksusha-jarvis-/commit/86d749a2276d45fd9aeeebce5f063bfe9f3b2cc1) | 144 Python, 15 JS локально; GitHub CI пока не отображается |
+| [#19 AGENT interruption](https://github.com/ser121/ksusha-jarvis-/pull/19) | [dfa0d5d](https://github.com/ser121/ksusha-jarvis-/commit/dfa0d5d689fd7f9b696d54c561198afaebfef5a7) | 152 Python, 15 JS локально; GitHub CI пока не отображается |
 
 Последний проверенный контейнер: #16, commit [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763), 136 Python + 9 JS;
 [артефакт в Actions](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139).

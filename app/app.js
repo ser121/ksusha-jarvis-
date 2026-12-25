@@ -240,8 +240,9 @@ function scheduleMemorySearch() {
     searchTimer = null;
     if (!stillCurrent()) return;
     try {
-      const data = await api("/v2/memory/search/ranked?q=" + encodeURIComponent(query) +
-        "&limit=" + SEARCH_LIMIT, {signal:controller.signal});
+      const data = await api("/v2/memory/search/ranked", {method:"POST",
+        headers:{"Content-Type":"application/json"}, body:JSON.stringify({q:query,limit:SEARCH_LIMIT}),
+        signal:controller.signal});
       if (!data || !stillCurrent()) return;
       rankedState = {mode:"ranked", query, data:validateRanked(data)};
     } catch (error) {

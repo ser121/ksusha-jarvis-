@@ -33,10 +33,10 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
-  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["GET","https://k01.example/auth/session"],
+  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],
     ["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
@@ -47,7 +47,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4"]);
 });
 
 class Element {
@@ -84,7 +84,7 @@ function browserFixture({memoryError=false,extraMemory=[]}={}){
       if(memoryError) return response({detail:"unavailable"},500);
       return response([{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"},...extraMemory]);
     }
-    if (url.startsWith("/v2/memory/search/ranked?")) return new Promise((resolve,reject)=>{
+    if (url==="/v2/memory/search/ranked" && options.method==="POST") return new Promise((resolve,reject)=>{
       searches.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
     if (url==="/agent/tasks") {
@@ -142,7 +142,7 @@ function typeSearch(f, value){
 }
 const searchStatus=f=>f.elements.get("#memorySearchStatus").textContent;
 const resultRows=f=>f.elements.get("#folderItems").children;
-test("PWA debounces encoded Cyrillic query and preserves server relevance and truncation", async()=>{
+test("PWA debounces private POST Cyrillic query and preserves server relevance and truncation", async()=>{
   const f=browserFixture(); await openMemory(f);
   typeSearch(f,"ё"); typeSearch(f,"ёж & проект");
   assert.equal(f.searches.length,0);
@@ -150,8 +150,11 @@ test("PWA debounces encoded Cyrillic query and preserves server relevance and tr
   f.flushTimers(); await tick();
   assert.equal(f.searches.length,1);
   const request=f.searches[0], parsed=new URL(request.url,"https://k01.example");
-  assert.equal(parsed.searchParams.get("q"),"ёж & проект");
-  assert.equal(parsed.searchParams.get("limit"),"20");
+  assert.equal(parsed.search,"");
+  assert.equal(request.url,"/v2/memory/search/ranked");
+  assert.equal(request.options.method,"POST");
+  assert.equal(request.options.headers["Content-Type"],"application/json");
+  assert.deepEqual(JSON.parse(request.options.body),{q:"ёж & проект",limit:20});
   assert.equal(request.options.credentials,"same-origin");
   assert.equal(request.options.cache,"no-store");
   request.resolve(ranked("Сервера результат"));
@@ -175,6 +178,8 @@ test("search fallback is explicitly labelled and uses loaded rows only", async()
   f.searches[0].resolve({detail:"not found"},404); await tick(); await tick();
   assert.match(searchStatus(f),/Локальный поиск только по загруженным/);
   assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
+  assert.equal(f.requests.filter(r=>r.url.includes("/search/ranked")).length,1);
+  assert.ok(f.requests.every(r=>!r.url.includes("синтетический")&&!r.url.includes("?q=")));
   typeSearch(f,"invalid"); f.flushTimers(); await tick();
   f.searches[1].resolve({detail:"invalid"},422); await tick(); await tick();
   assert.match(searchStatus(f),/Уточни/);

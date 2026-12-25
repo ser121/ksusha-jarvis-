@@ -12,10 +12,12 @@ from collections import defaultdict, deque
 from typing import Any, Literal
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from starlette.concurrency import run_in_threadpool
 
 from memory.sqlite_store import MemoryStore
 from memory.context import select_chat_memory
+from memory.ranked_search import MAX_QUERY_CHARS
 from agent.worker import open_task_store, owner_registry
 from voice.service import VoiceService
 from .providers import OpenAICompatibleProvider, ProviderError
@@ -566,6 +568,40 @@ def ranked_search_memory_v2(q: str, limit: int = 20):
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+MAX_RANKED_REQUEST_BYTES = 8192
+
+
+class RankedMemorySearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    q: str = Field(max_length=MAX_QUERY_CHARS)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+@app.post(
+    "/v2/memory/search/ranked", dependencies=[Depends(require_api_token)],
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/json": {"schema": RankedMemorySearchRequest.model_json_schema()},
+    }}},
+)
+async def ranked_search_memory_private(request: Request):
+    """Read-only search with text in a bounded JSON body, not the access-log URL."""
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    # Read only after authorization; bound actual streamed bytes even without
+    # a Content-Length header. Do not echo the private body in validation errors.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_RANKED_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="Ranked search request too large")
+        body.extend(chunk)
+    try:
+        search = RankedMemorySearchRequest.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid ranked search request") from None
+    # Reuse the GET semantics and offload SQLite/FTS work from the async loop.
+    return await run_in_threadpool(ranked_search_memory_v2, search.q, search.limit)
 
 
 @app.get("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])

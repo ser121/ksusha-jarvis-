@@ -67,12 +67,12 @@ def request(port, route, *, method="GET", body=None, auth=True, cookie=None):
 
 
 @contextmanager
-def local_api(environment):
+def local_api(environment, access_log=None):
     with socket.socket() as sock:
         sock.bind(("127.0.0.1",0)); port = sock.getsockname()[1]
     process = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "backend.main:app", "--host","127.0.0.1", "--port", str(port)],
-        cwd=REPO_ROOT, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        cwd=REPO_ROOT, env=environment, stdout=access_log if access_log is not None else subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
         for _ in range(60):
@@ -145,6 +145,7 @@ class RealHttpTests(unittest.TestCase):
             ("GET","/auth/session",None), ("GET","/memory",None), ("GET","/v2/memory",None),
             ("GET","/v2/memory/search?q=fixture",None), ("GET","/v2/memory/search/ranked?q=fixture",None), ("GET","/agent/tools",None),
             ("GET","/agent/tasks",None), ("GET","/voice/capabilities",None),
+            ("POST","/v2/memory/search/ranked",{"q":"fixture"}),
             ("POST","/chat",{"message":"fixture"}),
             ("POST","/agent/tasks",{"tool":"clock.now","arguments":{}}),
             ("POST","/agent/tasks/run-one",None), ("DELETE","/agent/tasks/missing",None),
@@ -195,6 +196,68 @@ class RealHttpTests(unittest.TestCase):
         self.assertIn("owner-marker", model_request)
         for excluded in ("other-marker","archived-marker","expired-marker"):
             self.assertNotIn(excluded,model_request)
+
+    def test_private_post_ranked_search_matches_get_and_cookie_authorization(self):
+        path = "/v2/memory/search/ranked"
+        for query, limit in (("метка", 20), ("", 1), ("!!!", 100), ("Про", 1)):
+            with self.subTest(query=query,limit=limit):
+                get = request(self.port,path+"?"+urllib.parse.urlencode({"q":query,"limit":limit}))
+                post = request(self.port,path,method="POST",body={"q":query,"limit":limit})
+                self.assertEqual((get[0],post[0]),(200,200))
+                self.assertEqual(post[1].get("Cache-Control"),"no-store")
+                self.assertEqual(get[2],post[2])
+        _, headers, _ = request(self.port,"/auth/session",method="POST",auth=False,body={"password":PASSWORD})
+        cookies = SimpleCookie(); cookies.load(headers["Set-Cookie"])
+        cookie = "k01_session="+cookies["k01_session"].value
+        query = {"q":"метка"}
+        status, headers, result = request(self.port,path,method="POST",body=query,auth=False,cookie=cookie)
+        self.assertEqual(status,200)
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        self.assertEqual([x["id"] for x in result["items"]],[self.current])
+        self.assertEqual(request(self.port,"/auth/session",method="DELETE",auth=False,cookie=cookie)[0],200)
+        self.assertEqual(request(self.port,path,method="POST",auth=False,cookie=cookie,body=query)[0],401)
+        self.assertEqual(self.model.payloads,[])
+
+    def test_private_post_ranked_search_validation_does_not_echo_input(self):
+        path = "/v2/memory/search/ranked"
+        marker = "synthetic-private-marker"
+        for body in ({"q":marker*20}, {"q":marker,"limit":0}, {"q":marker,"limit":101},
+                     {"q":marker,"limit":True}, {"q":marker,"limit":"20"},
+                     {"q":marker,"profile_id":"test_other"}, {"q":[marker]},
+                     {"limit":20}, {"q":marker+" "+" ".join(str(i) for i in range(13))},
+                     {"q":"a"*65}):
+            with self.subTest(body=body):
+                status, headers, result = request(self.port,path,method="POST",body=body)
+                self.assertEqual(status,422)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+                self.assertNotIn(marker,json.dumps(result))
+        self.assertEqual(request(self.port,path,method="POST",body={"q":"x"*10000})[0],413)
+        self.assertEqual(request(self.port,path,method="POST",body={"q":"x"*10000},auth=False)[0],401)
+        for raw, content_type, expected in ((b'{"q":"synthetic-private-marker"', "application/json", 422),
+                (marker.encode(), "text/plain", 415), (b'{}', "application/json", 422)):
+            req = urllib.request.Request(f"http://127.0.0.1:{self.port}{path}", data=raw, method="POST",
+                                         headers={"Content-Type":content_type,"X-API-Key":TOKEN})
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                OPENER.open(req,timeout=5)
+            with caught.exception as response:
+                self.assertEqual(response.code,expected)
+                self.assertEqual(response.headers.get("Cache-Control"),"no-store")
+                self.assertNotIn(marker,response.read().decode())
+
+    def test_private_post_ranked_search_bounds_chunked_request_without_content_length(self):
+        from http.client import HTTPConnection
+        connection = HTTPConnection("127.0.0.1",self.port,timeout=5)
+        try:
+            path = "/v2/memory/search/ranked"
+            chunks = iter((b'{"q":"',b'x'*4096,b'x'*4096,b'x'*4096,b'"}'))
+            connection.request("POST",path,body=chunks,encode_chunked=True,
+                               headers={"Content-Type":"application/json","X-API-Key":TOKEN})
+            response = connection.getresponse()
+            self.assertEqual(response.status,413)
+            self.assertEqual(response.getheader("Cache-Control"),"no-store")
+            self.assertEqual(json.loads(response.read()),{"detail":"Ranked search request too large"})
+        finally:
+            connection.close()
 
     def test_provider_http_failure_does_not_expose_provider_body(self):
         self.model.reply = (500, {"error":"synthetic private provider detail"})
@@ -281,6 +344,22 @@ class RecoveryAndReleaseBoundaryTests(unittest.TestCase):
                 self.assertEqual(request(port,"/agent/tasks/missing/resolve-interrupted",method="POST",body=body)[0],404)
                 self.assertEqual(request(port,"/agent/tasks/run-one",method="POST")[2],{"status":"idle"})
                 self.assertEqual(store.finish(claimed["id"],result={"utc":"fixture"}),result)
+
+    def test_private_post_ranked_query_is_absent_from_default_access_log(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            log = root / "synthetic-access.log"
+            marker = "synthetic-private-query-marker"
+            with log.open("wb") as stream:
+                with local_api(env_for(root),access_log=stream) as port:
+                    path = "/v2/memory/search/ranked"
+                    self.assertEqual(request(port,path,method="POST",body={"q":marker})[0],200)
+                    self.assertEqual(request(port,path,method="POST",body={"q":marker*20})[0],422)
+                    self.assertEqual(request(port,path,method="POST",body={"q":marker},auth=False)[0],401)
+            logged = log.read_text()
+            self.assertIn("POST /v2/memory/search/ranked HTTP/1.1",logged)
+            self.assertNotIn(marker,logged)
+            self.assertNotIn("ranked?",logged)
 
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":

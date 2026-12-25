@@ -10,6 +10,7 @@ const output = require("../app/voice-output.js");
 const edit = require("../app/memory-edit.js");
 const avatarStage = require("../app/avatar-stage.js");
 const neuralMap = require("../app/neural-map.js");
+const neuralVolume = require("../app/neural-volume.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -38,7 +39,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -52,7 +53,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13"]);
 });
 
 class Element {
@@ -121,7 +122,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01NeuralMap:neuralMap,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
@@ -705,4 +706,14 @@ test("map distinguishes failed load from zero records and clears on leaving",asy
   assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");
   assert.match(f.elements.get("#neuralSummary").textContent,/Не удалось/);
   f.nav[0].handlers.click();assert.equal(f.elements.get("#neuralNode-projects").disabled,true);
+});
+test("volume mode falls back on unavailable WebGL, preserving economy map and real counts",async()=>{
+  const f=browserFixture();await openMemory(f);
+  f.elements.get("#neuralVolumeMode").handlers.click();
+  assert.match(f.elements.get("#neuralModeStatus").textContent,/WebGL недоступен/);
+  assert.equal(f.elements.get("#neuralVolumePanel").hidden,true);
+  assert.equal(f.elements.get("#neuralSurface").hidden,false);
+  assert.equal(f.elements.get("#neuralCluster-projects").querySelector("span").textContent,"1");
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.elements.get("#neuralCluster-projects").querySelector("span").textContent,"—");
 });

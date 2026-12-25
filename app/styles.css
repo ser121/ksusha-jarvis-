@@ -121,3 +121,19 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 @media(min-width:600px){.neural-surface{height:330px}.neural-node{width:80px}}
 @media(max-width:370px){.neural-node{width:52px;font-size:9px}.neural-node b{font-size:9px}.neural-surface{height:265px}}
 @media(prefers-reduced-motion:no-preference){.app[data-graphics="balanced"] .neural-node[data-saved="yes"],.app[data-graphics="quality"] .neural-node[data-saved="yes"]{animation:neuralSave 1.1s ease-out 1}@keyframes neuralSave{0%{box-shadow:0 0 0 8px #8de7a988}100%{box-shadow:0 0 0 2px #8de7a9}}}
+
+.neural-volume-wrap{position:relative;height:310px;overflow:hidden;border:1px solid #31516b;border-radius:12px;background:radial-gradient(ellipse at 50% 45%,#102d44 0,#06101d 70%);margin:8px 0}
+#neuralVolume{display:block;width:100%;height:100%;touch-action:none;user-select:none}
+.neural-volume-caption{position:absolute;bottom:10px;left:0;right:0;text-align:center;pointer-events:none;color:#91cbec;font-size:10px;letter-spacing:.18em}
+.neural-modes button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
+.neural-clusters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.neural-clusters button{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px;padding:4px;border:1px solid transparent;background:transparent;color:#aad5e7;font-size:10px;white-space:nowrap}
+.neural-clusters button i{width:9px;height:9px;flex-shrink:0;border-radius:50%;background:#79dafa;box-shadow:0 0 7px #75daff}
+.neural-clusters button[data-nonempty="no"] i{background:#506e86;box-shadow:none}
+.neural-clusters button[data-highlight="yes"] i{background:#92ffab;box-shadow:0 0 10px #92ffab}
+.neural-clusters button[data-selected="yes"]{border-color:#f1ce92}
+.neural-clusters button[data-saved="yes"] i{background:#e8ff99}
+.neural-clusters button:disabled{opacity:.55}
+.neural-clusters button:focus-visible{outline:2px solid #f1ce92}
+@media(min-width:600px){.neural-volume-wrap{height:380px}}
+@media(max-width:370px){.neural-volume-wrap{height:270px}.neural-clusters button{font-size:9px}}

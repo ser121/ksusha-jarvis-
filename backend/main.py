@@ -27,6 +27,7 @@ from memory.attachments import AttachmentStore, AttachmentUnavailable, Attachmen
 from memory.attachment_schema import MAX_ATTACHMENT_BYTES, MAX_OWNER_BYTES, MAX_OWNER_ATTACHMENTS
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
+from agent.owner_status import worker_observation, queue_page, parse_page_parameters
 from agent.tools import MAX_REMINDER_CHARS
 from agent.tasks import ControlConflict, ControlUnavailable
 from agent.queue_schema import MAX_REVISION, PRIORITY_MAX
@@ -1303,6 +1304,35 @@ def control_storage_errors():
         raise HTTPException(status_code=404,detail="Task not found") from None
     except (ValueError,TypeError,OverflowError,RecursionError):
         raise HTTPException(status_code=422,detail="Invalid task control request") from None
+
+
+# Owner-only observational endpoints: never instantiate a task store or worker.
+def observational_agent_paths():
+    return AGENT_DB_PATH, (MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH)
+
+
+@app.get("/agent/worker/status", dependencies=[Depends(require_api_token)])
+def agent_worker_status(request: Request):
+    if request.query_params:
+        raise HTTPException(status_code=422, detail="Invalid AGENT status query")
+    path, protected = observational_agent_paths()
+    try:
+        return worker_observation(path, protected)
+    except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError, RecursionError):
+        raise HTTPException(status_code=503, detail="AGENT observation unavailable") from None
+
+
+@app.get("/agent/queue/page", dependencies=[Depends(require_api_token)])
+def agent_queue_page(request: Request):
+    try:
+        scope, after = parse_page_parameters(request.query_params.multi_items())
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid AGENT queue page query") from None
+    path, protected = observational_agent_paths()
+    try:
+        return queue_page(path, protected, scope=scope, after=after)
+    except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError, RecursionError):
+        raise HTTPException(status_code=503, detail="AGENT observation unavailable") from None
 
 
 @app.get("/agent/task-controls/capabilities",dependencies=[Depends(require_api_token)])

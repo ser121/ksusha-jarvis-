@@ -91,3 +91,37 @@ delivery только после отдельного HTTPS staging/разреш
 
 Local POSIX FS и доверенный owner-controlled каталог — обязательная граница;
 процесс не защищается от намеренной замены файлов самим владельцем или root.
+
+### Owner-only HTTP observations (candidate)
+
+Two read-only, no-store routes use the existing owner API-key/session guard:
+
+* `GET /agent/worker/status` gives the validated heartbeat and an observation:
+  `not_started`, `running_reported`, `stale`, `stopped_reported`, `error_reported`, or
+  `unavailable`. Running heartbeats older than 180 seconds (or in the
+  future) are stale. Neither a fresh heartbeat nor a stale, stopped, or
+  missing heartbeat proves the current process state. Do not use any
+  observation as authorization to resolve an interrupted task.
+* `GET /agent/queue/page?filter=all` returns up to twenty task metadata rows
+  and exact overlapping filter totals in the same read snapshot. Filters:
+  all, queued, running, succeeded, failed, cancelled, paused, blocked,
+  waiting, due, eligible. Due includes paused/blocked tasks. Eligible
+  means currently queued, unpaused, due, and dependency-ready; it is not
+  a promise that a worker is alive or will execute a task. For the next
+  page pass the exact `next_after` with the same filter as `after`. The
+  immutable id ordering avoids priority-driven reorder; changes between
+  pages are live observations, not a held historical snapshot. Refresh
+  the first page to see newly added or changed tasks. Exact counts can
+  scan the queue; an observation is refused with 503 if its two-second
+  SQLite query deadline or two-million VM step budget is exhausted.
+  No partial totals are reported.
+
+The routes expose no task argument, result, reminder text, raw error,
+file path or queue mutation. Existing v0/v2 queue files report migration
+required and are not changed; missing, malformed, aliased or unsupported
+storage returns a generic 503. Observation requires the private, standalone
+rollback-journal SQLite format produced by staging (WAL mode is refused,
+since a read-only open can create shared-memory sidecar files). Do not
+change a live queue's journaling mode to satisfy this endpoint. Neither
+route starts, installs, migrates, unlocks, retries, or resolves a worker.
+The owner interface and verified device notifications remain future work.

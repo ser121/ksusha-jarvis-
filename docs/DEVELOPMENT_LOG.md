@@ -716,3 +716,27 @@ fallback, отсутствие постоянного render loop и допол�
 Не проверено на физическом iPhone, батарея и реальная модель.
 Release smoke расширен до 17 точных static assets, Docker для этого
 коммита ещё предстоит проверить.
+
+
+Exact [PR #49](https://github.com/ser121/ksusha-jarvis-/pull/49)
+1682fac648655a0a90e989a2aed1da9e96a1629c:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51757210082),
+252 Python +86 JS = 338, 17 runtime assets. Docker нового SHA не запускался.
+
+## NEURAL + MEMORY — переход из области к реальным вложенным папкам
+
+Опциональный category в существующих GET: owner-scoped active counts,
+реальные предки matching leaves, bounded page, category attestation,
+никакого изменения схемы/contents. Из 2D/3D области по явной кнопке —
+scope breadcrumb, nested path, real exact editor. Структурные мутации
+только после явного переключения на весь проводник; old API, неправильный
+тип и stale scope не раскрывают broad list. Устранена устаревшая подсказка
+UI о несуществующих папках. Local Chromium 131 три viewport, mixed
+synthetic records, вложенность и scope-to-full; no folder POST в
+отфильтрованном режиме, v1 честно недоступен. Расширен existing release
+smoke с category projection до/после recreate; CI/Docker по точному SHA
+подтверждаются отдельно. Файлы, связи и 3D-внутренние узлы ещё не готовы.
+
+Первый полный JS regression обнаружил устаревшее ожидание SW cache v19
+после bump v20: v19 правильно удалялся, тест ещё считал его текущим.
+Обновлён fixture, проверены сохранение v20 и непрехват scoped GET private API.

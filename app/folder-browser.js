@@ -2,6 +2,8 @@
 (function(root){
   "use strict";
   const LIMIT=20,MAX_OFFSET=100000,BYTES=96*1024;
+  const CATEGORIES=typeof module!=="undefined"&&module.exports?require("./ui-state.js").FOLDERS:root.K01UI.FOLDERS;
+  const validCategory=x=>x===null||(typeof x==="string"&&Object.hasOwn(CATEGORIES,x));
   const TYPES=["fact","event","preference","decision","task","project","conversation_note"];
   const TYPE_LABELS={fact:"Сведения",event:"Событие",preference:"Предпочтение",decision:"Решение",task:"Задача",project:"Проект",conversation_note:"Разговор"};
   const int=x=>Number.isSafeInteger(x)&&x>=0;
@@ -16,9 +18,12 @@
       str(row.name,80)&&row.name.trim().length>0&&["active","archived"].includes(row.status)&&int(row.revision)&&
       str(row.created_at,64)&&str(row.updated_at,64)&&(!counts||(int(row.folder_count)&&int(row.item_count)));
   }
-  function page(data,kind,offset,parent){
+  function page(data,kind,offset,parent,category=null){
     const fail=()=>{throw new Error("Некорректный ответ папок.");};
-    if(!exact(data,["total","offset","limit","items","omitted","scanned","next_offset","pagination_limited"])||
+    const keys=["total","offset","limit","items","omitted","scanned","next_offset","pagination_limited"];
+    if(!validCategory(category))fail();
+    if(category!==null)keys.push("category");
+    if(!exact(data,keys)||(category!==null&&data.category!==category)||
       !int(data.total)||data.offset!==offset||!int(offset)||offset>MAX_OFFSET||data.limit!==LIMIT||
       !int(data.scanned)||data.scanned!==Math.min(LIMIT,Math.max(0,data.total-offset))||!int(data.omitted)||
       !Array.isArray(data.items)||data.items.length+data.omitted!==data.scanned||typeof data.pagination_limited!=="boolean")fail();
@@ -27,8 +32,8 @@
     const seen=new Set();
     for(const x of data.items){
       if(kind==="folders"){
-        if(!folderView(x,true)||x.status!=="active"||x.parent_id!==parent)fail();
-      }else if(!exact(x,["id","item_type","title","placement_revision"])||!recordId(x.id)||!TYPES.includes(x.item_type)||!str(x.title,160)||!int(x.placement_revision))fail();
+        if(!folderView(x,true)||x.status!=="active"||x.parent_id!==parent||(category!==null&&x.folder_count===0&&x.item_count===0))fail();
+      }else if(!exact(x,["id","item_type","title","placement_revision"])||!recordId(x.id)||!TYPES.includes(x.item_type)||(category!==null&&!CATEGORIES[category].types.includes(x.item_type))||!str(x.title,160)||!int(x.placement_revision))fail();
       if(seen.has(x.id))fail();seen.add(x.id);
     }
     return data;
@@ -45,13 +50,14 @@
     return result.revision===p.body.expected_revision+1;
   }
   class FolderBrowser{
-    constructor({get,element,api,active,openEdit}){
-      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;
+    constructor({get,element,api,active,openEdit,selectedCategory=()=>null}){
+      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;this.selectedCategory=selectedCategory;this.category=null;
       this.opened=false;this.enabled=false;this.generation=0;this.controller=null;this.mutating=false;
       this.trail=[];this.children=null;this.entries=null;this.pending=null;this.rename=null;this.move=null;
       const bind=(id,fn)=>get(id).addEventListener("click",fn);
       bind("realFoldersOpen",()=>void this.open());
-      bind("realFoldersFromType",()=>void this.open());
+      bind("realFoldersFromType",()=>void this.open(this.selectedCategory()));
+      bind("realFoldersAll",()=>void this.open(null));
       bind("realFoldersClose",()=>this.close());
       bind("realFoldersRefresh",()=>this.refresh());
       bind("realFoldersBack",()=>{if(this.canBrowse()&&this.trail.length){this.trail.pop();void this.load();}});
@@ -77,14 +83,21 @@
     clearSelection(){this.rename=null;this.move=null;this.get("realFolderName").value="";this.clearPending();}
     close(){
       this.controller?.abort();this.controller=null;this.generation++;this.opened=false;this.enabled=false;this.mutating=false;
-      this.trail=[];this.children=null;this.entries=null;this.clearSelection();this.setStatus("");
+      this.trail=[];this.children=null;this.entries=null;this.category=null;this.clearSelection();this.setStatus("");
+      this.get("realFoldersScope").textContent="";this.get("realFoldersAll").hidden=true;
       this.get("realFoldersTrail").textContent="";this.get("realFoldersList").replaceChildren();this.get("realEntriesList").replaceChildren();
       this.get("realFolderMoveStatus").textContent="";this.get("realFoldersPanel").hidden=true;this.get("realFoldersControls").hidden=true;
     }
-    async open(){
-      if(!this.active())return;
-      if(this.opened){this.get("realFoldersPanel").scrollIntoView?.({block:"start"});return;}
-      this.close();this.opened=true;this.get("realFoldersPanel").hidden=false;this.get("realFoldersPanel").scrollIntoView?.({block:"start"});
+    async open(category=null){
+      if(!this.active()||!validCategory(category)||this.mutating)return;
+      if(this.opened&&this.category===category){this.get("realFoldersPanel").scrollIntoView?.({block:"start"});return;}
+      this.close();this.opened=true;this.category=category;
+      this.get("realFoldersScope").textContent=category===null
+        ?"Все папки и записи. Изменения требуют подтверждения; закрытие не отменяет отправленный запрос."
+        :"Область: "+CATEGORIES[category].title+". Только папки с подходящими активными записями или вложенными путями. Для управления папками открой все папки.";
+      this.get("realFoldersAll").hidden=category===null;
+      this.get("realFolderMutations").hidden=category!==null;
+      this.get("realFoldersPanel").hidden=false;this.get("realFoldersPanel").scrollIntoView?.({block:"start"});
       this.setStatus("Проверяю доступность реальных папок…");
       const c=new AbortController(),gen=++this.generation;this.controller=c;
       try{
@@ -100,16 +113,16 @@
     async load(folderOffset=0,entryOffset=0){
       if(!this.opened||!this.enabled||!this.active()||this.mutating)return;
       this.controller?.abort();this.clearPending();this.rename=null;this.get("realFolderName").value="";
-      const c=new AbortController(),gen=++this.generation,parent=this.parent();this.controller=c;
+      const c=new AbortController(),gen=++this.generation,parent=this.parent(),category=this.category;this.controller=c;
       this.children=null;this.entries=null;this.render();this.setStatus("Загрузка папок и записей…");
-      const query=(key,offset)=>"?offset="+offset+"&limit="+LIMIT+(parent===null?"":"&"+key+"="+encodeURIComponent(parent));
+      const query=(key,offset)=>"?offset="+offset+"&limit="+LIMIT+(parent===null?"":"&"+key+"="+encodeURIComponent(parent))+(category===null?"":"&category="+encodeURIComponent(category));
       try{
         const [folders,entries]=await Promise.all([
           this.api("/v2/memory/folders"+query("parent_id",folderOffset),{signal:c.signal,redirect:"error"},BYTES),
           this.api("/v2/memory/folders/entries"+query("folder_id",entryOffset),{signal:c.signal,redirect:"error"},BYTES),
         ]);
         if(!this.valid(c,gen))return;
-        this.children=page(folders,"folders",folderOffset,parent);this.entries=page(entries,"entries",entryOffset,parent);
+        this.children=page(folders,"folders",folderOffset,parent,category);this.entries=page(entries,"entries",entryOffset,parent,category);
         this.controller=null;this.render();this.setStatus("Папок: "+folders.total+" · записей: "+entries.total+
           (folders.omitted+entries.omitted?" · часть недоступна на странице.":".")+
           (folders.pagination_limited||entries.pagination_limited?" Достигнут предел страниц.":""));
@@ -125,20 +138,20 @@
       if(offset!==null)void this.load(kind==="folders"?offset:this.children.offset,kind==="entries"?offset:this.entries.offset);
     }
     canMoveHere(){
-      if(!this.move||!this.ready()||this.move.oldParent===this.parent())return false;
+      if(this.category!==null||!this.move||!this.ready()||this.move.oldParent===this.parent())return false;
       return this.move.kind!=="move"||!this.trail.some(f=>f.id===this.move.id);
     }
     render(){
       const g=this.get;if(!this.opened||!this.enabled)return;
-      const ready=this.ready(),gen=this.generation;
+      const ready=this.ready(),gen=this.generation,scoped=this.category!==null;
       const safe=fn=>()=>{if(this.ready()&&this.generation===gen){this.clearPending();fn();}};
       const button=(label,fn,disabled=false)=>{
         const b=this.element("button");b.type="button";b.textContent=label;b.disabled=!ready||disabled;b.addEventListener("click",safe(fn));return b;
       };
-      g("realFoldersTrail").textContent=["Корень",...this.trail.map(x=>x.name)].join(" › ");
+      g("realFoldersTrail").textContent=[scoped?CATEGORIES[this.category].title:"Все папки","Корень",...this.trail.map(x=>x.name)].join(" › ");
       g("realFoldersBack").disabled=!this.trail.length||this.mutating;
       g("realFoldersRefresh").disabled=!!this.controller||this.mutating;
-      g("realFolderCreate").disabled=!ready;g("realFolderCreate").hidden=!!this.rename;g("realFolderName").disabled=!ready;
+      g("realFolderCreate").disabled=!ready||scoped;g("realFolderCreate").hidden=!!this.rename;g("realFolderName").disabled=!ready||scoped;
       g("realFolderRenamePrepare").hidden=!this.rename;g("realFolderRenamePrepare").disabled=!ready;
       g("realFolderCancelRename").hidden=!this.rename;g("realFolderCancelRename").disabled=!ready;
       g("realFolderMoveStatus").textContent=this.move?"Перемещение: "+this.move.name+". Выбери папку назначения.":"";
@@ -148,10 +161,10 @@
       for(const row of this.children?.items||[]){
         const el=this.element("article");el.className="folder-item";
         const title=this.element("b");title.textContent=row.name;
-        const info=this.element("small");info.textContent="Папок: "+row.folder_count+" · записей: "+row.item_count;
+        const info=this.element("small");info.textContent=(scoped?"Подходящих папок: ":"Папок: ")+row.folder_count+(scoped?" · записей здесь: ":" · записей: ")+row.item_count;
         const actions=this.element("div");actions.className="control-row";
-        actions.append(button("Открыть",()=>{this.trail.push({id:row.id,name:row.name});void this.load();}),
-          button("Переименовать",()=>{this.move=null;this.rename=row;g("realFolderName").value=row.name;this.render();}),
+        actions.append(button("Открыть",()=>{this.trail.push({id:row.id,name:row.name});void this.load();}));
+        if(!scoped)actions.append(button("Переименовать",()=>{this.move=null;this.rename=row;g("realFolderName").value=row.name;this.render();}),
           button("Переместить",()=>{this.rename=null;g("realFolderName").value="";this.move={kind:"move",id:row.id,revision:row.revision,name:row.name,oldParent:row.parent_id};this.render();}),
           button("Архивировать",()=>this.prepare({kind:"archive",id:row.id,path:"/v2/memory/folders/"+encodeURIComponent(row.id)+"/archive",
             body:{expected_revision:row.revision},description:"Архивировать пустую папку «"+row.name+"»?"}),row.folder_count>0||row.item_count>0));
@@ -162,8 +175,8 @@
         const title=this.element("b");title.textContent=row.title||"Запись";
         const info=this.element("small");info.textContent="Запись · "+TYPE_LABELS[row.item_type];
         const actions=this.element("div");actions.className="control-row";
-        actions.append(button("Открыть запись",()=>this.openEdit(row.id)),
-          button("Переместить",()=>{this.rename=null;g("realFolderName").value="";this.move={kind:"assign",id:row.id,revision:row.placement_revision,name:row.title,oldParent:this.parent()};this.render();}));
+        actions.append(button("Открыть запись",()=>this.openEdit(row.id)));
+        if(!scoped)actions.append(button("Переместить",()=>{this.rename=null;g("realFolderName").value="";this.move={kind:"assign",id:row.id,revision:row.placement_revision,name:row.title,oldParent:this.parent()};this.render();}));
         el.append(title,info,actions);g("realEntriesList").append(el);
       }
       for(const [list,snapshot,empty] of [["realFoldersList",this.children,"Вложенных папок нет."],["realEntriesList",this.entries,"Записей нет."]]){
@@ -175,13 +188,13 @@
       }
     }
     prepare(p){
-      if(!this.ready())return;
+      if(this.category!==null||!this.ready())return;
       this.pending={...p,generation:this.generation,parent:this.parent()};
       this.get("realFolderConfirmText").textContent=p.description;
       this.get("realFolderConfirmPanel").hidden=false;this.get("realFolderConfirm").disabled=false;
     }
     prepareName(kind){
-      if(!this.ready())return;this.clearPending();
+      if(this.category!==null||!this.ready())return;this.clearPending();
       const name=this.get("realFolderName").value.trim();
       if(!name||[...name].length>80){this.setStatus("Введи название до 80 символов.");return;}
       if(kind==="rename"){
@@ -201,7 +214,7 @@
       else this.prepare({kind:"assign",path:"/v2/memory/folders/placement",body:{item_id:m.id,folder_id:destination,expected_revision:m.revision},description});
     }
     async confirm(){
-      if(!this.ready()||!this.pending||this.pending.generation!==this.generation||this.pending.parent!==this.parent())return;
+      if(this.category!==null||!this.ready()||!this.pending||this.pending.generation!==this.generation||this.pending.parent!==this.parent())return;
       const p=this.pending;this.clearPending();this.mutating=true;
       const c=new AbortController(),gen=this.generation;this.controller=c;this.render();this.setStatus("Сохраняю подтверждённое изменение…");
       try{

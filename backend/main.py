@@ -636,13 +636,13 @@ def folder_capabilities():
 
 
 @app.get("/v2/memory/folders", dependencies=[Depends(require_api_token)])
-def list_real_folders(parent_id: str | None = None, offset: int = 0, limit: int = 20):
-    return folder_operation("list_children", parent_id, offset, limit)
+def list_real_folders(parent_id: str | None = None, offset: int = 0, limit: int = 20, category: str | None = None):
+    return folder_operation("list_children", parent_id, offset, limit, category)
 
 
 @app.get("/v2/memory/folders/entries", dependencies=[Depends(require_api_token)])
-def list_real_folder_entries(folder_id: str | None = None, offset: int = 0, limit: int = 20):
-    return folder_operation("list_entries", folder_id, offset, limit)
+def list_real_folder_entries(folder_id: str | None = None, offset: int = 0, limit: int = 20, category: str | None = None):
+    return folder_operation("list_entries", folder_id, offset, limit, category)
 
 
 @app.get("/v2/memory/folders/placement/{item_id}", dependencies=[Depends(require_api_token)])

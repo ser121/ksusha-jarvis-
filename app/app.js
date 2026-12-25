@@ -440,6 +440,7 @@ function renderMemory() {
   });
   const detail = activeFolder || query;
   panel.hidden = !detail; branches.hidden = !!detail;
+  $("#realFoldersFromType").hidden=!activeFolder||!!query;
   const list = $("#folderItems"), status = $("#memorySearchStatus"), count = $("#folderCount");
   list.replaceChildren(); status.textContent = ""; count.textContent = "";
   $("#memoryPager").hidden=true;$("#memoryPrev").disabled=true;$("#memoryNext").disabled=true;
@@ -528,14 +529,14 @@ async function loadMemory(folder=activeFolder||"all",offset=0) {
 }
 function openMemoryCategory(key,scroll=true){
   if(!gate.active||currentView!=="memory"||document.hidden||!Object.prototype.hasOwnProperty.call(FOLDERS,key))return;
-  closeMemoryEdit(true);cancelMemorySearch();search.value="";activeFolder=key;
+  realFolderBrowser.close();closeMemoryEdit(true);cancelMemorySearch();search.value="";activeFolder=key;
   const completeGlobal=memoryLoaded&&memoryPage?.folder==="all"&&memoryPage.offset===0&&memoryPage.scanned===memoryPage.total_active&&memoryPage.omitted===0;
   if(completeGlobal)renderMemory();else void loadMemory(key,0);
   if(scroll)panel.scrollIntoView({block:"start",behavior:"auto"});
 }
 document.querySelectorAll(".branch").forEach(button=>button.addEventListener("click",()=>openMemoryCategory(button.dataset.folder)));
 $("#folderBack").addEventListener("click",()=>{
-  closeMemoryEdit(true);cancelMemorySearch();activeFolder=null;search.value="";
+  realFolderBrowser.close();closeMemoryEdit(true);cancelMemorySearch();activeFolder=null;search.value="";
   if(memoryLoaded&&memoryPage?.folder==="all")renderMemory();else void loadMemory("all",0);
 });
 for(const [id,direction] of [["memoryPrev",-1],["memoryNext",1]])$("#"+id).addEventListener("click",()=>{
@@ -544,7 +545,7 @@ for(const [id,direction] of [["memoryPrev",-1],["memoryNext",1]])$("#"+id).addEv
   if(offset===null)return;
   closeMemoryEdit();void loadMemory(activeFolder,offset);panel.scrollIntoView({block:"start",behavior:"auto"});
 });
-search.addEventListener("input",()=>{closeMemoryEdit(true);activeFolder=null;scheduleMemorySearch();});
+search.addEventListener("input",()=>{realFolderBrowser.close();closeMemoryEdit(true);activeFolder=null;scheduleMemorySearch();});
 $("#memoryRefresh").addEventListener("click",()=>{if(gate.active&&currentView==="memory"){closeMemoryEdit();void loadMemory();if(search.value.trim())scheduleMemorySearch();}});
 
 // Edit state belongs to one selected record, view and session. A stale
@@ -1096,7 +1097,7 @@ setGraphicsMode("economy");
 const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
-  openEdit:id=>void openMemoryEdit(id)
+  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

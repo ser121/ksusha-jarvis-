@@ -163,6 +163,81 @@ class FolderTests(unittest.TestCase):
             self.assertEqual(page["total"],1);self.assertEqual(page["items"][0]["id"],self.item)
             self.assertNotIn("PRIVATE OTHER",str(page))
 
+    def test_category_projection_preserves_ancestors_and_filters_direct_counts(self):
+        memory=MemoryStore(self.path)
+        top=self.store.create("sergio","Mixed")
+        child=self.store.create("sergio","Project child",top["id"])
+        sibling=self.store.create("sergio","Only facts",top["id"])
+        empty=self.store.create("sergio","Empty")
+        foreign_folder=self.store.create("other","PRIVATE OTHER FOLDER")
+        fact=memory.add_item("sergio","fact","Fact","synthetic")
+        event=memory.add_item("sergio","event","Event","synthetic")
+        note=memory.add_item("sergio","conversation_note","Note","synthetic")
+        root_project=memory.add_item("sergio","project","Root project","synthetic")
+        self.store.assign("sergio",self.item,child["id"],0)
+        self.store.assign("sergio",fact,sibling["id"],0)
+        self.store.assign("sergio",event,child["id"],0)
+        self.store.assign("sergio",note,child["id"],0)
+        self.store.assign("other",self.foreign,foreign_folder["id"],0)
+        projects=self.store.list_children("sergio",category="projects")
+        self.assertEqual(projects["category"],"projects")
+        self.assertEqual([(r["id"],r["folder_count"],r["item_count"]) for r in projects["items"]],[(top["id"],1,0)])
+        self.assertEqual([r["id"] for r in self.store.list_children("sergio",top["id"],category="projects")["items"]],[child["id"]])
+        self.assertEqual([r["id"] for r in self.store.list_entries("sergio",child["id"],category="projects")["items"]],[self.item])
+        self.assertEqual([r["id"] for r in self.store.list_entries("sergio",category="projects")["items"]],[root_project])
+        notes=self.store.list_entries("sergio",child["id"],category="notes")
+        self.assertEqual({r["id"] for r in notes["items"]},{event,note})
+        self.assertEqual(self.store.list_children("sergio",top["id"],category="notes")["items"][0]["item_count"],2)
+        self.assertEqual(self.store.list_children("sergio",category="knowledge")["total"],0)
+        self.assertEqual({r["id"] for r in self.store.list_children("sergio")["items"]},{top["id"],empty["id"]})
+        for operation in (self.store.list_children,self.store.list_entries):
+            for bad in ("all","bad",True,""):
+                with self.assertRaises(ValueError):operation("sergio",category=bad)
+            with self.assertRaises(KeyError):operation("sergio",foreign_folder["id"],category="people")
+        memory.archive_item(self.item,changed_by="sergio")
+        self.assertEqual(self.store.list_children("sergio",category="projects")["total"],0)
+        self.assertEqual(self.store.list_entries("sergio",child["id"],category="projects")["total"],0)
+        self.assertEqual(self.store.list_children("sergio",category="notes")["total"],1)
+
+    def test_category_pagination_and_no_writes(self):
+        m=MemoryStore(self.path)
+        roots=[]
+        for i in range(23):
+            f=self.store.create("sergio",f"Категория {i:02}")
+            roots.append(f["id"])
+            record=m.add_item("sergio","task",f"Task {i}","synthetic")
+            self.store.assign("sergio",record,f["id"],0)
+        before=MemoryStore.verify_backup(self.path)
+        first=self.store.list_children("sergio",category="tasks")
+        second=self.store.list_children("sergio",offset=first["next_offset"],category="tasks")
+        self.assertEqual([r["id"] for r in first["items"]+second["items"]],roots)
+        self.assertEqual(first["total"],23)
+        self.assertEqual(second["next_offset"],None)
+        self.assertEqual(self.store.list_children("sergio",offset=90,category="tasks")["items"],[])
+        self.assertEqual(before,MemoryStore.verify_backup(self.path))
+
+    def test_category_http_scope_attestation_v1_and_owner_auth(self):
+        v1=self.root/"category-v1";v1.mkdir();self.original.backup_to(v1/"memory.sqlite3")
+        with local_api(env_for(v1)) as port:
+            self.assertEqual(request(port,"/v2/memory/folders?category=projects")[0],503)
+        own=self.store.create("sergio","Synthetic project folder")
+        other=self.store.create("other","PRIVATE OTHER FOLDER")
+        self.store.assign("sergio",self.item,own["id"],0)
+        v2=self.root/"category-v2";v2.mkdir();MemoryStore(self.path).backup_to(v2/"memory.sqlite3")
+        with local_api(env_for(v2)) as port:
+            for endpoint in ("/v2/memory/folders","/v2/memory/folders/entries"):
+                self.assertEqual(request(port,endpoint+"?category=projects",auth=False)[0],401)
+                self.assertEqual(request(port,endpoint+"?category=wrong")[0],422)
+                unscoped=request(port,endpoint)[2];self.assertNotIn("category",unscoped)
+                code,headers,scoped=request(port,endpoint+"?category=projects")
+                self.assertEqual(code,200);self.assertEqual(headers["Cache-Control"],"no-store")
+                self.assertEqual(scoped["category"],"projects")
+                self.assertNotIn("PRIVATE OTHER",str(scoped))
+            self.assertEqual(request(port,"/v2/memory/folders?category=projects&parent_id="+other["id"])[0],404)
+            self.assertEqual(request(port,"/v2/memory/folders/entries?category=projects&folder_id="+other["id"])[0],404)
+            rows=request(port,"/v2/memory/folders/entries?category=projects&folder_id="+own["id"])[2]
+            self.assertEqual(rows["items"][0]["id"],self.item)
+
     def test_failed_migration_rolls_back_new_copy_and_preserves_source(self):
         conflict=self.root/"conflict.sqlite3"
         self.original.backup_to(conflict)

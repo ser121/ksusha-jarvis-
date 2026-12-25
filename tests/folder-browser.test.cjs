@@ -104,3 +104,56 @@ test("moving a folder into its own visible descendant is blocked before preparin
   assert.equal(f.b.pending,null);
   assert.equal(f.calls.length,3);
 });
+test("category responses must attest selected scope and contain only matching record types",()=>{
+  const project={id:"p1",item_type:"project",title:"Synthetic project",placement_revision:1};
+  const pageData={...listing([project]),category:"projects"};
+  assert.equal(page(pageData,"entries",0,null,"projects").items[0].id,"p1");
+  assert.throws(()=>page(listing([project]),"entries",0,null,"projects"));
+  assert.throws(()=>page({...pageData,category:"people"},"entries",0,null,"projects"));
+  assert.throws(()=>page({...pageData,items:[{...project,item_type:"fact"}]},"entries",0,null,"projects"));
+  assert.throws(()=>page(pageData,"entries",0,null));
+  assert.throws(()=>page({...listing(),category:"bad"},"folders",0,null,"bad"));
+  assert.throws(()=>page({...listing([{...row(),folder_count:0,item_count:0}]),category:"projects"},"folders",0,null,"projects"));
+});
+test("scoped browsing only exposes matching paths and exact edit, with separate all-folder management",async()=>{
+  const f=fixture((path)=>{
+    if(path.endsWith("capabilities"))return {enabled:true,migration_required:false};
+    const scoped=path.includes("category=projects");
+    const result=path.includes("/entries?")?listing():listing([{...row(),folder_count:1,item_count:0}]);
+    return scoped?{...result,category:"projects"}:result;
+  });
+  await f.b.open("projects");
+  assert.equal(f.calls.length,3);assert.ok(f.calls.slice(1).every(x=>x.path.includes("category=projects")));
+  assert.match(f.get("realFoldersTrail").textContent,/Проекты/);
+  assert.equal(f.get("realFolderMutations").hidden,true);
+  assert.equal(f.get("realFoldersList").children[0].children[2].children.length,1);
+  f.get("realFolderName").value="No";f.b.prepareName("create");
+  f.b.prepare({kind:"archive",description:"No"});await f.b.confirm();
+  assert.equal(f.b.pending,null);assert.equal(f.calls.length,3);
+  await f.b.open(null);
+  assert.equal(f.calls.length,6);assert.ok(f.calls.slice(4).every(x=>!x.path.includes("category=")));
+  assert.equal(f.get("realFolderMutations").hidden,false);
+  assert.equal(f.get("realFoldersList").children[0].children[2].children.length,4);
+});
+test("old server ignoring category query fails closed and never displays broad results",async()=>{
+  const f=fixture(path=>path.endsWith("capabilities")?{enabled:true,migration_required:false}:listing());
+  await f.b.open("projects");
+  assert.match(f.get("realFoldersStatus").textContent,/Не удалось/);
+  assert.equal(f.b.children,null);assert.equal(f.b.entries,null);
+  assert.equal(f.get("realFoldersList").children.length,0);
+  assert.equal(f.calls.length,3);
+});
+test("switching category cancels old scoped pages and detached rows",async()=>{
+  let resolveFolders,resolveEntries;
+  const f=fixture(path=>{
+    if(path.endsWith("capabilities"))return {enabled:true,migration_required:false};
+    if(path.includes("category=projects"))return new Promise(resolve=>{if(path.includes("/entries?"))resolveEntries=resolve;else resolveFolders=resolve;});
+    return {...listing(),category:"people"};
+  });
+  const old=f.b.open("projects");await new Promise(r=>setImmediate(r));
+  await f.b.open("people");
+  resolveFolders({...listing([{...row(),folder_count:0,item_count:1}]),category:"projects"});
+  resolveEntries({...listing(),category:"projects"});await old;
+  assert.equal(f.b.category,"people");assert.equal(f.b.children.category,"people");
+  assert.equal(f.b.children.total,0);assert.match(f.get("realFoldersTrail").textContent,/Сведения/);
+});

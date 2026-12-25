@@ -51,6 +51,25 @@ def smoke_v2(port, phase):
     child_id=children["items"][0]["id"]
     _, entries=expect_json(port,"/v2/memory/folders/entries?folder_id="+child_id,200,cookie=cookie)
     require(entries["total"]==1 and entries["items"][0]["id"]==memory_id,"folder placement persistence")
+    # Category projection must preserve the matching ancestor path and
+    # never return an unscoped page or include the nonmatching category.
+    expect_json(port,"/v2/memory/folders?category=people",401)
+    _, scoped=expect_json(port,"/v2/memory/folders?category=people",200,cookie=cookie)
+    require(scoped["category"]=="people" and scoped["total"]==1 and
+            scoped["items"][0]["id"]==parent_id and scoped["items"][0]["folder_count"]==1 and
+            scoped["items"][0]["item_count"]==0,"category ancestor visibility")
+    _, scope_children=expect_json(port,"/v2/memory/folders?category=people&parent_id="+parent_id,200,cookie=cookie)
+    require(scope_children["category"]=="people" and scope_children["total"]==1 and
+            scope_children["items"][0]["id"]==child_id and scope_children["items"][0]["item_count"]==1,
+            "category nested visibility")
+    _, scope_entries=expect_json(port,"/v2/memory/folders/entries?category=people&folder_id="+child_id,200,cookie=cookie)
+    require(scope_entries["category"]=="people" and scope_entries["items"]==entries["items"],
+            "category scoped record")
+    _, nonmatching=expect_json(port,"/v2/memory/folders?category=projects",200,cookie=cookie)
+    require(nonmatching["category"]=="projects" and nonmatching["total"]==0,"nonmatching folder excluded")
+    _, nonmatching_entries=expect_json(port,"/v2/memory/folders/entries?category=projects&folder_id="+child_id,200,cookie=cookie)
+    require(nonmatching_entries["category"]=="projects" and nonmatching_entries["total"]==0,"nonmatching entry excluded")
+    expect_json(port,"/v2/memory/folders?category=unknown",422,cookie=cookie)
     _, placement=expect_json(port,"/v2/memory/folders/placement/"+memory_id,200,cookie=cookie)
     require(placement=={"item_id":memory_id,"folder_id":child_id,"revision":1},"exact placement revision")
     _, edited=expect_json(port,"/v2/memory/items/"+memory_id+"/edit",200,cookie=cookie)

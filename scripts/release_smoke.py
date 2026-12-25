@@ -88,6 +88,7 @@ def smoke(port, phase):
     require(status == 200 and b"K-01" in ui, "iPhone app shell")
     expect_json(port, "/memory", 401)
     expect_json(port, "/auth/session", 401)
+    expect_json(port, "/agent/tasks", 401)
     expect_json(port, "/auth/session", 401, method="POST", body={"password": "invalid"})
     headers, login = expect_json(
         port, "/auth/session", 200, method="POST", body={"password": PASSWORD},
@@ -107,6 +108,18 @@ def smoke(port, phase):
         require(saved.get("status") == "saved", "write synthetic SQLite memory")
     _, item = expect_json(port, f"/memory/{MEMORY_KEY}", 200, cookie=cookie)
     require(item == {"key": MEMORY_KEY, "value": MEMORY_VALUE}, "read synthetic SQLite memory")
+    _, catalog = expect_json(port, "/agent/tools", 200, cookie=cookie)
+    require(any(tool.get("name") == "clock.now" for tool in catalog), "read-only tools catalog")
+    if phase == "before":
+        _, task = expect_json(
+            port, "/agent/tasks", 200, method="POST", cookie=cookie,
+            body={"tool": "clock.now", "arguments": {}},
+        )
+        require(task.get("status") == "queued", "queue read-only task")
+        _, task = expect_json(port, "/agent/tasks/run-one", 200, method="POST", cookie=cookie)
+        require(task.get("status") == "succeeded", "run read-only task")
+    _, tasks = expect_json(port, "/agent/tasks", 200, cookie=cookie)
+    require(any(task.get("status") == "succeeded" for task in tasks), "persisted agent task")
     logout_headers, logout = expect_json(port, "/auth/session", 200, method="DELETE", cookie=cookie)
     require(logout.get("status") == "signed_out", "logout")
     require("max-age=0" in logout_headers.get("Set-Cookie", "").lower(), "logout clears cookie")

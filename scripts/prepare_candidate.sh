@@ -32,7 +32,7 @@ trap cleanup EXIT
 # Export only committed build inputs; no memory database, legacy JSON, .env,
 # Git credentials, project history, or test data enter the build context.
 mkdir "$scratch/context"
-git archive "$commit" -- Dockerfile .dockerignore requirements.txt backend app memory/*.py \
+git archive "$commit" -- Dockerfile .dockerignore requirements.txt backend app memory/*.py agent/*.py \
     | tar -xf - -C "$scratch/context"
 d build --label "org.opencontainers.image.revision=$commit" --tag "$image" "$scratch/context"
 d volume create "$volume" >/dev/null
@@ -41,6 +41,7 @@ start() {
     d run -d --name "$name" --publish "127.0.0.1::8000" \
       --mount "type=volume,source=$volume,target=/data" \
       -e MEMORY_DB_PATH=/data/k01.sqlite3 \
+      -e AGENT_DB_PATH=/data/agent.sqlite3 \
       -e K01_LOGIN_PASSWORD=k01-smoke-only-password \
       -e APP_SESSION_SECRET=k01-smoke-only-session-signing-secret-not-for-production \
       "$image" >/dev/null
@@ -86,7 +87,7 @@ manifest = {
     "platform": platform,
     "created_at": datetime.now(timezone.utc).isoformat(),
     "checks": ["loopback_health", "static_app", "owner_login", "memory_authorization",
-               "chat_fails_closed_without_provider", "memory_persistence_after_recreate",
+               "chat_fails_closed_without_provider", "memory_persistence_after_recreate", "agent_queue_persistence",
                "container_archive_reload"],
     "deployment_authorized": False,
 }

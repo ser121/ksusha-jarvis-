@@ -24,3 +24,6 @@ MEMORY_LEGACY_JSON_PATH = os.getenv("MEMORY_LEGACY_JSON_PATH", str(_MEMORY_DIR /
 # Single-user browser session credentials. Configure only in the server environment.
 K01_LOGIN_PASSWORD = os.getenv("K01_LOGIN_PASSWORD", "")
 APP_SESSION_SECRET = os.getenv("APP_SESSION_SECRET", "")
+
+# Separate durable AGENT queue; never store this file in Git.
+AGENT_DB_PATH = os.getenv("AGENT_DB_PATH", str(_MEMORY_DIR.parent / "agent" / "tasks.sqlite3"))

@@ -8,10 +8,12 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from projects.workspace import (ASSETS,FILES,MAX_REQUEST_BYTES,MAX_ASSET_BYTES,
-    WorkspaceRefusal,canonical,create_project,inspect_project,draft_from_stdin,make_manifest,starter_assets)
+    WorkspaceRefusal,canonical,create_project,inspect_project,draft_from_stdin,make_manifest,starter_assets,
+    export_project,MAX_EXPORT_BYTES)
 
 DRAFT={"title":"Локальный <script>alert('x')</script> 😀","description":"Описание & «проект»"}
 PID="demo-site"
@@ -202,6 +204,118 @@ class ProjectWorkspaceTests(unittest.TestCase):
         altered=canonical(manifest);(target/"manifest.json").write_bytes(altered)
         self.refusal(self.cli("inspect",pid="new",extra=("--confirm-read","--expect-manifest-sha256",hashlib.sha256(altered).hexdigest())))
         self.assertEqual(fingerprints(source),before)
+
+    def export_cli(self,digest,destination,*,pid=PID,extra=(),confirm=True):
+        flags=("--export-root",str(destination),"--expect-manifest-sha256",digest)
+        if confirm:flags+=("--confirm-plaintext-export",)
+        return self.cli("export",pid=pid,extra=(*flags,*extra),draft=b"")
+
+    def test_actual_create_revise_export_deterministic_zip_and_independent_extraction(self):
+        old=self.create()
+        revised=self.cli("revise",pid="demo-site-v2",extra=("--prior-project-id",PID,
+            "--expect-prior-manifest-sha256",old["manifest_sha256"],"--confirm-revise"),
+            draft={"title":"Новая версия 😀","description":"Текст & <script>не код</script>"})
+        self.assertEqual(revised.returncode,0,revised.stderr)
+        version=json.loads(revised.stdout);digest=version["manifest_sha256"]
+        source=self.root/"demo-site-v2";before=fingerprints(source);original=fingerprints(self.root/PID)
+        destinations=[self.base/name for name in ("export-one","export-two")]
+        for destination in destinations:destination.mkdir(mode=0o700)
+        reports=[]
+        for destination in destinations:
+            result=self.export_cli(digest,destination,pid="demo-site-v2")
+            self.assertEqual((result.returncode,result.stderr),(0,b""))
+            report=json.loads(result.stdout);reports.append(report)
+            self.assertEqual(report["archive_name"],"demo-site-v2.zip")
+            self.assertEqual(report["manifest_sha256"],digest)
+            self.assertTrue(report["plaintext"])
+            for flag in ("published","transferred","executed","agent_execution_enabled"):self.assertFalse(report[flag])
+            self.assertNotIn("Новая версия".encode(),result.stdout)
+            self.assertNotIn(str(self.base).encode(),result.stdout)
+            self.assertEqual(set(destination.iterdir()),{destination/report["archive_name"]})
+        self.assertEqual(reports[0],reports[1])
+        archive_path=destinations[0]/"demo-site-v2.zip";raw=archive_path.read_bytes()
+        self.assertEqual(raw,(destinations[1]/archive_path.name).read_bytes())
+        self.assertEqual(len(raw),reports[0]["size_bytes"]);self.assertLessEqual(len(raw),MAX_EXPORT_BYTES)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(),reports[0]["archive_sha256"])
+        self.assertEqual(stat.S_IMODE(archive_path.stat().st_mode),0o600)
+        # Independent strict verifier in the test, not a production archive
+        # importer. Check fixed member names, metadata, size, hashes and CRC
+        # BEFORE manually extracting the exact allowlisted bytes.
+        allowed={"README.md","draft.json","index.html","manifest.json","styles.css"}
+        with zipfile.ZipFile(archive_path,"r") as archive:
+            entries=archive.infolist()
+            self.assertEqual([entry.filename for entry in entries],sorted(allowed))
+            self.assertEqual(archive.comment,b"");self.assertIsNone(archive.testzip())
+            for entry in entries:
+                self.assertIn(entry.filename,allowed);self.assertFalse(entry.is_dir())
+                self.assertEqual(entry.compress_type,zipfile.ZIP_STORED)
+                self.assertEqual(entry.compress_size,entry.file_size)
+                self.assertLessEqual(entry.file_size,MAX_ASSET_BYTES)
+                self.assertEqual(entry.date_time,(1980,1,1,0,0,0))
+                self.assertEqual(entry.external_attr>>16,stat.S_IFREG|0o600)
+                self.assertEqual(entry.extra,b"");self.assertEqual(entry.comment,b"")
+            data={entry.filename:archive.read(entry) for entry in entries}
+        self.assertEqual(hashlib.sha256(data["manifest.json"]).hexdigest(),digest)
+        manifest=json.loads(data["manifest.json"])
+        self.assertEqual(manifest,version["manifest"])
+        self.assertEqual(manifest["parent"],{"project_id":PID,"manifest_sha256":old["manifest_sha256"]})
+        self.assertEqual({row["name"] for row in manifest["assets"]},allowed-{"manifest.json"})
+        for row in manifest["assets"]:
+            self.assertEqual(len(data[row["name"]]),row["size_bytes"])
+            self.assertEqual(hashlib.sha256(data[row["name"]]).hexdigest(),row["sha256"])
+        extracted=self.base/"strict-test-extraction";extracted.mkdir(mode=0o700)
+        for name in sorted(allowed):
+            # No extractall or archive-derived path. The destination names
+            # are known constants, and the data was independently verified.
+            path=extracted/name
+            with path.open("xb") as file:file.write(data[name])
+            self.assertEqual(path.read_bytes(),(source/name).read_bytes())
+        self.assertNotIn(b"<script>",(extracted/"index.html").read_bytes())
+        self.assertIn(b"&lt;script&gt;",(extracted/"index.html").read_bytes())
+        out_before=fingerprints(destinations[0])
+        self.refusal(self.export_cli(digest,destinations[0],pid="demo-site-v2"))
+        self.assertEqual(fingerprints(destinations[0]),out_before)
+        self.assertEqual(fingerprints(source),before);self.assertEqual(fingerprints(self.root/PID),original)
+
+    def test_export_refuses_unreviewed_paths_aliases_extra_assets_and_overwrite(self):
+        report=self.create();digest=report["manifest_sha256"];project=self.root/PID
+        destination=self.base/"export";destination.mkdir(mode=0o700)
+        nested=self.root/"nested";nested.mkdir(mode=0o700)
+        alias=self.base/"export-alias";alias.symlink_to(destination,target_is_directory=True)
+        for result in (self.export_cli(digest,destination,confirm=False),
+                       self.export_cli("0"*64,destination),
+                       self.export_cli(digest,self.root),
+                       self.export_cli(digest,nested),
+                       self.export_cli(digest,self.data),
+                       self.export_cli(digest,self.base/"missing"),
+                       self.export_cli(digest,alias),
+                       self.export_cli(digest,str(destination)+"/../export"),
+                       self.export_cli(digest,destination,pid="../ordinary-data"),
+                       self.export_cli(digest,destination,extra=("--confirm-read",)),
+                       self.cli("inspect",extra=("--confirm-read","--expect-manifest-sha256",digest,"--export-root",str(destination)))):
+            self.refusal(result)
+        self.assertEqual(set(destination.iterdir()),set())
+        target=destination/(PID+".zip")
+        target.symlink_to(self.sentinel);self.refusal(self.export_cli(digest,destination));self.assertTrue(target.is_symlink())
+        target.unlink();os.link(self.sentinel,target);self.refusal(self.export_cli(digest,destination));target.unlink()
+        target.write_bytes(b"existing private export");before=fingerprints(destination)
+        self.refusal(self.export_cli(digest,destination));self.assertEqual(fingerprints(destination),before)
+        target.unlink()
+        extra=project/"private-extra.txt";extra.write_bytes(b"private not exported")
+        self.refusal(self.export_cli(digest,destination));self.assertEqual(extra.read_bytes(),b"private not exported")
+        self.assertEqual(set(destination.iterdir()),set());extra.unlink()
+        asset=project/"index.html";original=asset.read_bytes();asset.write_bytes(b"unreviewed")
+        self.refusal(self.export_cli(digest,destination));self.assertEqual(set(destination.iterdir()),set())
+        asset.write_bytes(original)
+        before=fingerprints(project)
+        with patch("socket.socket",side_effect=AssertionError("unexpected network")), \
+             patch("subprocess.Popen",side_effect=AssertionError("unexpected process")), \
+             patch("sqlite3.connect",side_effect=AssertionError("unexpected database")):
+            with self.assertRaises(WorkspaceRefusal):
+                export_project(str(self.root),PID,str(destination),expected_digest=digest)
+            result=export_project(str(self.root),PID,str(destination),expected_digest=digest,confirm_plaintext=True)
+            self.assertFalse(result["transferred"])
+        self.assertEqual(fingerprints(project),before)
 
     def test_no_network_process_or_database_access(self):
         with patch("socket.socket",side_effect=AssertionError("unexpected network")), \

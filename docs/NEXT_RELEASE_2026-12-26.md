@@ -61,3 +61,37 @@ target backup/restore, worker supervision, real history transfer, push,
 speech/enrollment, and final avatar remain distinct gates. The VPS
 connection is temporarily unavailable; wait for owner's explicit
 read-only inventory output and approved CORE quota, not server changes.
+
+## 26.12 follow-up: actual local model connectivity and portable project export
+
+- #127 exact head `576548216a8190f15745ea3f8d751e0c2b0aa072`:
+  GitHub CI 51855576513 passed 515 Python + 208 JavaScript;
+  release workflow 51855576539 passed, including 9 isolated worker
+  lifecycle tests, 89 exact runtime paths and 36 static assets.
+  Not deployed; the stable #125 archive remains unchanged.
+- The [reviewed project export](PROJECT_WORKSPACE.md) adds an explicit
+  create-only private ZIP of exactly five verified project files.
+  It preserves the original and prior revision, does not execute,
+  publish, upload or enable any runtime agent tool. Synthetic project
+  create/revise/export verified with independent ZIP member comparison.
+- A real CPU model test was performed on the exact #126 source
+  `52c2b70a74d21e39d03eabeeca2d18c73a5b125c`, not on the target VPS:
+  official checksum-verified Qwen2.5-0.5B-Instruct-GGUF Q4_K_M
+  and llama.cpp b13368, 2 CPU threads, 1024 context. The isolated
+  loopback request used synthetic text, no memory and no external
+  inference; model startup 0.608 s, K-01 chat 0.567 s, peak model
+  RSS 601076 KiB, HTTP 200. Actual response to the single factual
+  Russian question about snow color was "зеленый" rather than
+  "белый". **Transport passed; quality failed.** No retries or
+  selection of successful output. This is not a suitable production
+  model and does not establish CORE independence or VPS capacity.
+  Sources: [model](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF)
+  and [runtime checksums](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b13368).
+  No model binary, weights, personal data or credentials in the
+  repository. Larger model download requires separate authorization;
+  no additional model download or external provider calls performed.
+- Actual installed-system and independence readiness remain unmeasured.
+  Next decisive gates are owner-approved target inventory, quota,
+  acceptable model quality, isolated installation and physical device
+  testing. No increase to the source-readiness rubric solely for this
+  test or extra test count.

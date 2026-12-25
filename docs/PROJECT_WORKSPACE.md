@@ -142,3 +142,57 @@ Only a returned verified digest reviewed independently by the owner
 identifies a successfully created version. Tests use actual separate
 synthetic CLI create, revise, inspect, chain and collision/tamper
 refusal, confirming old asset fingerprints remain exact.
+
+## Export a reviewed version for an offline handoff
+
+The separate create-only export command packages one exact reviewed
+starter/revision into a **plaintext** ZIP file in a different existing
+owner-owned private 0700 directory. Select the destination deliberately:
+it must be outside and not nested with the source workspace, outside
+ordinary runtime data or the source checkout. It is not created by
+this command. Retain the exact version's independently reviewed
+manifest SHA-256 from create/revise/inspect.
+
+```sh
+python -m projects.workspace export \
+  --root /private/project-workspace --project-id demo-site-v2 \
+  --expect-manifest-sha256 <reviewed-version-sha256> \
+  --export-root /private/project-exports --confirm-plaintext-export
+```
+
+The command verifies the existing complete starter/revision and
+manifest against the exact digest, reconstructs the fixed generated
+content, and packages only those captured verified bytes. It writes
+`demo-site-v2.zip` exclusively as a private 0600 regular file, verifies
+the written bytes, and synchronizes file/destination directory.
+No overwrite, traversal, extra file, private source discovery,
+symlink/hardlink alias, existing output or unexpected manifest is
+accepted. A second export of the same version requires another
+approved private destination: the deterministic filename and bytes
+are identical, so an existing archive is never overwritten.
+
+The ZIP has exactly five flat members: `README.md`, `draft.json`,
+`index.html`, `manifest.json`, `styles.css`, in sorted order, fixed
+ZIP metadata and stored (not compressed) bytes. Maximum archive size
+is 5 × 16 KiB + 4 KiB; the source asset limits still apply. The report
+contains archive filename, size, archive SHA-256, exact version manifest
+digest and explicit `plaintext:true`, `transferred:false`,
+`published:false`, `executed:false`, `agent_execution_enabled:false`.
+No raw title/description or filesystem path is printed. The archive is
+**not encrypted** and includes the reviewed private draft; inspect
+contents before any separately approved transfer. If a failed export
+leaves an incomplete file, do not treat it as verified; no automatic
+cleanup or replacement is performed.
+
+On the authorized recipient device, compare the transferred archive's
+SHA-256 with the independently retained value (for example
+`sha256sum demo-site-v2.zip` on a suitable local computer). A checksum
+is not a signature, hosting authorization or proof of who received it.
+The test independently checks exact member allowlist, fixed metadata,
+sizes, CRC, manifest digest and per-file hashes before extracting only
+those known constant names into a synthetic directory. No general
+archive importer, extraction service, browser launch, network upload,
+application execution, hosting or public publication is provided.
+The owner may subsequently review/open the verified local static
+draft on a trusted device; delivery to a tablet or iPhone, cloud
+sharing and hosting remain separate user-approved actions.

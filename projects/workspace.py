@@ -2,6 +2,7 @@
 import argparse
 from contextlib import contextmanager
 import hashlib
+import io
 from html import escape
 import json
 import os
@@ -9,9 +10,11 @@ from pathlib import PurePosixPath
 import re
 import stat
 import sys
+import zipfile
 
 MAX_REQUEST_BYTES=16384
 MAX_ASSET_BYTES=16384
+MAX_EXPORT_BYTES=5*MAX_ASSET_BYTES+4096
 PROJECT_ID=re.compile(r"[a-z][a-z0-9-]{0,47}",re.ASCII)
 DIGEST=re.compile(r"[0-9a-f]{64}",re.ASCII)
 ASSETS=("draft.json","index.html","styles.css","README.md")
@@ -252,7 +255,7 @@ def _exact_names(fd):
     if seen!=FILES:fail("incomplete_project")
 
 
-def _verify(fd,pid):
+def _verified_contents(fd,pid):
     _exact_names(fd)
     raw_draft=_read(fd,"draft.json")
     draft=validate_draft(decode(raw_draft))
@@ -273,9 +276,14 @@ def _verify(fd,pid):
         if _read(fd,name)!=assets[name]:fail("asset_mismatch")
     if raw_manifest!=canonical(expected):fail("manifest_mismatch")
     _exact_names(fd)
-    return {"status":"verified_static_starter","project_id":pid,"manifest":expected,
+    report={"status":"verified_static_starter","project_id":pid,"manifest":expected,
             "manifest_sha256":hashlib.sha256(raw_manifest).hexdigest(),
             "published":False,"executed":False,"agent_execution_enabled":False}
+    return report,{**assets,MANIFEST:raw_manifest}
+
+
+def _verify(fd,pid):
+    return _verified_contents(fd,pid)[0]
 
 
 def _create_in_root(rootfd,pid,assets,manifest,*,before_manifest=None):
@@ -338,6 +346,83 @@ def inspect_project(root,pid,*,expected_digest,confirm=False):
     return result
 
 
+def _archive_bytes(contents):
+    """Fixed flat deterministic ZIP: no archive input, path discovery or execution."""
+    if set(contents)!=FILES or any(type(raw) is not bytes or len(raw)>MAX_ASSET_BYTES for raw in contents.values()):
+        fail("invalid_export_assets")
+    stream=io.BytesIO()
+    with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_STORED,allowZip64=False) as archive:
+        for name in sorted(FILES):
+            entry=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0))
+            entry.create_system=3
+            entry.external_attr=(stat.S_IFREG|0o600)<<16
+            entry.compress_type=zipfile.ZIP_STORED
+            archive.writestr(entry,contents[name])
+    result=stream.getvalue()
+    if len(result)>MAX_EXPORT_BYTES:fail("export_bound_exceeded")
+    return result
+
+
+def _write_export(fd,name,raw):
+    if (type(name) is not str or not re.fullmatch(r"[a-z][a-z0-9-]{0,47}\.zip",name,re.ASCII)
+            or type(raw) is not bytes or not 1<=len(raw)<=MAX_EXPORT_BYTES):
+        fail("invalid_export_file")
+    # Exclusive name; no overwrite, rename, cleanup or symlink traversal.
+    child=os.open(name,os.O_RDWR|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW|os.O_CLOEXEC,0o600,dir_fd=fd)
+    try:
+        info=os.fstat(child)
+        if not _private_regular(info):fail("private_export_required")
+        offset=0
+        while offset<len(raw):
+            count=os.write(child,raw[offset:])
+            if count<=0:fail("export_write_failed")
+            offset+=count
+        os.fsync(child)
+        os.lseek(child,0,os.SEEK_SET)
+        remaining=MAX_EXPORT_BYTES+1;chunks=[]
+        while remaining:
+            chunk=os.read(child,remaining)
+            if not chunk:break
+            chunks.append(chunk);remaining-=len(chunk)
+        after=os.fstat(child);observed=os.stat(name,dir_fd=fd,follow_symlinks=False)
+        if (b"".join(chunks)!=raw or not _private_regular(after) or not _private_regular(observed)
+                or _identity(after)!=_identity(info) or _identity(observed)!=_identity(info)
+                or after.st_size!=len(raw) or observed.st_size!=len(raw)
+                or after.st_ctime_ns!=observed.st_ctime_ns or after.st_mtime_ns!=observed.st_mtime_ns):
+            fail("export_changed")
+    finally:os.close(child)
+    os.fsync(fd)
+
+
+def export_project(root,pid,export_root,*,expected_digest,confirm_plaintext=False):
+    """Create-only private plaintext archive of exactly the already reviewed version."""
+    if confirm_plaintext is not True:fail("explicit_plaintext_export_required")
+    if type(expected_digest) is not str or DIGEST.fullmatch(expected_digest) is None:fail("expected_manifest_digest_required")
+    pid=project_id(pid);source_path=_root_path(root);destination_path=_root_path(export_root)
+    if (source_path==destination_path or source_path in destination_path.parents
+            or destination_path in source_path.parents):
+        fail("separate_export_root_required")
+    with _open_root(root) as (rootfd,rootinfo):
+        with _project(rootfd,pid) as (fd,info):
+            reviewed,contents=_verified_contents(fd,pid)
+            if reviewed["manifest_sha256"]!=expected_digest:fail("reviewed_manifest_mismatch")
+            _check_bound_directory(rootfd,pid,fd,info)
+            raw=_archive_bytes(contents);name=pid+".zip"
+            with _open_root(export_root) as (outfd,outinfo):
+                if _identity(outinfo) in (_identity(rootinfo),_identity(info)):
+                    fail("separate_export_root_required")
+                _check_root(root,rootinfo);_check_bound_directory(rootfd,pid,fd,info)
+                _write_export(outfd,name,raw)
+                _check_root(export_root,outinfo)
+            _check_bound_directory(rootfd,pid,fd,info)
+        _check_root(root,rootinfo)
+    return {"status":"exported_plaintext_static_project","project_id":pid,
+            "manifest_sha256":expected_digest,"archive_name":name,
+            "archive_sha256":hashlib.sha256(raw).hexdigest(),"size_bytes":len(raw),
+            "plaintext":True,"published":False,"transferred":False,
+            "executed":False,"agent_execution_enabled":False}
+
+
 class _Parser(argparse.ArgumentParser):
     def error(self,message):
         self.exit(2,"Project workspace refused: invalid_cli_arguments\n")
@@ -345,7 +430,7 @@ class _Parser(argparse.ArgumentParser):
 
 def main():
     parser=_Parser(prog="python -m projects.workspace",description=__doc__,allow_abbrev=False)
-    parser.add_argument("action",choices=("create","inspect","revise"))
+    parser.add_argument("action",choices=("create","inspect","revise","export"))
     parser.add_argument("--root",required=True)
     parser.add_argument("--project-id",required=True)
     parser.add_argument("--confirm-create",action="store_true")
@@ -354,8 +439,12 @@ def main():
     parser.add_argument("--prior-project-id")
     parser.add_argument("--expect-prior-manifest-sha256")
     parser.add_argument("--confirm-revise",action="store_true")
+    parser.add_argument("--export-root")
+    parser.add_argument("--confirm-plaintext-export",action="store_true")
     args=parser.parse_args()
     try:
+        if args.action!="export" and (args.export_root is not None or args.confirm_plaintext_export):
+            fail("explicit_action_required")
         if args.action=="create":
             if (not args.confirm_create or args.confirm_read or args.confirm_revise
                     or any(v is not None for v in (args.expect_manifest_sha256,args.prior_project_id,args.expect_prior_manifest_sha256))):
@@ -366,13 +455,19 @@ def main():
                     or args.prior_project_id is not None or args.expect_prior_manifest_sha256 is not None):
                 fail("explicit_read_required")
             result=inspect_project(args.root,args.project_id,expected_digest=args.expect_manifest_sha256,confirm=True)
-        else:
+        elif args.action=="revise":
             if (not args.confirm_revise or args.confirm_create or args.confirm_read
                     or args.expect_manifest_sha256 is not None):
                 fail("explicit_revision_required")
             result=revise_project(args.root,args.prior_project_id,args.project_id,
                 draft_from_stdin(sys.stdin.buffer.read(MAX_REQUEST_BYTES+1)),
                 expected_prior_digest=args.expect_prior_manifest_sha256,confirm=True)
+        else:
+            if (not args.confirm_plaintext_export or args.confirm_create or args.confirm_read or args.confirm_revise
+                    or args.prior_project_id is not None or args.expect_prior_manifest_sha256 is not None):
+                fail("explicit_plaintext_export_required")
+            result=export_project(args.root,args.project_id,args.export_root,
+                                  expected_digest=args.expect_manifest_sha256,confirm_plaintext=True)
     except WorkspaceRefusal as error:
         parser.exit(2,"Project workspace refused: "+error.args[0]+"\n")
     except (OSError,ValueError,TypeError,OverflowError,RecursionError,RuntimeError):

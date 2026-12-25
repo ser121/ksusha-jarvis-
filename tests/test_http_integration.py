@@ -1,0 +1,261 @@
+"""Loopback-only integration tests of the real HTTP app and synthetic model.
+
+No production data, credentials, provider service, SSH or payment is used.
+"""
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from http.cookies import SimpleCookie
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+
+from memory.sqlite_store import MemoryStore
+
+
+TOKEN = "fixture-owner-token"
+PASSWORD = "fixture-owner-password"
+REPO_ROOT = Path(__file__).resolve().parents[1]
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def env_for(root, **extra):
+    return {
+        "PATH": os.environ.get("PATH", ""),
+        "HOME": str(root),
+        "MEMORY_DB_PATH": str(root / "memory.sqlite3"),
+        "MEMORY_LEGACY_JSON_PATH": str(root / "data.json"),
+        "AGENT_DB_PATH": str(root / "agent.sqlite3"),
+        "APP_API_TOKEN": TOKEN,
+        "K01_LOGIN_PASSWORD": PASSWORD,
+        "APP_SESSION_SECRET": "fixture-signing-key-not-for-production-1234567",
+        **extra,
+    }
+
+
+def request(port, route, *, method="GET", body=None, auth=True, cookie=None):
+    headers = {"Accept":"application/json"}
+    if auth:
+        headers["X-API-Key"] = TOKEN
+    if cookie:
+        headers["Cookie"] = cookie
+    raw = None
+    if body is not None:
+        headers["Content-Type"] = "application/json"
+        raw = json.dumps(body, ensure_ascii=False).encode("utf-8")
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{route}", method=method, headers=headers, data=raw)
+    try:
+        response = OPENER.open(req, timeout=5)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        payload = response.read()
+        if response.headers.get("Content-Type","").startswith("application/json"):
+            payload = json.loads(payload)
+        return response.status, response.headers, payload
+
+
+@contextmanager
+def local_api(environment):
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1",0)); port = sock.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--host","127.0.0.1", "--port", str(port)],
+        cwd=REPO_ROOT, env=environment, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+    )
+    try:
+        for _ in range(60):
+            if process.poll() is not None:
+                raise RuntimeError("Isolated API process stopped unexpectedly")
+            try:
+                status, _, _ = request(port, "/health", auth=False)
+                if status == 200:
+                    break
+            except OSError:
+                pass
+            time.sleep(0.1)
+        else:
+            raise RuntimeError("Isolated API did not become ready")
+        yield port
+    finally:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill(); process.wait(timeout=5)
+
+
+class FakeModelHandler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        self.server.payloads.append(json.loads(body))
+        code, result = self.server.reply
+        self.send_response(code)
+        self.send_header("Content-Type","application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(result,ensure_ascii=False).encode("utf-8"))
+
+
+class RealHttpTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.temp.cleanup)
+        cls.root = Path(cls.temp.name)
+        store = MemoryStore(cls.root / "memory.sqlite3")
+        store.create_profile("test_other", "Synthetic other")
+        cls.current = store.add_item("sergio", "fact", "Проект метка", "owner-marker")
+        store.add_item("test_other", "fact", "Проект метка", "other-marker")
+        archived = store.add_item("sergio", "fact", "Проект метка", "archived-marker")
+        store.archive_item(archived, changed_by="sergio")
+        store.add_item("sergio", "fact", "Проект устарел", "expired-marker", valid_until="2000-01-01T00:00:00Z")
+
+        cls.model = ThreadingHTTPServer(("127.0.0.1",0), FakeModelHandler)
+        cls.model.payloads = []
+        cls.model.reply = (200, {"choices":[{"message":{"content":"synthetic model answer"}}]})
+        worker = threading.Thread(target=cls.model.serve_forever, daemon=True); worker.start()
+        cls.addClassCleanup(cls.model.server_close)
+        cls.addClassCleanup(worker.join, 5)
+        cls.addClassCleanup(cls.model.shutdown)
+        cls.api = local_api(env_for(cls.root, AI_API_KEY="fixture-model-key",
+                                  AI_BASE_URL=f"http://127.0.0.1:{cls.model.server_port}/v1", AI_MODEL="fixture-model"))
+        cls.port = cls.api.__enter__()
+        cls.addClassCleanup(cls.api.__exit__, None, None, None)
+
+    def setUp(self):
+        self.model.payloads.clear()
+        self.model.reply = (200, {"choices":[{"message":{"content":"synthetic model answer"}}]})
+
+    def test_all_private_route_families_require_auth_and_no_store(self):
+        cases = [
+            ("GET","/auth/session",None), ("GET","/memory",None), ("GET","/v2/memory",None),
+            ("GET","/v2/memory/search?q=fixture",None), ("GET","/agent/tools",None),
+            ("GET","/agent/tasks",None), ("GET","/voice/capabilities",None),
+            ("POST","/chat",{"message":"fixture"}),
+            ("POST","/agent/tasks",{"tool":"clock.now","arguments":{}}),
+            ("POST","/agent/tasks/run-one",None), ("DELETE","/agent/tasks/missing",None),
+        ]
+        for method, route, body in cases:
+            with self.subTest(method=method,route=route):
+                status, headers, _ = request(self.port,route,method=method,body=body,auth=False)
+                self.assertEqual(status,401)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+        self.assertEqual(self.model.payloads, [])
+
+    def test_session_cookie_roundtrip_and_logout(self):
+        status, headers, data = request(self.port,"/auth/session",method="POST",
+                                         body={"password":PASSWORD},auth=False)
+        self.assertEqual(status,200)
+        self.assertEqual(data["status"],"authenticated")
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        cookies = SimpleCookie(); cookies.load(headers["Set-Cookie"])
+        cookie = cookies["k01_session"]
+        self.assertTrue(cookie["secure"] and cookie["httponly"])
+        self.assertEqual(cookie["samesite"].lower(),"strict")
+        pair = f"{cookie.key}={cookie.value}"
+        status, _, _ = request(self.port,"/memory",auth=False,cookie=pair)
+        self.assertEqual(status,200)
+        status, headers, _ = request(self.port,"/auth/session",method="DELETE",auth=False,cookie=pair)
+        self.assertEqual(status,200)
+        self.assertIn("max-age=0",headers["Set-Cookie"].lower())
+        self.assertEqual(request(self.port,"/memory",auth=False)[0],401)
+
+    def test_memory_search_and_chat_context_exclude_other_profiles_and_stale_items(self):
+        query = urllib.parse.urlencode({"q":"метка"})
+        status, headers, items = request(self.port,"/v2/memory/search?"+query)
+        self.assertEqual(status,200)
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        self.assertEqual([item["id"] for item in items],[self.current])
+        status, headers, result = request(self.port,"/chat",method="POST",body={"message":"Проект"})
+        self.assertEqual(status,200)
+        self.assertEqual(result["answer"],"synthetic model answer")
+        self.assertEqual(headers.get("Cache-Control"),"no-store")
+        model_request = json.dumps(self.model.payloads,ensure_ascii=False)
+        self.assertIn("owner-marker", model_request)
+        for excluded in ("other-marker","archived-marker","expired-marker"):
+            self.assertNotIn(excluded,model_request)
+
+    def test_provider_http_failure_does_not_expose_provider_body(self):
+        self.model.reply = (500, {"error":"synthetic private provider detail"})
+        status, _, body = request(self.port,"/chat",method="POST",body={"message":"fixture"})
+        self.assertEqual(status,502)
+        self.assertEqual(body["detail"],"AI provider returned HTTP 500")
+        self.assertNotIn("private provider",json.dumps(body))
+
+    def test_owner_agent_queue_has_no_unknown_tools_and_supports_cancel(self):
+        status,_,_ = request(self.port,"/agent/tasks",method="POST",body={"tool":"shell","arguments":{}})
+        self.assertEqual(status,422)
+        when = (datetime.now(timezone.utc)+timedelta(days=1)).isoformat()
+        status,_,task = request(self.port,"/agent/tasks",method="POST",body={"tool":"clock.now","arguments":{},"due_at":when})
+        self.assertEqual(status,200)
+        status,_,idle = request(self.port,"/agent/tasks/run-one",method="POST")
+        self.assertEqual(idle,{"status":"idle"})
+        status,_,cancelled = request(self.port,f"/agent/tasks/{task['id']}",method="DELETE")
+        self.assertEqual((status,cancelled["status"]),(200,"cancelled"))
+        self.assertEqual(request(self.port,f"/agent/tasks/{task['id']}",method="DELETE")[0],409)
+        status,_,created = request(self.port,"/agent/tasks",method="POST",body={"tool":"clock.now","arguments":{}})
+        self.assertEqual(status,200)
+        _,_,finished = request(self.port,"/agent/tasks/run-one",method="POST")
+        self.assertEqual((finished["id"],finished["status"]),(created["id"],"succeeded"))
+
+    def test_voice_is_disabled_and_static_app_files_are_available(self):
+        status,_,capabilities = request(self.port,"/voice/capabilities")
+        self.assertEqual(status,200)
+        self.assertFalse(capabilities["transcription"])
+        self.assertFalse(capabilities["synthesis"])
+        self.assertEqual(request(self.port,"/voice/transcribe",method="POST",body={})[0],404)
+        status,_,html = request(self.port,"/app/",auth=False)
+        self.assertEqual(status,200)
+        for marker in (b"voiceStart",b"agentTaskList",b"memoryRefresh",b"ui-state.js"):
+            self.assertIn(marker,html)
+        for name in ("app.js","ui-state.js","voice-recorder.js","sw.js","styles.css"):
+            status,_,content = request(self.port,"/app/"+name,auth=False)
+            self.assertEqual(status,200)
+            self.assertGreater(len(content),0)
+
+
+class RecoveryAndReleaseBoundaryTests(unittest.TestCase):
+    def test_configured_legacy_json_blocks_http_until_explicit_fixture_migration(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            legacy = root / "data.json"
+            original = b'{"legacy":"synthetic"}'
+            legacy.write_bytes(original)
+            env = env_for(root)
+            with local_api(env) as port:
+                self.assertEqual(request(port,"/memory")[0],503)
+            result = subprocess.run(
+                [sys.executable,"-m","memory.migrate_legacy","--apply","--backup",str(root/"backup.sqlite3")],
+                cwd=REPO_ROOT,env=env,capture_output=True,text=True,timeout=10,
+            )
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertEqual(legacy.read_bytes(),original)
+            self.assertTrue(MemoryStore.verify_backup(root/"backup.sqlite3")["ok"])
+            with local_api(env) as port:
+                status,_,body = request(port,"/memory")
+                self.assertEqual((status,body),(200,{"legacy":"synthetic"}))
+
+    def test_candidate_packager_refuses_non_runner_environment(self):
+        if os.name != "posix":
+            self.skipTest("Release shell is for Linux runner")
+        result = subprocess.run(["bash","scripts/prepare_candidate.sh"],cwd=REPO_ROOT,
+                                env={"PATH":os.environ.get("PATH","")},capture_output=True,text=True,timeout=5)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("GitHub-hosted runner",result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

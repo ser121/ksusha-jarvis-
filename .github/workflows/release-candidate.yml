@@ -34,6 +34,7 @@ jobs:
           python -m pip install -r requirements.txt
           python -m compileall -q backend memory agent voice tests scripts
           python -m unittest discover -s tests -v
+          for file in app/*.js; do node --check "$file"; done
           node --test tests/*.test.cjs
           python -c "from backend.main import app; print(app.title)"
 

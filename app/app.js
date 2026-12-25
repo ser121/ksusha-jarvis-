@@ -30,7 +30,7 @@ let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [],
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
-let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,textStatsPanel=null;
+let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,platformAuthPanel=null,textStatsPanel=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -247,13 +247,13 @@ window.addEventListener("pageshow", event => { if (event.persisted) void checkSe
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
-    coreReadinessPanel?.close();textStatsPanel?.close();
+    coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
   }else{
-    syncAvatarStage();renderNeuralMap();coreReadinessPanel?.refresh();
+    syncAvatarStage();renderNeuralMap();coreReadinessPanel?.refresh();platformAuthPanel?.refresh();
     if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}
     else if(gate.active&&currentView==="memory"){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
     else if(gate.active&&currentView==="work"){void openAgentWork();}
@@ -261,7 +261,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function resetPrivate() {
-  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();textStatsPanel?.close();
+  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -379,8 +379,8 @@ function showView(name) {
     activeFolder = null; search.value = ""; renderMemory();
   }
   if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();textStatsPanel?.close();}
-  if(currentView==="more"&&name!=="more")coreReadinessPanel?.close();
-  currentView = name;coreReadinessPanel?.refresh(); syncAvatarStage(); renderNeuralMap();
+  if(currentView==="more"&&name!=="more"){coreReadinessPanel?.close();platformAuthPanel?.close();}
+  currentView = name;coreReadinessPanel?.refresh();platformAuthPanel?.refresh(); syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
     button.classList.toggle("active", button.dataset.view === name);
@@ -1426,6 +1426,10 @@ planRuntimePanel=new window.K01PlanRuntimeUI.RuntimePanel({
 coreReadinessPanel=new window.K01CoreReadinessUI.CoreReadinessPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="more"&&!document.hidden
+});
+platformAuthPanel=new window.K01PlatformAuthUI.PlatformAuthPanel({
+  get:id=>$("#"+id),active:()=>gate.active&&currentView==="more"&&!document.hidden,
+  secure:()=>window.isSecureContext,credential:()=>window.PublicKeyCredential
 });
 textStatsPanel=new window.K01TextStats.TextStatsPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),active:agentVisible

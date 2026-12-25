@@ -3,7 +3,9 @@
 Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
-Последний подтверждённый exact Docker — [PR #63](https://github.com/ser121/ksusha-jarvis-/pull/63),
+**Актуальная контрольная точка 19:36 МСК:** [#120](https://github.com/ser121/ksusha-jarvis-/pull/120), exact `2f26fa5e9bcc95bb61653271b2659d95901c8a06`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784218) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187) SUCCESS: 486 Python + 187 JavaScript = 673, плюс 9 повторных worker lifecycle checks, 33 exact assets. [Артефакт](https://github.com/ser121/ksusha-jarvis-/actions/runs/51814784187/artifacts/17860096865), format14. [Контрольная точка](CHECKPOINT_2026-12-25_1936.md). Код 70,0%; установка и независимость не измерены.
+
+Исторический подтверждённый exact Docker — [PR #63](https://github.com/ser121/ksusha-jarvis-/pull/63),
 f3d86e851adaea71054ef9228ffe24ba2b7cf0b2,
 [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114557) +
 [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462):

@@ -1070,3 +1070,15 @@ atomic claim; отсутствие heartbeat не разрешает resolve/ret
 [Контрольная точка #102–109 на 19:12](CHECKPOINT_2026-12-25_1912.md). После среза [#107](https://github.com/ser121/ksusha-jarvis-/pull/107), exact `aebeaf8b0152f9af7eb04a041b51958019357125`: [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51812154326) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51812154243) SUCCESS 466 Python+168 JS=634 и 9 worker tests отдельно; [artifact17858926825](https://github.com/ser121/ksusha-jarvis-/actions/runs/51812154243/artifacts/17858926825), format12 actual synthetic reviewed chat draft и finite scheduler/stop/restart/no-replay. [#108 CI 637](https://github.com/ser121/ksusha-jarvis-/actions/runs/51812276155): create-only отдельная синтетическая v1 MEMORY SQLite copy, dedicated profile, default owner empty, no merge. [#109 CI 641](https://github.com/ser121/ksusha-jarvis-/actions/runs/51812342127): 470 Python+171 JS, 31 assets, actual neutral 22,032-byte GLB, 880 triangles, two joints / real weighted deformation and 2.4s bounded clip, Chromium 3 sizes. Это только synthetic skeletal prototype, не general importer, полноценная мимика/виземы/реалистичная внешность. #110 pure local text.stats без runtime grant; #111 optional explicit browser-reported local Russian TTS (только localService=true/ru, native headless Chromium no voice, injected synthetic readiness/play/stop; не доказательство реального русского звука). Exact CI #110–111 pending.
 
 Принята точечная корректировка A +10 по AVATAR criterion4 0→½ за actual neutral skeleton/animation #109: AVATAR 50%, общий **770/1100 = 70,0% кода**; остальные оценки прежние. Финальная модель/полный rig/мимика/visemes и фактический iPhone не начислены, B/C по-прежнему не измерены (0/10 known, 10 unknown каждого), latest auxiliary integration #107 4/5. Рабочие данные, VPS/main, затраты и доступы не изменены. Следующий этап: format13 isolated synthetic MEMORY stage+backup/restore отдельно от реальной истории, optional local voice/TOOLS testing; внешняя модель, денежный лимит, реальный перенос и iPhone только с отдельным согласием. [Требуется участие Сергея](SERGEY_ACTIONS.md).
+
+
+## 25.12.2026 19:36 МСК
+
+[Текущая проверенная контрольная точка #113–123](CHECKPOINT_2026-12-25_1936.md).
+#120 exact CI/Docker SUCCESS 673 + 9 worker checks; format14, 33 exact static assets.
+Исправлена локальная offline-logout privacy issue, проверены локальный русский
+reminder draft и изолированное сопоставление памяти. #121–123 отдельные draft PR
+с local diagnostic, private provenance ledger и bounded receipt draft; combined
+candidate проходит отдельные проверки. A 70,0%, B/C не измерены.
+Не устанавливать на VPS, не менять main, не использовать реальные данные/провайдеры
+до отдельных согласований. [Требуется участие Сергея](SERGEY_ACTIONS.md).

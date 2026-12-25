@@ -421,6 +421,13 @@
           <div class="core-readiness-item"><h3>Не проверено</h3><p>Связь с моделью · тариф и денежный баланс · денежный потолок расходов.</p><small class="muted">Попытки не являются деньгами. Снимок не гарантирует следующую попытку. Здесь нет изменения лимитов или провайдера.</small></div>
         </div>
       </section>
+      <section class="control-panel" aria-labelledby="platformAuthTitle">
+        <h2 id="platformAuthTitle">SECURITY · ключи доступа (диагностика)</h2>
+        <p class="muted">Только ручная проверка API платформенного аутентификатора браузера. Без регистрации ключа, запроса биометрии, входа или изменения пароля.</p>
+        <div class="control-row"><button id="platformAuthCheck" type="button" disabled>Проверить поддержку ключей доступа</button></div>
+        <p id="platformAuthStatus" class="muted" role="status" aria-live="polite">Не проверено. Проверка только вручную.</p>
+        <small class="muted">Результат остаётся в этом разделе и не отправляется на сервер. Ответ браузера не подтверждает Face ID, выбранный метод проверки пользователя, зарегистрированный ключ или рабочий HTTPS на VPS. Вход по паролю сохраняется.</small>
+      </section>
       <section class="control-panel" aria-labelledby="graphicsTitle">
         <h2 id="graphicsTitle">Графический режим</h2>
         <p class="muted">Экономичный отключает декоративную анимацию. Стандартный и максимальный меняют оформление и включают объёмный режим памяти. Реалистичный 3D-аватар пока не подключён.</p>
@@ -471,6 +478,7 @@
   <script src="./plan-preview.js" defer></script>
   <script src="./plan-runtime-ui.js" defer></script>
   <script src="./core-readiness-ui.js" defer></script>
+  <script src="./platform-auth-ui.js" defer></script>
   <script src="./text-stats.js" defer></script>
   <script src="./app.js" defer></script>
 </body>

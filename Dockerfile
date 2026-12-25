@@ -3,7 +3,8 @@ FROM python:3.12-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MEMORY_DB_PATH=/data/k01.sqlite3 \
-    MEMORY_LEGACY_JSON_PATH=/data/data.json
+    MEMORY_LEGACY_JSON_PATH=/data/data.json \
+    AGENT_DB_PATH=/data/agent.sqlite3
 
 WORKDIR /srv/k01
 
@@ -13,6 +14,7 @@ RUN pip install --no-cache-dir --upgrade pip \
 
 COPY backend/ ./backend/
 COPY memory/*.py ./memory/
+COPY agent/*.py ./agent/
 COPY app/ ./app/
 
 RUN useradd --system --uid 10001 --create-home k01 \

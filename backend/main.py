@@ -15,9 +15,11 @@ from pydantic import BaseModel, Field
 
 from memory.sqlite_store import MemoryStore
 from memory.context import select_chat_memory
+from agent.worker import open_task_store, owner_registry
 from .providers import OpenAICompatibleProvider, ProviderError
 
 from .config import (
+    AGENT_DB_PATH,
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
@@ -521,6 +523,60 @@ def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecis
         "status": "approved" if decision.approve else "rejected",
         "memory_item_id": item_id,
     }
+
+
+# ---------- AGENT / TOOLS: explicit owner-authorized, read-only tasks ----------
+
+class AgentTaskRequest(BaseModel):
+    tool: str = Field(min_length=1, max_length=80)
+    arguments: dict = Field(default_factory=dict)
+    due_at: str | None = Field(default=None, max_length=64)
+
+
+def get_agent_store():
+    try:
+        return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Invalid AGENT storage configuration") from None
+
+
+@app.get("/agent/tools", dependencies=[Depends(require_api_token)])
+def list_agent_tools():
+    return owner_registry().catalog()
+
+
+@app.post("/agent/tasks", dependencies=[Depends(require_api_token)])
+def schedule_agent_task(request: AgentTaskRequest):
+    try:
+        # Validate before initializing local storage for an invalid request.
+        owner_registry().validate(request.tool, request.arguments)
+        return get_agent_store().schedule(request.tool, request.arguments, request.due_at)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/agent/tasks", dependencies=[Depends(require_api_token)])
+def list_agent_tasks(limit: int = 50):
+    try:
+        return get_agent_store().list(limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.post("/agent/tasks/run-one", dependencies=[Depends(require_api_token)])
+def run_one_agent_task():
+    task = get_agent_store().run_one(owner_registry())
+    return task if task else {"status": "idle"}
+
+
+@app.delete("/agent/tasks/{task_id}", dependencies=[Depends(require_api_token)])
+def cancel_agent_task(task_id: str):
+    try:
+        return get_agent_store().cancel(task_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Task not found") from None
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
 
 
 # Serve the mobile PWA from the same origin so its HttpOnly session cookie

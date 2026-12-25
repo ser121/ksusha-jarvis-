@@ -128,3 +128,8 @@ python -m memory.migrate_legacy --apply --backup /safe/path/k01-before-migration
 ### CORE и выбор контекста
 
 Адаптер OpenAI-compatible провайдера и локальный отбор актуальной памяти описаны в [CORE_PROVIDER.md](docs/CORE_PROVIDER.md). Реальная модель и подключение к провайдеру требуют отдельной проверки.
+
+
+### AGENT и TOOLS
+
+[Документация очереди задач](docs/AGENT_TOOLS.md): явное создание, выполнение одной готовой задачи и ограниченные read-only инструменты. Фоновая служба сама не запускается.

@@ -92,7 +92,7 @@ def authenticated_cookie(headers):
 APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 RUNTIME_ASSETS = (
     "index.html", "styles.css", "manifest.webmanifest", "sw.js", "app.js",
-    "ui-state.js", "voice-recorder.js", "voice-pcm.js", "voice-output.js",
+    "ui-state.js", "voice-recorder.js", "voice-pcm.js", "voice-turn-preview.js", "voice-output.js",
     "memory-edit.js", "memory-links.js", "memory-attachments.js", "avatar-stage.js", "avatar-fixture.js", "avatar-glb.js", "avatar-morph.js", "avatar-morph-fixture.js", "neural-map.js", "neural-volume.js", "folder-browser.js", "folder-graph.js", "reminder-ui.js", "agent-controls.js", "agent-status.js", "agent-notifications.js", "plan-preview.js",
 )
 

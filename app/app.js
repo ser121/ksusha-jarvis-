@@ -26,7 +26,7 @@ const voiceStatus = $("#voiceStatus"), voiceStart = $("#voiceStart"), voiceStop 
 const voiceDiscard = $("#voiceDiscard"), preview = $("#voicePreview");
 const voiceTranscribe = $("#voiceTranscribe"), voiceTranscribeStatus = $("#voiceTranscribeStatus");
 const voiceDraft = $("#voiceDraft"), voiceDraftPanel = $("#voiceDraftPanel");
-let speechCapabilities = null, sttController = null;
+let speechCapabilities = null, sttController = null, turnPreview=null;
 const speechPanel = $("#speechPanel"), speechText = $("#speechText"), speechStatus = $("#speechStatus");
 const speechSend = $("#speechSend"), speechPreview = $("#speechPreview");
 let ttsController = null, speechUrl = null, avatarPlayback=false;
@@ -109,7 +109,8 @@ function canTranscribe() {
     typeof OfflineContext === "function" && window.K01VoicePCM);
 }
 function refreshVoiceButtons() {
-  voiceTranscribe.disabled = !(gate.active && canTranscribe() && voice.state === "ready" && voice.blob && !sttController);
+  voiceTranscribe.disabled = !(gate.active && canTranscribe() && voice.state === "ready" && voice.blob && !sttController && !turnPreview?.busy);
+  turnPreview?.refresh();
 }
 function clearVoiceDraft() {
   sttController?.abort(); sttController = null;
@@ -130,15 +131,24 @@ const voice = new window.K01VoiceRecorder.LocalVoiceRecorder({
       preview.pause(); preview.removeAttribute("src"); preview.hidden = true;
       clearVoiceDraft(); clearSynthesis();
     }
-    refreshVoiceButtons(); syncAvatarStage();
+    turnPreview?.reset();refreshVoiceButtons(); syncAvatarStage();
   },
+});
+turnPreview=new window.K01VoiceTurnPreview.TurnPreview({
+  get:id=>$("#"+id),element:name=>document.createElement(name),
+  active:()=>gate.active&&currentView==="chat"&&!document.hidden,
+  current:()=>voice.state==="ready"&&!!voice.blob&&!sttController&&typeof OfflineContext==="function"&&window.K01VoicePCM?{blob:voice.blob,generation:voice.generation,epoch:gate.snapshot().epoch}:null,
+  valid:s=>gate.valid(s.epoch)&&voice.state==="ready"&&voice.generation===s.generation&&voice.blob===s.blob&&!sttController,
+  convert:(blob,signal)=>window.K01VoicePCM.convertRecording(blob,OfflineContext,signal),
+  stopPlayback:()=>{for(const media of [preview,speechPreview]){if(!media.hidden){media.pause();try{media.currentTime=0;}catch(_){}}}avatarPlayback=false;syncAvatarStage();},
+  onBusy:refreshVoiceButtons
 });
 voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") void voice.start(); });
 voiceStop.addEventListener("click", () => voice.stop());
 voiceDiscard.addEventListener("click", () => voice.reset());
 voiceTranscribe.addEventListener("click", async () => {
   if (!gate.active || currentView !== "chat" || document.hidden || !canTranscribe() ||
-      voice.state !== "ready" || !voice.blob || sttController) return;
+      voice.state !== "ready" || !voice.blob || sttController || turnPreview?.busy) return;
   const {epoch} = gate.snapshot(), blob = voice.blob, generation = voice.generation;
   clearVoiceDraft();
   const controller = new AbortController();

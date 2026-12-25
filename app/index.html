@@ -77,6 +77,14 @@
       </div>
       <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div></div>
       <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
+      <div class="control-row"><button id="reviewOpen" type="button" aria-controls="reviewPanel" aria-expanded="false">Проверить предложения памяти</button></div>
+      <section id="reviewPanel" class="control-panel" aria-labelledby="reviewTitle" hidden>
+        <h2 id="reviewTitle">Ожидают подтверждения</h2>
+        <p class="muted">Предложения не становятся частью памяти без твоего решения. Закрытие раздела не отменяет уже отправленное решение; при повторном открытии список обновится.</p>
+        <div class="control-row"><button id="reviewRefresh" type="button">Обновить список</button><button id="reviewClose" type="button">Закрыть</button></div>
+        <p id="reviewStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="reviewItems" class="task-list"></div>
+      </section>
       <p class="notice compact"><b>Важно</b><br>Показываются активные записи авторизованного профиля. Карта группирует их по типам, а не представляет искусственно созданные папки.</p>
     </section>
 

@@ -187,3 +187,19 @@ review API (до 20 полных записей, SQL preflight 32 KiB, wire 256 
 границы, malformed/oversize; реальные данные и VPS не использованы.
 
 Локально: 168/168 Python (5 новых регрессий) в hash-locked venv, 16/16 JS; синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #23](https://github.com/ser121/ksusha-jarvis-/pull/23), commit `eae73fa`:
+168 Python + 16 JS локально; GitHub CI №17–23 на 07:45 МСК не отображается.
+
+## INTERFACE — явное review MEMORY
+
+Добавлена панель ожидающих предложений на MEMORY. Только bounded review,
+показ полного содержимого и происхождения, счётчик/явные пропуски.
+Выбор решения не мутация; отдельное подтверждение отправляет strict bool.
+Защищены повторный клик, detached row, stale request/session/view,
+logout/pagehide; после success/409/uncertain перечитываем сервер, не
+повторяем decision. Service worker v7. Проверены mock DOM/fetch и
+cookie loopback, реальные данные и рабочий VPS не использованы.
+
+Локально: 169/169 Python (1 новый HTTP regression) в hash-locked venv, 21/21 JS (5 новых); синтаксис и ссылки документации проверены. CI отдельно.

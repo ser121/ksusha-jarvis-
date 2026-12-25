@@ -51,3 +51,9 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .task-row{padding:10px;border:1px solid #263e54;border-radius:10px;background:#0f1b2a}
 .task-row b,.task-row small{display:block;margin-bottom:5px}
 .task-row small{color:var(--muted)}
+
+.review-item{padding:12px;border:1px solid #263e54;border-radius:10px;background:#0f1b2a;overflow-wrap:anywhere}
+.review-item b,.review-item small{display:block;margin-bottom:6px;white-space:pre-wrap}
+.review-item small{color:var(--muted);font-size:11px}
+.review-content{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;line-height:1.55;padding:9px;border:1px solid #2b435c;border-radius:8px;max-height:300px;overflow:auto}
+.review-confirm{color:#f1ce92;font-size:12px}

@@ -58,3 +58,40 @@ test("running observed claim disables any run despite another queued row",async(
  const s=state(true);s.steps[0]={...s.steps[0],status:"running",started_at:TIME};
  await request(f,"status",s);assert.equal(f.get("runtimeRunOne").disabled,true);assert.match(f.get("runtimeMessage").textContent,/незавершённый захват/);
 });
+function report(){
+ const T3="8c5a37bd-3fce-4a65-a808-65128502ec04",later="2027-01-15T07:25:00.000000+00:00";
+ return {plan_id:ID,activated_at:TIME,counts:{tool_succeeded:1,tool_failed:1,interruption_resolved:1},
+  events:[{event_id:T1+":tool_succeeded",step_id:"a",task_id:T1,status:"succeeded",outcome:"tool_succeeded",started_at:TIME,finished_at:TIME,tool_attempt_finished:true},
+          {event_id:T2+":tool_failed",step_id:"b",task_id:T2,status:"failed",outcome:"tool_failed",started_at:TIME,finished_at:TIME,tool_attempt_finished:true},
+          {event_id:T3+":interruption_resolved",step_id:"c",task_id:T3,status:"failed",outcome:"interruption_resolved",started_at:TIME,finished_at:later,tool_attempt_finished:false}]};
+}
+test("strict terminal report schema: fixed outcomes, stable event IDs, counts, time order and resolved interruption",()=>{
+ const good=report();assert.deepEqual(u.terminalReport(good,ID),good);
+ const empty={plan_id:ID,activated_at:null,counts:{tool_succeeded:0,tool_failed:0,interruption_resolved:0},events:[]};assert.deepEqual(u.terminalReport(empty,ID),empty);
+ for(const mutate of [
+  x=>x.events[2].tool_attempt_finished=true,x=>x.events[0].event_id="wrong",x=>x.events[0].status="failed",x=>x.events[1].outcome="raw-error",
+  x=>x.events.reverse(),x=>x.events[0].finished_at="2027-01-15T07:09:00.000000+00:00",x=>x.events[1].started_at="0000-01-01T00:00:00.000000+00:00",
+  x=>x.events[1].step_id="a",x=>x.events[1].task_id=T1,x=>x.events[0].result="secret",x=>x.counts.tool_succeeded=2,x=>x.counts.extra=1,x=>x.activated_at=null,
+  x=>x.plan_id=T1,x=>x.events=Array(9).fill(x.events[0])
+ ]){const copy=structuredClone(good);mutate(copy);assert.throws(()=>u.terminalReport(copy,ID));}
+});
+test("report is explicit read-only owner request in observe/confirmed, stable replacement and no automatic execution",async()=>{
+ const f=panel();f.p.open();f.enter();assert.equal(f.get("runtimeReport").disabled,true);
+ await request(f,"capabilities",cap("disabled",false));assert.equal(f.get("runtimeReport").disabled,true);
+ await request(f,"capabilities",cap("observe"));assert.equal(f.get("runtimeReport").disabled,false);
+ const first=f.p.request("report");assert.deepEqual(JSON.parse(f.calls.at(-1).opt.body),{plan_id:ID,intent_sha256:HASH});assert.equal(f.calls.at(-1).path,"/agent/plan-runtime/report");assert.equal(f.calls.at(-1).max,16*1024);
+ f.release(report());await first;
+ assert.equal(f.get("runtimeReportPanel").hidden,false);assert.equal(f.get("runtimeReportEvents").children.length,3);
+ assert.match(f.get("runtimeReportEvents").children[2].children[1].textContent,/Разрешение UTC.*\nЗавершение инструмента не подтверждено/);
+ const n=f.calls.length;await request(f,"report",report());assert.equal(f.calls.length,n+1);assert.equal(f.get("runtimeReportEvents").children.length,3);
+ assert.equal(f.get("runtimeRunOne").disabled,true);assert.equal(f.get("runtimeActivate").disabled,true);
+ f.get("runtimeDigest").value="b".repeat(64);f.get("runtimeDigest").handlers.input();assert.equal(f.get("runtimeReportPanel").hidden,true);
+});
+test("report does not reuse mutation confirmation; edit, timeout and hidden scope discard stale results",async()=>{
+ const f=panel();f.p.open();f.enter();await request(f,"capabilities",cap());await request(f,"status",state());
+ f.p.prepare("activate");const a=f.p.request("report");assert.equal(f.get("runtimeConfirmPanel").hidden,true);assert.equal(f.get("runtimeActivate").disabled,true);
+ f.tick();assert.equal(f.calls.at(-1).opt.signal.aborted,true);f.release(report());await a;assert.equal(f.get("runtimeReportPanel").hidden,true);
+ const next=f.p.request("report");f.get("runtimeDigest").value="b".repeat(64);f.get("runtimeDigest").handlers.input();
+ assert.equal(f.calls.at(-1).opt.signal.aborted,true);f.release(report());await next;assert.equal(f.get("runtimeReportPanel").hidden,true);
+ f.enter();const third=f.p.request("report");f.inactive();f.p.close();f.release(report());await third;assert.equal(f.get("runtimeDigest").value,"");assert.equal(f.get("runtimeReportEvents").children.length,0);
+});

@@ -296,10 +296,15 @@ An explicitly reviewed example (not a secret or an owner's actual profile):
 AI_PERSONA_PROFILE={"schema_version":1,"tone":"warm","detail":"brief","grammar":"feminine"}
 ```
 
-The supported exact JSON object fields are `schema_version` (integer `1`),
+Version 1 uses the exact JSON object fields `schema_version` (integer `1`),
 `tone` (`natural`, `warm`, `formal`), `detail` (`balanced`, `brief`, `detailed`),
 and `grammar` (`neutral`, `feminine`). The version and complete label set are
 required; neutral/natural/balanced retain the baseline instructions verbatim.
+Optional version 2 adds exactly one field, `expression` (`plain`,
+`light_humor`, `direct`, `playful`). The fixed v2 presentation instruction
+always includes neutral handling of work/serious requests and explicit
+opt-out; it does not create emotions, attachment or permission. Versions 1
+and the unset value are unchanged. See [HUMANIZATION](HUMANIZATION.md).
 UTF-8 byte limit: 512. Duplicate keys, unknown fields, arbitrary prompt text,
 paths, escaped invalid Unicode, invalid labels/version and malformed JSON are
 refused. The profile does not contain personal names, account data, hidden

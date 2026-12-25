@@ -108,7 +108,16 @@
         el.className="task-row terminal-event";el.dataset.eventKey=row.event_key;el.dataset.outcome=row.status;
         title.textContent=TOOLS[row.tool];state.textContent=LABELS[row.status];
         time.textContent="Завершение: "+localTime(row.finished_at);identity.textContent="ID: "+row.task_id;
-        el.append(title,state,time,identity);list.append(el);
+        // Locale time is convenient but loses UTC microseconds. Expose the
+        // exact already-validated observation for manual, separate review.
+        const details=this.element("details"),summary=this.element("summary"),facts=this.element("pre");
+        summary.textContent="Точные данные для сверки (не отметка о прочтении)";
+        facts.className="review-content terminal-review-facts";facts.setAttribute("tabindex","0");
+        facts.setAttribute("aria-label","Точные данные события и страницы");
+        facts.textContent=JSON.stringify({event_key:row.event_key,finished_at:row.finished_at,
+          filter:page.filter,after:page.after},null,2);
+        details.append(summary,facts);
+        el.append(title,state,time,identity,details);list.append(el);
       }
       g("notificationPagination").hidden=false;
     }

@@ -83,6 +83,119 @@ def validate_draft(value):
     return {"title":_text(value["title"],120),"description":_text(value["description"],800)}
 
 
+BUSINESS_KIND="business-v1"
+BUSINESS_CSS=b"""*{box-sizing:border-box}
+:root{color-scheme:light;font:16px/1.6 system-ui,sans-serif;color:#142b36;background:#f5f7f4}
+body{margin:0;overflow-wrap:anywhere}
+header,section,footer{max-width:64rem;margin:auto;padding:clamp(20px,5vw,56px)}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.brand{font-weight:800;max-width:100%;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:8px 18px}
+a{color:#145c63;text-underline-offset:.2em}
+a:focus-visible{outline:3px solid #ca6200;outline-offset:3px}
+.hero{background:#123d46;color:#fff;border-radius:20px;max-width:64rem}
+.hero p{max-width:48rem;color:#deeff1}
+h1,h2,h3{line-height:1.15;margin:0 0 .65em}
+h1{font-size:clamp(2rem,7vw,4rem)}
+h2{font-size:clamp(1.7rem,5vw,2.4rem)}
+p{margin:.5em 0}
+.eyebrow{font-size:.875rem;letter-spacing:.1em;font-weight:700}
+.hero a{display:inline-block;color:#123d46;background:#f9efcc;padding:10px 20px;border-radius:8px;font-weight:650;margin-top:12px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));gap:16px}
+article{min-width:0;background:#fff;border:1px solid #ccd9d7;border-radius:14px;padding:24px}
+.contact{background:#e2eeeb;border-radius:14px}
+footer{color:#345760;font-size:.875rem}
+@media(max-width:68rem){.hero,.contact{margin-inline:12px}}
+"""
+BUSINESS_README=b"""# Reviewed local business-page draft
+
+Open index.html locally; all assets are bundled and no external network is needed.
+The contact section is an informational placeholder, not a connection, form or checkout.
+No production publication, customer data, payment integration or automatic agent access.
+Review all claims and replace placeholder material before any separately approved publication.
+"""
+
+
+def validate_business_draft(value):
+    keys={"kind","title","description","services","about","contact"}
+    if type(value) is not dict or set(value)!=keys or value["kind"]!=BUSINESS_KIND:
+        fail("invalid_draft")
+    services=value["services"]
+    if type(services) is not list or not 1<=len(services)<=3:fail("invalid_draft")
+    checked=[]
+    for service in services:
+        if type(service) is not dict or set(service)!={"name","description"}:fail("invalid_draft")
+        checked.append({"name":_text(service["name"],80),"description":_text(service["description"],160)})
+    return {"kind":BUSINESS_KIND,"title":_text(value["title"],100),
+            "description":_text(value["description"],180),"services":checked,
+            "about":_text(value["about"],180),"contact":_text(value["contact"],100)}
+
+
+def validate_project_draft(value):
+    if type(value) is dict and "kind" in value:return validate_business_draft(value)
+    return validate_draft(value)
+
+
+def business_assets(draft):
+    value=validate_business_draft(draft)
+    title=escape(value["title"],quote=True);description=escape(value["description"],quote=True)
+    about=escape(value["about"],quote=True);contact=escape(value["contact"],quote=True)
+    cards="".join(f'<article><h3>{escape(item["name"],quote=True)}</h3><p>{escape(item["description"],quote=True)}</p></article>'
+                  for item in value["services"])
+    page=f"""<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="description" content="{description}">
+<title>{title}</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><p class="brand">{title}</p><nav aria-label="Разделы сайта"><a href="#services">Услуги</a><a href="#about">О проекте</a><a href="#contact">Контакты</a></nav></header>
+<main>
+<section class="hero"><p class="eyebrow">ЛОКАЛЬНЫЙ МАКЕТ</p><h1>{title}</h1><p>{description}</p><a href="#services">Посмотреть услуги</a></section>
+<section id="services"><h2>Услуги</h2><div class="cards">{cards}</div></section>
+<section id="about"><h2>О проекте</h2><p>{about}</p></section>
+<section id="contact" class="contact"><h2>Контакты</h2><p>{contact}</p><p><strong>Контактный канал не подключён.</strong></p></section>
+</main><footer>Черновик для согласования. Не опубликован.</footer></body>
+</html>
+""".encode("utf-8")
+    outputs={"draft.json":canonical(value),"index.html":page,"styles.css":BUSINESS_CSS,"README.md":BUSINESS_README}
+    if any(len(raw)>MAX_ASSET_BYTES for raw in outputs.values()):fail("asset_bound_exceeded")
+    return outputs
+
+
+def project_assets(value):
+    return business_assets(value) if type(value) is dict and "kind" in value else starter_assets(value)
+
+
+def edit_from_stdin(raw):
+    if type(raw) is not bytes or len(raw)>MAX_REQUEST_BYTES:fail("invalid_edit")
+    value=decode(raw)
+    if type(value) is not dict or set(value)!={"field","value"} or type(value["field"]) is not str:
+        fail("invalid_edit")
+    return value
+
+
+def apply_business_edit(draft,edit):
+    updated=validate_business_draft(draft)
+    if type(edit) is not dict or set(edit)!={"field","value"} or type(edit["field"]) is not str:
+        fail("invalid_edit")
+    field=edit["field"]
+    if field in ("title","description","about","contact"):
+        updated[field]=edit["value"]
+    else:
+        match=re.fullmatch(r"service-([1-3])-(name|description)",field,re.ASCII)
+        if match is None or int(match[1])>len(updated["services"]):fail("invalid_edit")
+        updated["services"][int(match[1])-1][match[2]]=edit["value"]
+    updated=validate_business_draft(updated)
+    if updated==draft:fail("unchanged_edit")
+    return updated
+
+
 def project_id(value):
     if type(value) is not str or not PROJECT_ID.fullmatch(value):fail("invalid_project_id")
     return value
@@ -90,7 +203,7 @@ def project_id(value):
 
 def draft_from_stdin(raw):
     if type(raw) is not bytes or len(raw)>MAX_REQUEST_BYTES:fail("invalid_draft")
-    return validate_draft(decode(raw))
+    return validate_project_draft(decode(raw))
 
 
 def starter_assets(draft):
@@ -128,8 +241,8 @@ def _parent(value,pid):
     return value
 
 
-def make_manifest(pid,assets,parent=None):
-    value={"format_version":1 if parent is None else 2,"kind":"k01-local-static-starter",
+def make_manifest(pid,assets,parent=None,*,business=False):
+    value={"format_version":1 if parent is None else 2,"kind":"k01-local-business-site" if business else "k01-local-static-starter",
            "project_id":pid,
            "assets":[{"name":name,"size_bytes":len(assets[name]),
                       "sha256":hashlib.sha256(assets[name]).hexdigest()} for name in sorted(ASSETS)]}
@@ -258,16 +371,17 @@ def _exact_names(fd):
 def _verified_contents(fd,pid):
     _exact_names(fd)
     raw_draft=_read(fd,"draft.json")
-    draft=validate_draft(decode(raw_draft))
-    assets=starter_assets(draft)
+    draft=validate_project_draft(decode(raw_draft))
+    business="kind" in draft
+    assets=project_assets(draft)
     raw_manifest=_read(fd,MANIFEST)
     claimed=decode(raw_manifest)
     if type(claimed) is not dict or type(claimed.get("format_version")) is not int:
         fail("manifest_mismatch")
     version=claimed["format_version"]
-    if version==1:expected=make_manifest(pid,assets)
+    if version==1:expected=make_manifest(pid,assets,business=business)
     elif version==2:
-        expected=make_manifest(pid,assets,_parent(claimed.get("parent"),pid))
+        expected=make_manifest(pid,assets,_parent(claimed.get("parent"),pid),business=business)
     else:fail("manifest_mismatch")
     # Read only exact bounded fixed regular filenames. Reconstruct the
     # generated HTML/CSS from escaped draft; even a rehashed active script
@@ -276,7 +390,7 @@ def _verified_contents(fd,pid):
         if _read(fd,name)!=assets[name]:fail("asset_mismatch")
     if raw_manifest!=canonical(expected):fail("manifest_mismatch")
     _exact_names(fd)
-    report={"status":"verified_static_starter","project_id":pid,"manifest":expected,
+    report={"status":"verified_business_site" if business else "verified_static_starter","project_id":pid,"manifest":expected,
             "manifest_sha256":hashlib.sha256(raw_manifest).hexdigest(),
             "published":False,"executed":False,"agent_execution_enabled":False}
     return report,{**assets,MANIFEST:raw_manifest}
@@ -303,7 +417,8 @@ def _create_in_root(rootfd,pid,assets,manifest,*,before_manifest=None):
 
 def create_project(root,pid,draft,*,confirm=False):
     if confirm is not True:fail("explicit_create_required")
-    pid=project_id(pid);assets=starter_assets(draft);manifest=canonical(make_manifest(pid,assets))
+    pid=project_id(pid);draft=validate_project_draft(draft);assets=project_assets(draft)
+    manifest=canonical(make_manifest(pid,assets,business="kind" in draft))
     with _open_root(root) as (rootfd,rootinfo):
         result=_create_in_root(rootfd,pid,assets,manifest)
         _check_root(root,rootinfo)
@@ -312,22 +427,33 @@ def create_project(root,pid,draft,*,confirm=False):
 
 def revise_project(root,prior_id,pid,draft,*,expected_prior_digest,confirm=False):
     if confirm is not True:fail("explicit_revision_required")
+    return _revise(root,prior_id,pid,draft,expected_prior_digest=expected_prior_digest)
+
+
+def edit_project(root,prior_id,pid,edit,*,expected_prior_digest,confirm=False):
+    if confirm is not True:fail("explicit_edit_required")
+    return _revise(root,prior_id,pid,edit,expected_prior_digest=expected_prior_digest,edit=True)
+
+
+def _revise(root,prior_id,pid,draft,*,expected_prior_digest,edit=False):
     prior_id=project_id(prior_id);pid=project_id(pid)
     if prior_id==pid:fail("new_project_id_required")
     if type(expected_prior_digest) is not str or DIGEST.fullmatch(expected_prior_digest) is None:
         fail("expected_prior_manifest_digest_required")
-    assets=starter_assets(draft)
     parent={"project_id":prior_id,"manifest_sha256":expected_prior_digest}
-    manifest=canonical(make_manifest(pid,assets,parent))
     with _open_root(root) as (rootfd,rootinfo):
         with _project(rootfd,prior_id) as (source,source_info):
             def check_prior():
-                verified=_verify(source,prior_id)
+                verified,contents=_verified_contents(source,prior_id)
                 _check_bound_directory(rootfd,prior_id,source,source_info)
                 if verified["manifest_sha256"]!=expected_prior_digest:fail("reviewed_parent_mismatch")
+                return contents
             # Verify parent before any write, and again before committing
             # the new manifest. No source path is opened for writing.
-            check_prior()
+            reviewed=check_prior()
+            value=apply_business_edit(decode(reviewed["draft.json"]),draft) if edit else validate_project_draft(draft)
+            assets=project_assets(value)
+            manifest=canonical(make_manifest(pid,assets,parent,business="kind" in value))
             result=_create_in_root(rootfd,pid,assets,manifest,before_manifest=check_prior)
             check_prior()
         _check_root(root,rootinfo)
@@ -430,7 +556,7 @@ class _Parser(argparse.ArgumentParser):
 
 def main():
     parser=_Parser(prog="python -m projects.workspace",description=__doc__,allow_abbrev=False)
-    parser.add_argument("action",choices=("create","inspect","revise","export"))
+    parser.add_argument("action",choices=("create","inspect","revise","edit","export"))
     parser.add_argument("--root",required=True)
     parser.add_argument("--project-id",required=True)
     parser.add_argument("--confirm-create",action="store_true")
@@ -439,10 +565,12 @@ def main():
     parser.add_argument("--prior-project-id")
     parser.add_argument("--expect-prior-manifest-sha256")
     parser.add_argument("--confirm-revise",action="store_true")
+    parser.add_argument("--confirm-edit",action="store_true")
     parser.add_argument("--export-root")
     parser.add_argument("--confirm-plaintext-export",action="store_true")
     args=parser.parse_args()
     try:
+        if args.action!="edit" and args.confirm_edit:fail("explicit_action_required")
         if args.action!="export" and (args.export_root is not None or args.confirm_plaintext_export):
             fail("explicit_action_required")
         if args.action=="create":
@@ -461,6 +589,12 @@ def main():
                 fail("explicit_revision_required")
             result=revise_project(args.root,args.prior_project_id,args.project_id,
                 draft_from_stdin(sys.stdin.buffer.read(MAX_REQUEST_BYTES+1)),
+                expected_prior_digest=args.expect_prior_manifest_sha256,confirm=True)
+        elif args.action=="edit":
+            if (not args.confirm_edit or args.confirm_create or args.confirm_read or args.confirm_revise
+                    or args.expect_manifest_sha256 is not None):fail("explicit_edit_required")
+            result=edit_project(args.root,args.prior_project_id,args.project_id,
+                edit_from_stdin(sys.stdin.buffer.read(MAX_REQUEST_BYTES+1)),
                 expected_prior_digest=args.expect_prior_manifest_sha256,confirm=True)
         else:
             if (not args.confirm_plaintext_export or args.confirm_create or args.confirm_read or args.confirm_revise

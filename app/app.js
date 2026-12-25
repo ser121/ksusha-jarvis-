@@ -1237,6 +1237,9 @@ const avatarApi=window.K01AvatarStage, avatarCamera=new avatarApi.OrbitCamera();
 const avatarStage=$("#avatarStage"),avatarTouch=$("#avatarTouch"),avatarCube=$("#avatarCube");
 const avatarHomeMount=$("#avatarHomeMount"),avatarChatMount=$("#avatarChatMount");
 let avatarImmersive=false, avatarRoom=false;
+let avatarAppearanceManual="neutral",avatarAppearanceAuto=false;
+const avatarAppearanceButtons={neutral:"avatarNeutral",studio:"avatarRoom",focus:"avatarFocus",dialogue:"avatarDialogue"};
+const avatarAppearanceLabels={neutral:"нейтральное оформление",studio:"тестовая комната",focus:"фокус",dialogue:"диалог"};
 const avatarCanvas=$("#avatarGlbCanvas"),avatarCubePanel=$("#avatarCubePanel");
 let avatarModel="cube",avatarInView=true,avatarMorphPose=[0,0],avatarSkinPose=[0,0];
 const avatarRenderer=window.K01AvatarGLB&&window.K01AvatarFixture?
@@ -1274,10 +1277,18 @@ function refreshMorphButtons(){
 function resetAvatarMorph(message="Нейтральная поза."){
   morphClock?.stop(message,false);avatarMorphPose=[0,0];$("#avatarTimelineStatus").textContent=message;refreshMorphButtons();
 }
-function syncAvatarRoom(){
+function syncAvatarRoom(mode=avatarStage.dataset.state){
+  const scene=avatarApi.appearanceScene({manual:avatarAppearanceManual,automatic:avatarAppearanceAuto,state:mode});
+  const changed=avatarStage.dataset.appearance!==scene;
+  avatarRoom=scene==="studio";avatarStage.dataset.appearance=scene;
   avatarStage.dataset.room=avatarRoom?"test-room":"neutral";
-  $("#avatarRoom").setAttribute("aria-pressed",String(avatarRoom));
-  $("#avatarRoomStatus").textContent=avatarRoom?(avatarModel==="cube"?"Экономичная CSS-декорация · без WebGL":"Локальная 3D-комната · тестовая геометрия; экраны декоративные"):"Нейтральное окружение";
+  for(const [key,id] of Object.entries(avatarAppearanceButtons))$("#"+id).setAttribute("aria-pressed",String(!avatarAppearanceAuto&&avatarAppearanceManual===key));
+  $("#avatarAutoAppearance").setAttribute("aria-pressed",String(avatarAppearanceAuto));
+  const status=(avatarAppearanceAuto?"Авто по состоянию":"Вручную")+" · "+avatarAppearanceLabels[scene]+".";
+  if($("#avatarAppearanceStatus").textContent!==status)$("#avatarAppearanceStatus").textContent=status;
+  const roomStatus=avatarRoom?(avatarModel==="cube"?"Экономичная CSS-декорация · без WebGL":"Локальная 3D-комната · тестовая геометрия; экраны декоративные"):"Нейтральная геометрия · локальный фон";
+  if($("#avatarRoomStatus").textContent!==roomStatus)$("#avatarRoomStatus").textContent=roomStatus;
+  return changed;
 }
 function setAvatarModel(mode,message){
   resetAvatarMorph();resetAvatarSkin();
@@ -1327,9 +1338,10 @@ function syncAvatarStage(){
     playing:localSpeech.current?.started===true||(avatarPlayback&&!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false&&!speechPreview.ended),
     pending:chatBusy||!!sttController||!!ttsController});
   avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarVisible()&&localSpeech.stopUnconfirmed?"Остановка звука не подтверждена":mode==="speaking"&&localSpeech.current?.started===true?"Локальная речь · браузер":avatarStateLabels[mode];
+  const appearanceChanged=syncAvatarRoom(mode);
   $("#avatarStopSpeech").disabled=!(avatarImmersive&&avatarVisible()&&(localSpeech.current||localSpeech.stopUnconfirmed||["permission","recording"].includes(voice.state)||(!preview.hidden&&preview.paused===false)||!!speechUrl&&!speechPreview.hidden));
   if(!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph();if(avatarModel==="skin")resetAvatarSkin();avatarRenderer?.stop();}
-  else if(avatarModel!=="cube"){if(avatarModel==="morph"&&morphClock?.running&&mode!=="idle"){resetAvatarMorph("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(avatarModel==="skin"&&skinClock?.running&&mode!=="idle"){resetAvatarSkin("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(!avatarRenderer?.gpu)renderAvatarGLB();}
+  else if(avatarModel!=="cube"){if(avatarModel==="morph"&&morphClock?.running&&mode!=="idle"){resetAvatarMorph("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(avatarModel==="skin"&&skinClock?.running&&mode!=="idle"){resetAvatarSkin("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(appearanceChanged||!avatarRenderer?.gpu)renderAvatarGLB();}
   refreshMorphButtons();refreshSkinButtons();
 }
 function drawAvatarCamera(){
@@ -1339,7 +1351,7 @@ function drawAvatarCamera(){
   $("#avatarCameraStatus").textContent="Поворот "+Math.round(yaw)%360+"° · Масштаб "+Math.round(zoom*100)+"%";
 }
 function resetAvatarStage(){
-  avatarRoom=false;setAvatarModel("cube");avatarCamera.reset();drawAvatarCamera();syncAvatarRoom();
+  avatarAppearanceManual="neutral";avatarAppearanceAuto=false;syncAvatarRoom();setAvatarModel("cube");avatarCamera.reset();drawAvatarCamera();
 }
 function closeAvatarMode(){
   avatarCamera.clearPointers();
@@ -1392,8 +1404,14 @@ for(const [id,action] of Object.entries({
   avatarZoomOut:()=>avatarCamera.scale(1/1.15),avatarZoomIn:()=>avatarCamera.scale(1.15),
   avatarReset:()=>avatarCamera.reset()
 }))$("#"+id).addEventListener("click",()=>{if(avatarVisible()){action();drawAvatarCamera();}});
-$("#avatarRoom").addEventListener("click",()=>{
-  if(avatarVisible()){avatarRoom=!avatarRoom;syncAvatarRoom();if(avatarModel!=="cube")renderAvatarGLB();}
+for(const [scene,id] of Object.entries(avatarAppearanceButtons))$("#"+id).addEventListener("click",()=>{
+  if(!avatarVisible())return;
+  // Preserve the original room-toggle interaction when manually selected.
+  avatarAppearanceManual=scene==="studio"&&!avatarAppearanceAuto&&avatarAppearanceManual==="studio"?"neutral":scene;
+  avatarAppearanceAuto=false;syncAvatarStage();
+});
+$("#avatarAutoAppearance").addEventListener("click",()=>{
+  if(avatarVisible()){avatarAppearanceAuto=!avatarAppearanceAuto;syncAvatarStage();}
 });
 drawAvatarCamera();syncAvatarStage();
 

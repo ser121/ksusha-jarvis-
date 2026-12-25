@@ -28,3 +28,51 @@ test('timer cannot revoke newer object URL; close/hide clears fields, exact JSON
  const f=fixture();f.panel.open();f.fill();f.panel.review();f.panel.download();const stale=[...f.timers.values()][0];f.panel.download();assert.deepEqual(f.revoked,['blob:fixture-1']);stale();assert.deepEqual(f.revoked,['blob:fixture-1']);f.hide();f.panel.close();assert.deepEqual(f.revoked,['blob:fixture-1','blob:fixture-2']);assert.equal(f.timers.size,0);
  for(const id of ['projectDraftTitleInput','projectDraftDescriptionInput','projectDraftJson'])assert.equal(f.get(id).value,'');assert.equal(f.get('projectDraftPanel').hidden,true);f.panel.download();assert.equal(f.clicks.length,2);
 });
+
+const {buildBusiness}=require('../app/project-draft-ui.js');
+test('business draft strict bounded schema and Unicode preserve the exact CLI input shape',()=>{
+ const title='Студия <img>',desc='Описание 😀',services=[{name:'Эскиз',description:'Изменение & "текст"'}],about='О проекте',contact='Заглушка';
+ const draft=buildBusiness(title,desc,services,about,contact);
+ assert.deepEqual(JSON.parse(draft.raw),{kind:'business-v1',title,description:desc,services,about,contact});
+ assert.equal(draft.bytes,Buffer.byteLength(draft.raw,'utf8'));
+ const max=buildBusiness('😀'.repeat(100),'😀'.repeat(180),Array(3).fill({name:'😀'.repeat(80),description:'😀'.repeat(160)}),'😀'.repeat(180),'😀'.repeat(100));
+ assert.ok(max.bytes<=MAX_REQUEST_BYTES);
+ for(const args of [[title,desc,[],about,contact],[title,desc,Array(4).fill(services[0]),about,contact],
+    [title,desc,Array(1),about,contact],[title,desc,[{...services[0],href:'https://invalid'}],about,contact],
+    [title,desc,services,about,'x'.repeat(101)],['x'.repeat(101),desc,services,about,contact],
+    [title,desc,[{name:'\ud800',description:'x'}],about,contact],[title,desc,services,'\n',contact]])
+   assert.throws(()=>buildBusiness(...args),/invalid_draft/);
+});
+function toBusiness(f,count='2'){
+ f.get('projectDraftMode').value='business';f.get('projectDraftMode').handlers.change();
+ f.get('projectDraftServiceCount').value=count;f.get('projectDraftServiceCount').handlers.change();
+ f.fill('Студия','Описание');f.get('projectDraftAboutInput').value='О проекте';f.get('projectDraftContactInput').value='Контакт позже';
+ for(let i=1;i<=Number(count);i++){
+   f.get('projectDraftService'+i+'NameInput').value='Услуга '+i;
+   f.get('projectDraftService'+i+'DescriptionInput').value='Описание '+i;
+ }
+}
+test('business text-only review, precise field change, explicit JSON and count/mode cleanup',async()=>{
+ const f=fixture();f.panel.open();f.fill('legacy','legacy description');toBusiness(f);
+ f.panel.review();assert.equal(f.get('projectDraftBusinessPreview').hidden,false);assert.equal(f.get('projectDraftService2PreviewName').textContent,'Услуга 2');
+ assert.equal(f.get('projectDraftService3Preview').hidden,true);assert.equal(f.blobs.length,0);
+ let original=JSON.parse(f.get('projectDraftJson').value);f.panel.download();assert.equal(f.clicks[0].download,'k01-business-draft.json');
+ assert.deepEqual(JSON.parse(await f.blobs[0].text()),original);
+ f.get('projectDraftService2DescriptionInput').value='<script>literal</script>';f.get('projectDraftService2DescriptionInput').handlers.input();
+ assert.equal(f.get('projectDraftResult').hidden,true);assert.equal(f.get('projectDraftJson').value,'');assert.equal(f.get('projectDraftService2PreviewDescription').textContent,'');assert.deepEqual(f.revoked,['blob:fixture-1']);
+ f.panel.review();const changed=JSON.parse(f.get('projectDraftJson').value);original.services[1].description='<script>literal</script>';assert.deepEqual(changed,original);
+ assert.equal(f.get('projectDraftService2PreviewDescription').textContent,'<script>literal</script>');
+ f.get('projectDraftServiceCount').value='1';f.get('projectDraftServiceCount').handlers.change();assert.equal(f.get('projectDraftService2DescriptionInput').value,'');f.panel.review();assert.equal(JSON.parse(f.get('projectDraftJson').value).services.length,1);
+ f.get('projectDraftMode').value='starter';f.get('projectDraftMode').handlers.change();
+ assert.equal(f.get('projectDraftTitleInput').value,'');assert.equal(f.get('projectDraftAboutInput').value,'');assert.equal(f.get('projectDraftBusinessFields').hidden,true);
+ assert.equal(f.get('projectDraftJson').value,'');f.fill();f.panel.review();assert.equal(JSON.parse(f.get('projectDraftJson').value).kind,undefined);
+});
+test('business stale programmatic field and inactive/closed lifecycle refuse downloads and clear all data',()=>{
+ const f=fixture();f.panel.open();toBusiness(f,'3');f.panel.review();f.panel.download();
+ f.get('projectDraftContactInput').value='changed';f.panel.download();assert.equal(f.clicks.length,1);
+ assert.equal(f.get('projectDraftResult').hidden,true);f.panel.review();f.panel.download();
+ f.hide();f.panel.close();assert.equal(f.get('projectDraftPanel').hidden,true);assert.equal(f.get('projectDraftBusinessFields').hidden,true);
+ for(const id of ['projectDraftTitleInput','projectDraftDescriptionInput','projectDraftAboutInput','projectDraftContactInput','projectDraftJson',...['1','2','3'].flatMap(n=>['Name','Description'].map(k=>'projectDraftService'+n+k+'Input'))])assert.equal(f.get(id).value,'');
+ assert.equal(f.get('projectDraftService3PreviewDescription').textContent,'');assert.equal(f.timers.size,0);
+ f.panel.download();assert.equal(f.clicks.length,2);
+});

@@ -18,6 +18,19 @@ DEFAULT = ("Ты Ксюша K-01, персональный искусствен�
 PROMPT = (DEFAULT + " Используй доброжелательный, спокойный тон. "
           "Предпочитай краткие ответы, сохраняя необходимые условия и факты. "
           "При рассказе о себе используй женский род в русском языке.")
+PROFILE_V2 = '{"schema_version":2,"tone":"warm","detail":"brief","grammar":"feminine","expression":"playful"}'
+V2_GUARD = ("Этот стиль касается только формы ответа, а не содержания задачи, фактов, "
+            "безопасности, разрешений или согласия. "
+            "В рабочих, технических и серьёзных задачах отвечай кратко, профессионально и точно, "
+            "с необходимыми деталями, без флирта и отвлекающих шуток. "
+            "Если собеседник просит прекратить шутки или кокетство, немедленно перейди на нейтральный тон. "
+            "Не выдавай эмоциональные выражения за собственные реальные чувства, "
+            "не заявляй о привязанности, ревности, исключительных отношениях или праве на близость. "
+            "Не дави, не вызывай чувство вины, не наказывай молчанием и не задерживай работу из-за выбранного стиля.")
+PLAYFUL = ("В явно неформальной беседе допустимы выразительные шутки, кокетство, несексуальный флирт, "
+           "игровое несогласие и театральное «обиделась», только если это уместно, "
+           "понятно как шутка и приветствуется собеседником.")
+PROMPT_V2 = PROMPT + " " + PLAYFUL + " " + V2_GUARD
 PRIVATE = 'synthetic-private-persona-marker-never-forwarded'
 
 
@@ -32,13 +45,36 @@ class PersonaTests(TestCase):
         self.assertIn('объясняй важные детали последовательно',formal)
         self.assertTrue(formal.startswith(DEFAULT))
 
+    def test_optional_v2_expression_is_fixed_and_work_guard_is_always_last(self):
+        self.assertEqual(config.persona_prompt(PROFILE_V2), PROMPT_V2)
+        self.assertEqual(config.persona_prompt(json.dumps(json.loads(PROFILE_V2),sort_keys=True)), PROMPT_V2)
+        base=json.loads(PROFILE_V2)
+        for expression, fragment in (
+            ("plain", ""), ("light_humor", "лёгкие шутки и самоирония"),
+            ("direct", "прямо и разговорно"), ("playful", "игровое несогласие и театральное «обиделась»"),
+        ):
+            with self.subTest(expression=expression):
+                text=config.persona_prompt(json.dumps({**base,"expression":expression}))
+                self.assertTrue(text.startswith(PROMPT+" "))
+                self.assertTrue(text.endswith(V2_GUARD))
+                if fragment:self.assertIn(fragment,text)
+                else:self.assertEqual(text,PROMPT+" "+V2_GUARD)
+
     def test_strict_invalid_and_unknown_fields_never_echo_content(self):
         for raw in (' ', '[]', '{}', PROFILE+'x', PROFILE.replace('1','true',1),
                     PROFILE.replace('1','2',1), PROFILE.replace('"warm"','"'+PRIVATE+'"'),
                     PROFILE.replace('"warm"','[]'), PROFILE.replace('"warm"','"\\ud800"'),
                     PROFILE.replace('"warm"','NaN'), PROFILE[:-1]+',"tone":"formal"}',
                     PROFILE[:-1]+',"prompt":"'+PRIVATE+'"}', PROFILE[:-1]+',"path":"/tmp/'+PRIVATE+'"}',
-                    PROFILE[:-1]+',"memory":true}', PROFILE+' '*513):
+                    PROFILE[:-1]+',"memory":true}', PROFILE+' '*513,
+                    PROFILE_V2.replace('"playful"','"'+PRIVATE+'"'),
+                    PROFILE_V2.replace('"playful"','true'),
+                    PROFILE_V2.replace('"playful"','{}'),
+                    PROFILE_V2.replace('"playful"','"\\ud800"'),
+                    PROFILE_V2[:-1]+',"expression":"plain"}',
+                    PROFILE_V2[:-1]+',"emotion_history":true}',
+                    PROFILE_V2.replace('"schema_version":2','"schema_version":1'),
+                    PROFILE_V2+' '*513):
             with self.subTest(raw=raw),self.assertRaises(config.PersonaConfigurationError) as caught:
                 config.persona_prompt(raw)
             self.assertEqual(str(caught.exception),'Invalid CORE personality profile')
@@ -68,18 +104,19 @@ class PersonaTests(TestCase):
                           'AI_YANDEX_FOLDER_ID':'fixture-folder','AI_YANDEX_ALLOW_PAYG':payg,
                           'AI_YANDEX_FORWARD_MEMORY':False,'AI_OPENAI_ALLOW_REMOTE':generic,
                           'AI_OPENAI_ALLOW_PAYG':generic,'AI_OPENAI_FORWARD_MEMORY':False}
-                limiter=core_limits.RemoteAttemptLimiter(attempts=1,window_seconds=60,concurrency=1)
-                with self.subTest(mode=provider_mode), patch.multiple(config,**settings,AI_PERSONA_PROFILE=PROFILE), \
-                     patch.multiple(main,**settings,_memory_store=store), \
-                     patch.object(core_limits,'REMOTE_LIMITER',limiter),patch.object(core_budget,'configured_budget',return_value=None), \
-                     patch.object(providers.OpenAICompatibleProvider,'_send',autospec=True,return_value='synthetic answer') as send:
-                    result=main.chat(main.ChatRequest(message='fixture'))
-                    self.assertEqual(result['answer'],'synthetic answer');self.assertEqual(send.call_count,1)
-                    request_body=json.loads(send.call_args.args[1].data)
-                    self.assertEqual(request_body['messages'],[{'role':'system','content':PROMPT},{'role':'user','content':'fixture'}])
-                    self.assertNotIn(PRIVATE,str(request_body))
-                    self.assertEqual(request_body['max_tokens'],512)
-                    self.assertEqual(limiter.observation()['attempts_remaining'],0)
+                for selected,prompt in ((PROFILE,PROMPT),(PROFILE_V2,PROMPT_V2)):
+                    limiter=core_limits.RemoteAttemptLimiter(attempts=1,window_seconds=60,concurrency=1)
+                    with self.subTest(mode=provider_mode,version=json.loads(selected)["schema_version"]), patch.multiple(config,**settings,AI_PERSONA_PROFILE=selected), \
+                         patch.multiple(main,**settings,_memory_store=store), \
+                         patch.object(core_limits,'REMOTE_LIMITER',limiter),patch.object(core_budget,'configured_budget',return_value=None), \
+                         patch.object(providers.OpenAICompatibleProvider,'_send',autospec=True,return_value='synthetic answer') as send:
+                        result=main.chat(main.ChatRequest(message='fixture'))
+                        self.assertEqual(result['answer'],'synthetic answer');self.assertEqual(send.call_count,1)
+                        request_body=json.loads(send.call_args.args[1].data)
+                        self.assertEqual(request_body['messages'],[{'role':'system','content':prompt},{'role':'user','content':'fixture'}])
+                        self.assertNotIn(PRIVATE,str(request_body))
+                        self.assertEqual(request_body['max_tokens'],512)
+                        self.assertEqual(limiter.observation()['attempts_remaining'],0)
 
     def test_actual_loopback_http_auth_default_and_invalid_no_transport(self):
         model=ThreadingHTTPServer(('127.0.0.1',0),FakeModelHandler)
@@ -87,7 +124,7 @@ class PersonaTests(TestCase):
         thread=threading.Thread(target=model.serve_forever,daemon=True);thread.start()
         self.addCleanup(model.server_close);self.addCleanup(thread.join,5);self.addCleanup(model.shutdown)
         settings={'AI_API_KEY':'synthetic-key','AI_BASE_URL':f'http://127.0.0.1:{model.server_port}/v1','AI_MODEL':'fixture-model'}
-        for selected,expected in (('',DEFAULT),(PROFILE,PROMPT),('{"prompt":"'+PRIVATE+'"}',None)):
+        for selected,expected in (('',DEFAULT),(PROFILE,PROMPT),(PROFILE_V2,PROMPT_V2),(PROFILE_V2.replace('playful',PRIVATE),None),('{"prompt":"'+PRIVATE+'"}',None)):
             with self.subTest(selected=selected),tempfile.TemporaryDirectory() as tmp:
                 root=Path(tmp);model.payloads.clear()
                 with local_api(env_for(root,**settings,AI_PERSONA_PROFILE=selected)) as port:

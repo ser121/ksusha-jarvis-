@@ -1,6 +1,6 @@
 const test=require("node:test");
 const assert=require("node:assert/strict");
-const {OrbitCamera,stageState}=require("../app/avatar-stage.js");
+const {OrbitCamera,stageState,appearanceScene}=require("../app/avatar-stage.js");
 
 test("orbit camera wraps 360 degrees, clamps pitch and zoom",()=>{
   const c=new OrbitCamera();c.rotate(400,200);
@@ -24,4 +24,12 @@ test("display state reflects actual activity only, hidden stage paused",()=>{
   assert.equal(stageState({visible:true,playing:true,pending:true}),"speaking");
   assert.equal(stageState({visible:true,pending:true}),"thinking");
   assert.equal(stageState({visible:true}),"idle");
+});
+
+test("appearance resolves only allowlisted scenery and exact opt-in activity",()=>{
+  assert.equal(appearanceScene({manual:"studio",automatic:false,state:"thinking"}),"studio");
+  assert.equal(appearanceScene({manual:"studio",automatic:true,state:"thinking"}),"focus");
+  for(const state of ["listening","speaking"])assert.equal(appearanceScene({manual:"studio",automatic:true,state}),"dialogue");
+  for(const state of ["paused","idle","made-up-emotion"])assert.equal(appearanceScene({manual:"studio",automatic:true,state}),"studio");
+  assert.equal(appearanceScene({manual:"__proto__",automatic:"true",state:"speaking"}),"neutral");
 });

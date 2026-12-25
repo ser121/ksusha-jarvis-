@@ -35,7 +35,18 @@
     if(pending)return "thinking";
     return "idle";
   }
-  const api={OrbitCamera,stageState};
+  // Appearance is an explicit, session-only choice. These are scenery presets,
+  // not inferred emotions, character traits, or model/wardrobe identities.
+  const sceneryPresets=Object.freeze(["neutral","studio","focus","dialogue"]);
+  function appearanceScene({manual,automatic,state}={}){
+    const base=sceneryPresets.includes(manual)?manual:"neutral";
+    if(automatic===true){
+      if(state==="thinking")return "focus";
+      if(state==="listening"||state==="speaking")return "dialogue";
+    }
+    return base;
+  }
+  const api={OrbitCamera,stageState,appearanceScene};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   else root.K01AvatarStage=api;
 })(globalThis);

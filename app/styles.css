@@ -78,6 +78,15 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .avatar-stage-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
 .avatar-stage-state{font-size:10px;color:#a6eafa;padding:5px 8px;border:1px solid #385c77;border-radius:8px;white-space:nowrap}
 .avatar-touch{height:185px;position:relative;display:grid;place-items:center;overflow:hidden;border:1px solid #29445c;border-radius:11px;background:radial-gradient(ellipse,#163a52,#08111e 75%);touch-action:none;user-select:none;margin:8px 0}
+/* Static local background palettes. No animation, external assets or new GPU resources. */
+.avatar-stage[data-appearance="focus"] .avatar-touch{background:radial-gradient(ellipse,#553821,#111522 78%);border-color:#9a7849}
+.avatar-stage[data-appearance="dialogue"] .avatar-touch{background:radial-gradient(ellipse,#18564c,#091b23 78%);border-color:#508d7f}
+.avatar-stage[data-appearance="studio"] .avatar-touch{background:radial-gradient(ellipse,#223a55,#101623 78%)}
+.avatar-appearance{margin-top:12px;padding:11px;border:1px solid #31516b;border-radius:10px}
+.avatar-appearance h3{margin:0;color:#a6eafa;font-size:12px}
+.avatar-appearance p{margin:2px 0 6px}
+.avatar-appearance small{display:block;line-height:1.55}
+.avatar-appearance button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
 .avatar-perspective{width:100px;height:100px;perspective:500px;position:relative}
 .avatar-cube{width:100%;height:100%;position:relative;transform-style:preserve-3d}
 .avatar-cube span{position:absolute;inset:0;display:grid;place-items:center;background:#123249e8;border:1px solid #81eaff;color:#bcecff;font-weight:800;font-size:19px;backface-visibility:hidden;box-shadow:inset 0 0 18px #42c7f133}
@@ -196,6 +205,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .terminal-event[data-outcome="succeeded"]{border-left:3px solid #5ecdbb}
 .terminal-event[data-outcome="failed"]{border-left:3px solid #f1ce92}
 .terminal-event[data-outcome="cancelled"]{border-left:3px solid #8595aa}
+.terminal-event summary{min-height:44px;box-sizing:border-box;padding:12px 0;line-height:20px;cursor:pointer;color:#bcecff;font-size:12px}
+.terminal-event summary:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
 
 @media(max-height:650px){.avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch{height:170px}.avatar-stage:is([data-model="morph"],[data-model="skin"]) #avatarMorphControls .control-row{margin-top:4px}}
 @media(max-height:430px) and (orientation:landscape){.avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch,.app[data-avatar-mode="immersive"] .avatar-stage:is([data-model="morph"],[data-model="skin"]) .avatar-touch{height:115px}}
@@ -229,6 +240,16 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #textStatsInput:focus-visible,#textStatsClose:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
 
 #projectDraftPanel{border-top:1px solid var(--line);padding-top:12px}#projectDraftPanel h3{margin:0;color:#a7dcef;font-size:15px}#projectDraftPanel label{display:block;margin:10px 0 5px}#projectDraftPanel textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;resize:vertical;padding:10px;border:1px solid #385c77;border-radius:9px;background:#091523;color:var(--text);font-size:16px;line-height:1.45}#projectDraftPanel textarea:focus-visible,#projectDraftClose:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}.project-draft-preview{border:1px solid #385c77;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}.project-draft-preview h4,.project-draft-preview #projectDraftPreviewDescription{white-space:pre-wrap}.project-draft-preview h4{margin:0;font-size:16px;color:#c3efff}.project-draft-preview p{margin:8px 0}#projectDraftJson{font-family:monospace;white-space:pre-wrap}
+
+/* Project drafts: structured review remains text-only, no rendered user HTML. */
+#projectDraftPanel select{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;min-height:44px;padding:10px;border:1px solid #385c77;border-radius:9px;background:#091523;color:var(--text);font-size:16px}
+#projectDraftPanel select:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
+#projectDraftBusinessFields>section{border-bottom:1px solid var(--line);padding:4px 0 12px}
+.project-business-preview h5{margin:14px 0 6px;font-size:15px;color:#a7dcef}
+.project-business-preview h6{margin:0;font-size:14px;color:#c3efff}
+.project-business-preview p,.project-business-preview h6{white-space:pre-wrap;overflow-wrap:anywhere}
+.project-business-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px;min-width:0}
+.project-business-cards article{min-width:0;border:1px solid #385c77;border-radius:8px;padding:10px;background:#0e2031}
 
 /* CORE transport notices are not assistant dialogue or speakable messages. */
 .chat-request-state{border-color:#7a624b;margin:0 0 10px;padding:10px 12px}.chat-request-state p{margin:0;color:#e5c99d;line-height:1.55}.chat-request-state .control-row:has(button:not([hidden])){margin-top:8px}

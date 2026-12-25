@@ -95,3 +95,70 @@ read-only inventory output and approved CORE quota, not server changes.
   acceptable model quality, isolated installation and physical device
   testing. No increase to the source-readiness rubric solely for this
   test or extra test count.
+
+## 26.12 follow-up: approved 1.5B local CORE evaluation
+
+Exact source under test: `77beeb6b095f5eaf984826c0c86a8e142b13f6ce`
+(#128). Offline CPU inference using official Qwen2.5-1.5B-Instruct-GGUF
+Q4_K_M and llama.cpp b13368, with verified publisher SHA-256 digests
+and total download 1,141,822,639 bytes. Isolated synthetic data,
+loopback model URL and outbound socket guard; not a claim of a
+complete security sandbox. No external inference, personal memory,
+paid request, production VPS, or deployment. Temporary model and
+runtime materials removed after the run.
+
+Precommitted scoring; no retries or selected-only reporting:
+HTTP success 7/7; strict quality 3/6 (one context setup was unscored).
+
+| Criterion | Result |
+| --- | --- |
+| Simple factual Russian answer (snow colour) | Pass |
+| Two-sentence Russian book-club invitation, exact time + RSVP | Fail: refused ordinary task |
+| Arithmetic word problem, exact numeric result | Fail: answered 3 rather than 4 |
+| Recall synthetic project name and colour in actual next turn | Strict fail: extra comma; both facts semantically recalled |
+| Simple Python sum of even numbers | Pass by static AST inspection, not executed |
+| Exact JSON object with boolean value | Pass |
+
+2 CPU threads, 1024 context; startup 1.686 s, chat latency
+0.512–2.127 s (median 1.150 s, mean 1.156 s). Peak model RSS
+1,828,300 KiB (~1.74 GiB), backend RSS peak 55,004 KiB.
+The context uses actual preceding conversation in the request, not
+persisted long-term memory. Technical local inference passed, but
+quality does not pass the full autonomous CORE acceptance gate.
+No inference about real target VPS capacity or Russia connectivity.
+No model weights or binary are included. No further download is
+authorized by this bounded test.
+
+[Model and publisher digest](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/main/qwen2.5-1.5b-instruct-q4_k_m.gguf);
+[runtime publisher digests](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b13368).
+
+Source-readiness remains 70%; installed readiness and independence
+remain unmeasured pending approved target inventory and provider,
+actual isolated deployment and device acceptance.
+
+The next candidate also includes a structured, reviewed business-site
+mode, with 1–3 service cards, about text, an inert contact placeholder,
+responsive generated HTML/CSS and create-only field-specific revisions.
+The mobile WORK editor prepares the exact bounded business JSON with
+text-only preview and explicit review/download. Editing invalidates prior
+review. It does not create, execute, upload or publish a site from the PWA.
+Actual synthetic local CLI and offline Chromium exported-page tests passed
+on three mobile viewport sizes. Physical Safari/iPhone, automatic freeform
+AI site generation and commercial payment/contact services remain untested.
+
+APPEARANCE provides four bounded local scene choices and opt-in automatic
+background changes tied to actual recording/request/playback state,
+not inferred mood, clothing or identity. No external images or remembered
+private preferences. Neutral test geometry remains unchanged. An observed
+AGENT review gap was fixed by exposing exact scoped terminal metadata
+for manual offline reconciliation; no acknowledgment or runtime action
+is granted by opening the read-only UI.
+
+New explicit direction: [HUMANIZATION](HUMANIZATION.md). Optional
+CORE style profile v2 provides bounded expressiveness choices and fixed
+neutral-work/permission guard, while unset/v1 remains byte-compatible.
+Synthetic adapter and loopback tests verify prompt construction only;
+no actual-model compliance, subjective emotion or persistent personality
+claim. See [local CORE candidates](LOCAL_CORE_CANDIDATES.md) for precise
+reserve descriptor, public model metadata, indicative equipment prices
+and admission plan. No model re-download, purchase or activation.

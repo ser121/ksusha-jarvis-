@@ -326,5 +326,94 @@ class ProjectWorkspaceTests(unittest.TestCase):
             self.assertEqual(inspect_project(str(self.root),PID,expected_digest=report["manifest_sha256"],confirm=True),report)
 
 
+
+# These are separate, actual CLI flows; the legacy starter remains byte-identical.
+BUSINESS={"kind":"business-v1","title":"Мастерская «Пример»","description":"Демонстрационная страница",
+          "services":[{"name":"Консультация","description":"Описание первого раздела"},
+                      {"name":"Эскиз","description":"Без платежей <script>bad()</script>"}],
+          "about":"Только синтетические материалы","contact":"Контакт появится после согласования"}
+
+
+class BusinessSiteTests(unittest.TestCase):
+    setUp=ProjectWorkspaceTests.setUp
+    tearDown=ProjectWorkspaceTests.tearDown
+    cli=ProjectWorkspaceTests.cli
+    refusal=ProjectWorkspaceTests.refusal
+    inspect=ProjectWorkspaceTests.inspect
+    def business_create(self):
+        result=self.cli("create",extra=("--confirm-create",),draft=BUSINESS)
+        self.assertEqual((result.returncode,result.stderr),(0,b""))
+        return json.loads(result.stdout)
+
+    def test_business_actual_sections_single_field_edit_and_exact_export(self):
+        first=self.business_create();source=self.root/PID;before=fingerprints(source)
+        self.assertEqual(first["status"],"verified_business_site")
+        self.assertEqual(first["manifest"]["kind"],"k01-local-business-site")
+        self.assertFalse(first["published"]);self.assertFalse(first["agent_execution_enabled"])
+        raw=(source/"index.html").read_bytes()
+        for name in (b"services",b"about",b"contact"):
+            self.assertIn(b'id="'+name+b'"',raw);self.assertIn(b'href="#'+name+b'"',raw)
+        self.assertIn(b"&lt;script&gt;",raw)
+        self.assertNotIn(b"<script>",raw);self.assertNotIn(b"<form",raw);self.assertNotIn(b"https://",raw)
+        self.assertNotIn(b"mailto:",raw);self.assertIn(b'default-src \'none\'',raw)
+        self.assertEqual(self.inspect(first["manifest_sha256"]).returncode,0)
+        new="business-v2";changed="Отдельный обновлённый элемент & проверка"
+        flags=("--prior-project-id",PID,"--expect-prior-manifest-sha256",first["manifest_sha256"],"--confirm-edit")
+        edited=self.cli("edit",pid=new,extra=flags,draft={"field":"service-2-description","value":changed})
+        self.assertEqual((edited.returncode,edited.stderr),(0,b""))
+        second=json.loads(edited.stdout);dest=self.root/new
+        self.assertEqual(second["manifest"]["parent"],{"project_id":PID,"manifest_sha256":first["manifest_sha256"]})
+        expected=json.loads(json.dumps(BUSINESS));expected["services"][1]["description"]=changed
+        self.assertEqual(json.loads((dest/"draft.json").read_bytes()),expected)
+        self.assertEqual((dest/"styles.css").read_bytes(),(source/"styles.css").read_bytes())
+        self.assertEqual(fingerprints(source),before)
+        self.assertIn(changed.replace("&","&amp;").encode(),(dest/"index.html").read_bytes())
+        self.assertEqual(self.cli("inspect",pid=new,extra=("--confirm-read","--expect-manifest-sha256",second["manifest_sha256"])).returncode,0)
+        out=self.base/"out";out.mkdir(mode=0o700);export=self.cli("export",pid=new,extra=("--export-root",str(out),"--expect-manifest-sha256",second["manifest_sha256"],"--confirm-plaintext-export"))
+        self.assertEqual(export.returncode,0,export.stderr)
+        with zipfile.ZipFile(out/(new+".zip")) as zipped:
+            self.assertEqual(set(zipped.namelist()),FILES)
+            self.assertIsNone(zipped.testzip())
+            self.assertTrue(all(zipped.read(name)==(dest/name).read_bytes() for name in FILES))
+        self.assertEqual(fingerprints(source),before)
+
+    def test_business_refuses_unreviewed_ambiguous_invalid_or_noop_edits(self):
+        first=self.business_create();source=self.root/PID;before=fingerprints(source)
+        flags=("--prior-project-id",PID,"--expect-prior-manifest-sha256",first["manifest_sha256"],"--confirm-edit")
+        for draft in ({"field":"service-0-name","value":"x"},{"field":"services.0.name","value":"x"},
+                      {"field":"service-3-name","value":"x"},{"field":"title","value":BUSINESS["title"]},
+                      {"field":"title","value":""},{"field":"title","value":"x"*101},
+                      {"field":"about","value":"x\n"}, {"field":"contact","value":True},
+                      {"field":"about","value":"x","extra":"unreviewed"},
+                      b'{"field":"title","field":"about","value":"x"}'):
+            self.refusal(self.cli("edit",pid="candidate",extra=flags,draft=draft))
+        for extra in (flags[:-1],(*flags,"--confirm-revise"),
+                      ("--prior-project-id",PID,"--expect-prior-manifest-sha256","0"*64,"--confirm-edit")):
+            self.refusal(self.cli("edit",pid="candidate",extra=extra,draft={"field":"title","value":"x"}))
+        self.refusal(self.cli("edit",pid=PID,extra=flags,draft={"field":"title","value":"x"}))
+        self.assertEqual(fingerprints(source),before);self.assertFalse((self.root/"candidate").exists())
+        self.refusal(self.cli("create",pid="candidate",extra=("--confirm-create","--confirm-edit"),draft=BUSINESS))
+        legacy=self.cli("create",pid="legacy",extra=("--confirm-create",))
+        self.assertEqual(legacy.returncode,0)
+        self.refusal(self.cli("edit",pid="candidate",extra=("--prior-project-id","legacy",
+            "--expect-prior-manifest-sha256",json.loads(legacy.stdout)["manifest_sha256"],"--confirm-edit"),
+            draft={"field":"title","value":"x"}))
+        self.assertFalse((self.root/"candidate").exists())
+
+    def test_business_schema_bounds_and_rehashed_active_content_refused(self):
+        for draft in ({**BUSINESS,"services":[]},{**BUSINESS,"services":BUSINESS["services"]*2},
+                      json.dumps({**BUSINESS,"title":"\ud800"}).encode(),{**BUSINESS,"services":[{"name":"x","description":"x","href":"https://example.invalid"}]},
+                      {**BUSINESS,"contact":"x"*101},{**BUSINESS,"kind":"arbitrary-html"}):
+            self.refusal(self.cli("create",extra=("--confirm-create",),draft=draft))
+        maximum={"kind":"business-v1","title":"😀"*100,"description":"😀"*180,
+                 "services":[{"name":"😀"*80,"description":"😀"*160}]*3,
+                 "about":"😀"*180,"contact":"😀"*100}
+        self.assertEqual(self.cli("create",pid="maximum",extra=("--confirm-create",),draft=maximum).returncode,0)
+        first=self.business_create();dest=self.root/PID
+        (dest/"index.html").write_bytes((dest/"index.html").read_bytes()+b"<form action='https://invalid'></form>")
+        raw=canonical(make_manifest(PID,{name:(dest/name).read_bytes() for name in ASSETS},business=True))
+        (dest/"manifest.json").write_bytes(raw)
+        self.refusal(self.inspect(hashlib.sha256(raw).hexdigest()))
+
 if __name__=="__main__":
     unittest.main()

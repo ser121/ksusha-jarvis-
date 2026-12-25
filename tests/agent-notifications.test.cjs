@@ -72,6 +72,20 @@ test("explicit opening/refresh/page/filter reads only, replacement prevents dupl
   assert.equal(f.get("notificationObserved").textContent,"");assert.equal(f.get("notificationFilter").value,"all");
   assert.equal(f.get("notificationPanel").hidden,true);
 });
+test("exact review facts expose UTC microseconds, event key and scoped cursor without writes or retained rows",async()=>{
+  const f=fixture();await f.feed.open();
+  const metadata=()=>f.get("notificationItems").children[0].children[4].children[1].textContent;
+  assert.deepEqual(JSON.parse(metadata()),{event_key:row(21).event_key,finished_at:ts,filter:"all",after:null});
+  assert.equal(f.calls.length,1);
+  const previous=f.feed.page.next_after;await f.feed.load(previous);
+  assert.deepEqual(JSON.parse(metadata()),{event_key:row(1).event_key,finished_at:ts,filter:"all",after:previous});
+  assert.equal(f.calls.length,2);
+  f.get("notificationFilter").value="failed";f.get("notificationFilter").handlers.change();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(JSON.parse(metadata()),{event_key:row(2,"failed").event_key,finished_at:ts,filter:"failed",after:null});
+  assert.equal(f.calls.length,3);assert.ok(f.calls.every(x=>x.opts.method===undefined));
+  f.feed.close();assert.equal(f.get("notificationItems").children.length,0);
+});
 test("unavailable/malformed response is truthful, no stale rows or automatic retry",async()=>{
   for(const bad of [{...page([]),available:false,migration_required:true,schema_version:0},page([{...row(),text:"private"}])]){
     const f=fixture(()=>bad);await f.feed.open();

@@ -196,3 +196,70 @@ application execution, hosting or public publication is provided.
 The owner may subsequently review/open the verified local static
 draft on a trusted device; delivery to a tablet or iPhone, cloud
 sharing and hosting remain separate user-approved actions.
+
+## Structured local business-page draft and precise field edit
+
+The same offline CLI now accepts a second, bounded draft shape for a
+responsive service-business page. The old two-string draft, its bytes,
+manifest and export contract are unchanged. This is a fixed static
+template, not an arbitrary AI-generated executable, store, live site,
+or published customer project. Keep real client data out unless the
+owner separately approves its use. A model's proposed text can be
+manually reviewed and converted to this exact schema before creation.
+
+Synthetic example on stdin for the existing `create --confirm-create`
+action:
+
+```json
+{
+  "kind": "business-v1",
+  "title": "Студия Пример",
+  "description": "Концепции и макеты для небольших проектов",
+  "services": [
+    {"name": "Консультация", "description": "Обсуждение идеи"},
+    {"name": "Эскиз", "description": "Локальный черновик дизайна"}
+  ],
+  "about": "Демонстрационная страница",
+  "contact": "Контакт будет добавлен после согласования"
+}
+```
+
+Fields are plain single-line strings: title 100, description and about
+180, contact 100; one to three service cards, name 80 and description
+160 Unicode code points each. Strict JSON, escaping, combined request
+and asset byte limits remain in force. No user-provided raw HTML, CSS,
+URL destinations, files, scripts, form, real checkout, analytics or
+external assets. Contact text is displayed as plaintext with an
+explicit unavailable channel; no contact is contacted. The page has a
+semantic navigation bar with fixed local anchors, hero, responsive
+service cards, about section, contact placeholder and a draft banner.
+`inspect` reconstructs and byte-verifies all five files, including the
+static template and reviewed manifest. Business projects have manifest
+kind `k01-local-business-site` and verified status
+`verified_business_site`.
+
+For a precise field edit, submit one reviewed explicit operation
+instead of replacing the entire draft. For example, with a private
+approved root and exact prior manifest digest:
+
+```sh
+printf '%s' '{"field":"service-2-description","value":"Новый проверенный текст"}' |
+python -m projects.workspace edit \
+  --root /private/project-workspace --prior-project-id demo-site \
+  --expect-prior-manifest-sha256 <reviewed-prior-sha256> \
+  --project-id demo-site-v2 --confirm-edit
+```
+
+Allowed fields: `title`, `description`, `about`, `contact`,
+`service-1-name` through `service-3-name` and corresponding
+`service-N-description`, where the selected service already exists.
+Unknown fields, missing services, arbitrary paths, invalid values,
+identical no-ops, and legacy starter field-edit attempts are refused.
+All data other than the selected field is preserved; original verified
+assets are not overwritten. The new project has a distinct ID and
+manifest linking the exact prior digest, and the same reviewed
+inspect/export steps apply. No natural-language edit execution,
+automatic code modification, or new runtime tool permissions are
+enabled. On a trusted device, the exported ZIP's local index.html is
+the preview; actual physical Safari/iPhone rendering and customer
+publication require separate verification/approval.

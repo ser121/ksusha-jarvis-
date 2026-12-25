@@ -30,7 +30,7 @@
         <div class="avatar-orb" aria-label="Символ ядра K-01"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-symbol">K<span>01</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
       </div>
       <div id="avatarHomeMount">
-        <section id="avatarStage" class="avatar-stage control-panel" aria-labelledby="avatarStageTitle" data-room="neutral" data-state="idle" data-model="cube">
+        <section id="avatarStage" class="avatar-stage control-panel" aria-labelledby="avatarStageTitle" data-room="neutral" data-appearance="neutral" data-state="idle" data-model="cube">
           <div class="avatar-stage-head"><div><p class="eyebrow">AVATAR · PROTOTYPE</p><h2 id="avatarStageTitle">Ксюша · тестовая сцена</h2></div><span id="avatarStageStatus" class="avatar-stage-state" role="status" aria-live="polite">Ожидание</span></div>
           <div id="avatarTouch" class="avatar-touch" aria-label="Нейтральный тестовый куб. Вращение пальцем и масштабирование двумя пальцами">
             <div class="room-lines" aria-hidden="true"></div>
@@ -58,7 +58,16 @@
             <button id="avatarLeft" type="button" aria-label="Повернуть влево">↶</button><button id="avatarRight" type="button" aria-label="Повернуть вправо">↷</button>
             <button id="avatarZoomOut" type="button" aria-label="Отдалить">−</button><button id="avatarZoomIn" type="button" aria-label="Приблизить">＋</button><button id="avatarReset" type="button">Сбросить</button>
           </div>
-          <div class="control-row"><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Стоп: звук / запись</button></div>
+          <div class="avatar-appearance" aria-labelledby="appearanceTitle">
+            <h3 id="appearanceTitle">APPEARANCE · пробное оформление</h3>
+            <div class="control-row" role="group" aria-label="Локальное оформление">
+              <button id="avatarNeutral" type="button" aria-pressed="true">Нейтральное</button><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarFocus" type="button" aria-pressed="false">Фокус</button><button id="avatarDialogue" type="button" aria-pressed="false">Диалог</button>
+              <button id="avatarAutoAppearance" type="button" aria-pressed="false">Авто по состоянию</button>
+            </div>
+            <p id="avatarAppearanceStatus" class="muted" role="status">Вручную · нейтральное оформление.</p>
+            <small class="muted">Авто меняет только фон по видимому состоянию записи, обработки и речи. Не определяет эмоции. Выбор действует до выхода или перезагрузки. Одежда и реалистичная внешность пока недоступны.</small>
+          </div>
+          <div class="control-row"><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Стоп: звук / запись</button></div>
           <p id="avatarExitNotice" class="muted" hidden>Выход из режима очищает локальную запись и озвучивание. Уже отправленный запрос отменить нельзя.</p>
           <p class="muted">Нейтральная тестовая геометрия для камеры: CSS-куб или локальный GLB-манекен. Это не утверждённая внешность Ксюши. Два технических морфа не заменяют скелет, мимику и синхронизацию губ с реальной речью. Комната — локальный геометрический прототип, не утверждённое окружение.</p>
         </section>
@@ -322,17 +331,42 @@
       </section>
       <section class="control-panel" aria-labelledby="projectDraftSectionTitle">
         <h2 id="projectDraftSectionTitle">Локальный проект</h2>
-        <p class="muted">Подготовь название и описание для будущего статического сайта. Не создание, публикация или запуск задачи AGENT.</p>
+        <p class="muted">Подготовь локальный черновик статического сайта или структурированную страницу услуг. Не создание, публикация или запуск задачи AGENT.</p>
         <div class="control-row"><button id="projectDraftOpen" type="button" aria-controls="projectDraftPanel" aria-expanded="false">Черновик проекта</button></div>
         <section id="projectDraftPanel" aria-labelledby="projectDraftHeading" hidden>
           <div class="avatar-stage-head"><h3 id="projectDraftHeading" tabindex="-1">Черновик статического проекта</h3><button id="projectDraftClose" class="folder-close" type="button">Закрыть</button></div>
-          <label for="projectDraftTitleInput">Название (1–120 символов Unicode)</label><textarea id="projectDraftTitleInput" rows="2" maxlength="240" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
-          <label for="projectDraftDescriptionInput">Описание (1–800 символов Unicode)</label><textarea id="projectDraftDescriptionInput" rows="4" maxlength="1600" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
-          <p id="projectDraftHelp" class="muted">Одна строка в каждом поле, без переносов и управляющих символов. Только введённый вручную текст. Не вставляй ключи, пароли или личные данные. Черновик исчезает при уходе из раздела, сворачивании или выходе.</p>
+          <label for="projectDraftMode">Шаблон</label><select id="projectDraftMode"><option value="starter">Простой черновик</option><option value="business">Сайт услуг — структурированный черновик</option></select>
+          <label id="projectDraftTitleLabel" for="projectDraftTitleInput">Название (1–120 символов Unicode)</label><textarea id="projectDraftTitleInput" rows="2" maxlength="240" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <label id="projectDraftDescriptionLabel" for="projectDraftDescriptionInput">Описание (1–800 символов Unicode)</label><textarea id="projectDraftDescriptionInput" rows="4" maxlength="1600" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <section id="projectDraftBusinessFields" hidden aria-label="Разделы сайта услуг">
+            <label for="projectDraftServiceCount">Количество услуг</label><select id="projectDraftServiceCount"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select>
+            <section id="projectDraftService1Fields" aria-label="Услуга 1">
+              <label for="projectDraftService1NameInput">Услуга 1: название (1–80)</label><textarea id="projectDraftService1NameInput" rows="2" maxlength="160" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+              <label for="projectDraftService1DescriptionInput">Услуга 1: описание (1–160)</label><textarea id="projectDraftService1DescriptionInput" rows="3" maxlength="320" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+            </section>
+            <section id="projectDraftService2Fields" hidden aria-label="Услуга 2">
+              <label for="projectDraftService2NameInput">Услуга 2: название (1–80)</label><textarea id="projectDraftService2NameInput" rows="2" maxlength="160" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+              <label for="projectDraftService2DescriptionInput">Услуга 2: описание (1–160)</label><textarea id="projectDraftService2DescriptionInput" rows="3" maxlength="320" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+            </section>
+            <section id="projectDraftService3Fields" hidden aria-label="Услуга 3">
+              <label for="projectDraftService3NameInput">Услуга 3: название (1–80)</label><textarea id="projectDraftService3NameInput" rows="2" maxlength="160" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+              <label for="projectDraftService3DescriptionInput">Услуга 3: описание (1–160)</label><textarea id="projectDraftService3DescriptionInput" rows="3" maxlength="320" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+            </section>
+            <label for="projectDraftAboutInput">О проекте (1–180)</label><textarea id="projectDraftAboutInput" rows="3" maxlength="360" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+            <label for="projectDraftContactInput">Контактная заглушка (1–100)</label><textarea id="projectDraftContactInput" rows="2" maxlength="200" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          </section>
+          <p id="projectDraftHelp" class="muted">Одна строка в каждом поле, без переносов и управляющих символов. Только введённый вручную текст. Не вставляй ключи, пароли или личные данные. Черновик исчезает при смене шаблона, уходе из раздела, сворачивании или выходе.</p>
           <div class="control-row"><button id="projectDraftReview" type="button">Проверить черновик</button><button id="projectDraftClear" type="button">Очистить</button></div>
           <p id="projectDraftStatus" role="status" aria-live="polite"></p>
           <section id="projectDraftResult" class="project-draft-preview" hidden aria-label="Проверенный локальный черновик">
             <h4 id="projectDraftPreviewTitle"></h4><p id="projectDraftPreviewDescription"></p>
+            <section id="projectDraftBusinessPreview" class="project-business-preview" hidden aria-label="Текстовый просмотр страницы услуг">
+              <h5>Услуги</h5><div class="project-business-cards">
+                <article id="projectDraftService1Preview"><h6 id="projectDraftService1PreviewName"></h6><p id="projectDraftService1PreviewDescription"></p></article>
+                <article id="projectDraftService2Preview" hidden><h6 id="projectDraftService2PreviewName"></h6><p id="projectDraftService2PreviewDescription"></p></article>
+                <article id="projectDraftService3Preview" hidden><h6 id="projectDraftService3PreviewName"></h6><p id="projectDraftService3PreviewDescription"></p></article>
+              </div><h5>О проекте</h5><p id="projectDraftPreviewAbout"></p><h5>Контакты</h5><p id="projectDraftPreviewContact"></p><p class="muted">Контактный канал не подключён.</p>
+            </section>
             <p class="muted">Это текстовый просмотр, не готовая страница. JSON открыт, не зашифрован и не отправлен. Создание отдельного проекта возможно позже только оператором.</p>
             <div class="control-row"><button id="projectDraftDownload" type="button" disabled>Скачать проверенный JSON</button></div>
             <label for="projectDraftJson">JSON для ручного копирования</label><textarea id="projectDraftJson" rows="4" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>

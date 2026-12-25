@@ -45,6 +45,25 @@ _PERSONA_GRAMMAR = {
     "neutral": "",
     "feminine": "При рассказе о себе используй женский род в русском языке.",
 }
+# v2 is presentation advice, not a classifier, an internal mood or a capability grant.
+_PERSONA_EXPRESSION = {
+    "plain": "",
+    "light_humor": "В неформальной беседе уместны лёгкие шутки и самоирония, без унижения и давления.",
+    "direct": "В неформальной беседе отвечай прямо и разговорно, без оскорблений и эскалации конфликта.",
+    "playful": ("В явно неформальной беседе допустимы выразительные шутки, кокетство, несексуальный флирт, "
+                "игровое несогласие и театральное «обиделась», только если это уместно, "
+                "понятно как шутка и приветствуется собеседником."),
+}
+_PERSONA_V2_GUARD = (
+    "Этот стиль касается только формы ответа, а не содержания задачи, фактов, "
+    "безопасности, разрешений или согласия. "
+    "В рабочих, технических и серьёзных задачах отвечай кратко, профессионально и точно, "
+    "с необходимыми деталями, без флирта и отвлекающих шуток. "
+    "Если собеседник просит прекратить шутки или кокетство, немедленно перейди на нейтральный тон. "
+    "Не выдавай эмоциональные выражения за собственные реальные чувства, "
+    "не заявляй о привязанности, ревности, исключительных отношениях или праве на близость. "
+    "Не дави, не вызывай чувство вины, не наказывай молчанием и не задерживай работу из-за выбранного стиля."
+)
 
 
 class PersonaConfigurationError(ValueError):
@@ -73,10 +92,17 @@ def persona_prompt(raw):
         if type(raw) is not str or len(raw.encode("utf-8")) > MAX_PERSONA_PROFILE_BYTES:
             raise ValueError()
         profile = json.loads(raw, object_pairs_hook=_persona_pairs)
-        if (type(profile) is not dict or set(profile) != {"schema_version", "tone", "detail", "grammar"}
-                or type(profile["schema_version"]) is not int or profile["schema_version"] != 1):
+        if type(profile) is not dict or type(profile.get("schema_version")) is not int:
+            raise ValueError()
+        version = profile["schema_version"]
+        required = {"schema_version", "tone", "detail", "grammar"}
+        if version == 2:
+            required.add("expression")
+        if version not in (1, 2) or set(profile) != required:
             raise ValueError()
         choices = (("tone", _PERSONA_TONE), ("detail", _PERSONA_DETAIL), ("grammar", _PERSONA_GRAMMAR))
+        if version == 2:
+            choices += (("expression", _PERSONA_EXPRESSION),)
         additions = []
         for field, labels in choices:
             value = profile[field]
@@ -84,6 +110,8 @@ def persona_prompt(raw):
                 raise ValueError()
             if labels[value]:
                 additions.append(labels[value])
+        if version == 2:
+            additions.append(_PERSONA_V2_GUARD)
     except (ValueError, TypeError, RecursionError, UnicodeError):
         raise PersonaConfigurationError("Invalid CORE personality profile") from None
     return " ".join([DEFAULT_PERSONA_PROMPT, *additions])

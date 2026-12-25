@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Build and test a candidate ONLY on a disposable GitHub-hosted runner.
+# No remote Docker daemon, SSH, deployment, registry push or production secrets.
+set -euo pipefail
+
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted \
+   && "${GITHUB_REPOSITORY:-}" == ser121/ksusha-jarvis- ]] || {
+    echo "Refusing: candidate build requires the repository's GitHub-hosted runner." >&2
+    exit 1
+}
+commit="$(git rev-parse HEAD)"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]]
+if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    echo "Refusing: candidate checkout is not clean." >&2
+    exit 1
+fi
+
+export_dir="$PWD/candidate-output"
+[[ ! -e "$export_dir" ]] || { echo "Candidate output already exists." >&2; exit 1; }
+scratch="$(mktemp -d)"
+name="k01-ci-$(basename "$scratch" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-')"
+volume="$name-memory"
+image="k01:candidate-$commit"
+d() { docker --host unix:///var/run/docker.sock "$@"; }
+cleanup() {
+    d rm -f "$name" >/dev/null 2>&1 || true
+    d volume rm "$volume" >/dev/null 2>&1 || true
+    rm -rf -- "$scratch"
+}
+trap cleanup EXIT
+
+# Export only committed build inputs; no memory database, legacy JSON, .env,
+# Git credentials, project history, or test data enter the build context.
+mkdir "$scratch/context"
+git archive "$commit" -- Dockerfile .dockerignore requirements.lock.txt backend app memory/*.py agent/*.py voice/*.py \
+    | tar -xf - -C "$scratch/context"
+d build --label "org.opencontainers.image.revision=$commit" --tag "$image" "$scratch/context"
+d volume create "$volume" >/dev/null
+
+start() {
+    d run -d --name "$name" --publish "127.0.0.1::8000" \
+      --mount "type=volume,source=$volume,target=/data" \
+      -e MEMORY_DB_PATH=/data/k01.sqlite3 \
+      -e AGENT_DB_PATH=/data/agent.sqlite3 \
+      -e SESSION_DB_PATH=/data/sessions.sqlite3 \
+      -e K01_LOGIN_PASSWORD=k01-smoke-only-password \
+      -e APP_SESSION_SECRET=k01-smoke-only-session-signing-secret-not-for-production \
+      "$image" >/dev/null
+}
+smoke() {
+    local address port
+    address="$(d port "$name" 8000/tcp)"
+    [[ "$address" =~ ^127\.0\.0\.1:([0-9]+)$ ]] || {
+        echo "Unexpected container port mapping" >&2; exit 1;
+    }
+    port="${BASH_REMATCH[1]}"
+    python scripts/release_smoke.py --port "$port" --phase "$1"
+}
+
+# Recreate, not merely restart, to prove persistence across containers.
+start
+smoke before
+d rm -f "$name" >/dev/null
+start
+smoke after
+d rm -f "$name" >/dev/null
+
+mkdir "$export_dir"
+image_id="$(d image inspect --format '{{.Id}}' "$image")"
+platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
+d save "$image" | gzip -n > "$export_dir/k01-image.tar.gz"
+# Prove the exported archive can be imported into the same isolated runner.
+d image rm "$image" >/dev/null
+d load --input "$export_dir/k01-image.tar.gz" >/dev/null
+[[ "$(d image inspect --format '{{.Id}}' "$image")" == "$image_id" ]]
+python - "$export_dir" "$commit" "$image" "$image_id" "$platform" <<'PY'
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+import sys
+
+out, commit, image, image_id, platform = sys.argv[1:]
+manifest = {
+    "format_version": 1,
+    "source_commit": commit,
+    "image": image,
+    "image_id": image_id,
+    "platform": platform,
+    "created_at": datetime.now(timezone.utc).isoformat(),
+    "checks": ["loopback_health", "static_app", "owner_login", "logout_revocation", "memory_authorization",
+               "chat_fails_closed_without_provider", "memory_persistence_after_recreate", "agent_queue_persistence",
+               "private_ranked_search", "owner_memory_review_and_revision_persistence", "read_only_memory_tool",
+               "voice_disabled",
+               "container_archive_reload"],
+    "deployment_authorized": False,
+}
+Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+PY
+(
+    cd "$export_dir"
+    sha256sum k01-image.tar.gz manifest.json > SHA256SUMS
+    sha256sum --check SHA256SUMS
+)
+echo "K-01 candidate prepared; no VPS connection or registry push."

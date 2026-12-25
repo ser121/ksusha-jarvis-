@@ -1,28 +1,40 @@
+import base64
+import hashlib
 import hmac
 import json
-import urllib.request
-import urllib.error
+import secrets
+import sqlite3
+import time
+import threading
+from pathlib import Path
+from collections import defaultdict, deque
 
 from typing import Any, Literal
-from fastapi import Depends, FastAPI, Header, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
+from starlette.concurrency import run_in_threadpool
 
-from memory.sqlite_store import MemoryStore
+from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads
+from memory.context import select_chat_memory
+from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
+from agent.worker import open_task_store, owner_registry
+from voice.service import VoiceService
+from .providers import OpenAICompatibleProvider, ProviderError
+from .sessions import open_session_store
 
 from .config import (
+    AGENT_DB_PATH,
+    SESSION_DB_PATH,
     AI_API_KEY,
     AI_BASE_URL,
     AI_MODEL,
     APP_API_TOKEN,
+    APP_SESSION_SECRET,
+    K01_LOGIN_PASSWORD,
     MEMORY_DB_PATH,
+    MEMORY_LEGACY_JSON_PATH,
     ai_is_configured,
-)
-
-from memory.manager import (
-    add_memory,
-    get_memory,
-    get_all_memory,
-    delete_memory,
 )
 
 
@@ -32,19 +44,62 @@ app = FastAPI(
     version="0.4.0",
 )
 
+# Prevent protected responses and authentication cookies from entering HTTP caches.
+@app.middleware("http")
+async def prevent_private_caching(request: Request, call_next):
+    response = await call_next(request)
+    path = request.url.path
+    private_roots = ("/auth", "/chat", "/memory", "/v2/memory", "/agent", "/voice")
+    if any(path == root or path.startswith(root + "/") for root in private_roots):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 MAX_MEMORY_CONTEXT_CHARS = 6000
+SESSION_COOKIE_NAME = "k01_session"
+SESSION_TTL_SECONDS = 12 * 60 * 60
+LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
+LOGIN_MAX_FAILURES = 5
+_login_attempts: dict[str, deque[float]] = defaultdict(deque)
+_login_attempts_lock = threading.Lock()
 MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
 _memory_store: MemoryStore | None = None
+_memory_store_lock = threading.Lock()
 
 
 def get_memory_store() -> MemoryStore:
     global _memory_store
-    if _memory_store is None:
-        _memory_store = MemoryStore(MEMORY_DB_PATH)
-    return _memory_store
+    # Publish the store only after validating the configured legacy source.
+    # Otherwise a concurrent first request could bypass the migration guard.
+    with _memory_store_lock:
+        if _memory_store is not None:
+            return _memory_store
+        candidate = MemoryStore(MEMORY_DB_PATH)
+        try:
+            migration = candidate.legacy_json_migration_status(MEMORY_LEGACY_JSON_PATH)
+        except (OSError, ValueError) as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Legacy JSON memory cannot be validated; check server configuration.",
+            ) from error
+        if migration["required"]:
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "Legacy JSON memory has not been migrated. Run "
+                    "'python -m memory.migrate_legacy --apply --backup "
+                    "<protected-backup-path>' after reviewing the dry run."
+                ),
+            )
+        _memory_store = candidate
+        return candidate
 
 
 # ---------- MODELS ----------
+
+class SessionLoginRequest(BaseModel):
+    password: str = Field(min_length=1, max_length=1024)
+
 
 class MemoryRequest(BaseModel):
     key: str = Field(min_length=1, max_length=200)
@@ -73,6 +128,7 @@ class MemoryV2CreateRequest(BaseModel):
 
 
 class MemorySuggestionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     item_type: Literal["fact", "event", "preference", "decision", "task", "project", "conversation_note"]
     title: str = Field(min_length=1, max_length=500)
     content: Any
@@ -83,24 +139,191 @@ class MemorySuggestionRequest(BaseModel):
 
 
 class MemorySuggestionDecision(BaseModel):
-    approve: bool
+    model_config = ConfigDict(extra="forbid")
+    approve: StrictBool
 
 
 # ---------- API AUTHENTICATION ----------
 
-def require_api_token(x_api_key: str | None = Header(default=None)):
-    """Fail closed for private API routes unless a valid API token is configured."""
-    if not APP_API_TOKEN:
+def _session_signature(payload: str) -> str:
+    return hmac.new(
+        APP_SESSION_SECRET.encode("utf-8"), payload.encode("ascii"), hashlib.sha256
+    ).hexdigest()
+
+
+def create_session_token(now: int | None = None) -> str:
+    """Create a short-lived signed browser session for the single configured user."""
+    if len(APP_SESSION_SECRET) < 32:
+        raise RuntimeError("APP_SESSION_SECRET must contain at least 32 characters")
+    issued_at = int(time.time()) if now is None else int(now)
+    payload = json.dumps(
+        {"sub": MEMORY_PROFILE_ID, "iat": issued_at, "exp": issued_at + SESSION_TTL_SECONDS,
+         "nonce": secrets.token_urlsafe(16)},
+        separators=(",", ":"), sort_keys=True,
+    ).encode("utf-8")
+    encoded = base64.urlsafe_b64encode(payload).rstrip(b"=").decode("ascii")
+    return encoded + "." + _session_signature(encoded)
+
+
+def verify_session_token(token: str | None, now: int | None = None) -> bool:
+    """Cryptographic validation only; the API additionally requires issuance."""
+    if not isinstance(token, str) or not 1 <= len(token) <= 2048 or len(APP_SESSION_SECRET) < 32:
+        return False
+    try:
+        encoded, signature = token.split(".", 1)
+        if not hmac.compare_digest(signature, _session_signature(encoded)):
+            return False
+        padded = encoded + "=" * (-len(encoded) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")))
+        current = int(time.time()) if now is None else int(now)
+        return (
+            isinstance(payload, dict)
+            and payload.get("sub") == MEMORY_PROFILE_ID
+            and type(payload.get("exp")) is int
+            and type(payload.get("iat")) is int
+            and payload["exp"] - payload["iat"] == SESSION_TTL_SECONDS
+            and payload["exp"] > current
+            and payload["iat"] <= current + 60
+            and isinstance(payload.get("nonce"), str)
+            and 1 <= len(payload["nonce"]) <= 64
+        )
+    except (ValueError, TypeError, json.JSONDecodeError, UnicodeError):
+        return False
+
+
+def _session_store():
+    return open_session_store(SESSION_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, AGENT_DB_PATH)
+
+
+def _session_unavailable():
+    return HTTPException(status_code=503, detail="Browser session storage is unavailable")
+
+
+def _safe_compare(a, b):
+    if not isinstance(a, str) or not isinstance(b, str):
+        return False
+    try:
+        return hmac.compare_digest(a.encode("utf-8"), b.encode("utf-8"))
+    except UnicodeError:
+        return False
+
+
+def require_api_token(
+    x_api_key: str | None = Header(default=None),
+    k01_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+):
+    """Accept an independent legacy token or a verified, currently issued cookie."""
+    if APP_API_TOKEN and _safe_compare(x_api_key, APP_API_TOKEN):
+        return
+    now = int(time.time())
+    if verify_session_token(k01_session, now):
+        try:
+            if _session_store().is_active(k01_session, now):
+                return
+        except (OSError, sqlite3.Error, ValueError):
+            raise _session_unavailable() from None
+    if not APP_API_TOKEN and (
+        not K01_LOGIN_PASSWORD or len(APP_SESSION_SECRET) < 32
+    ):
+        raise HTTPException(status_code=503, detail="API authentication is not configured")
+    raise HTTPException(status_code=401, detail="Invalid or missing API credentials")
+
+
+@app.get("/auth/session", dependencies=[Depends(require_api_token)])
+def read_browser_session():
+    """Confirm that the browser has a valid authenticated session."""
+    return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
+
+
+def _login_retry_after(client_key: str, now: float | None = None) -> int:
+    """Return remaining lockout seconds, or zero when another attempt is allowed."""
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        if len(attempts) >= LOGIN_MAX_FAILURES:
+            return max(1, int(LOGIN_ATTEMPT_WINDOW_SECONDS - (current - attempts[0])))
+        return 0
+
+
+def _record_login_failure(client_key: str, now: float | None = None) -> None:
+    current = time.monotonic() if now is None else now
+    with _login_attempts_lock:
+        attempts = _login_attempts[client_key]
+        while attempts and current - attempts[0] >= LOGIN_ATTEMPT_WINDOW_SECONDS:
+            attempts.popleft()
+        attempts.append(current)
+        # Bound memory use if a large number of distinct clients hit the login route.
+        if len(_login_attempts) > 10000:
+            expired_before = current - LOGIN_ATTEMPT_WINDOW_SECONDS
+            for key in list(_login_attempts):
+                if not _login_attempts[key] or _login_attempts[key][-1] < expired_before:
+                    _login_attempts.pop(key, None)
+
+
+def _clear_login_failures(client_key: str) -> None:
+    with _login_attempts_lock:
+        _login_attempts.pop(client_key, None)
+
+
+@app.post("/auth/session")
+def create_browser_session(request: SessionLoginRequest, response: Response, http_request: Request):
+    """Exchange the configured single-user password for a short-lived HttpOnly cookie."""
+    if (
+        not K01_LOGIN_PASSWORD
+        or len(K01_LOGIN_PASSWORD) < 16
+        or len(APP_SESSION_SECRET) < 32
+    ):
         raise HTTPException(
             status_code=503,
-            detail="API authentication is not configured",
+            detail="Browser session authentication requires a password of at least 16 characters and a 32+ character session secret",
         )
-
-    if not x_api_key or not hmac.compare_digest(x_api_key, APP_API_TOKEN):
+    client_key = http_request.client.host if http_request.client else "unknown"
+    retry_after = _login_retry_after(client_key)
+    if retry_after:
         raise HTTPException(
-            status_code=401,
-            detail="Invalid or missing API key",
+            status_code=429,
+            detail="Too many login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
         )
+    if not _safe_compare(request.password, K01_LOGIN_PASSWORD):
+        _record_login_failure(client_key)
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    now = int(time.time())
+    token = create_session_token(now)
+    try:
+        _session_store().register(token, now + SESSION_TTL_SECONDS, now)
+    except (OSError, sqlite3.Error, ValueError):
+        raise _session_unavailable() from None
+    _clear_login_failures(client_key)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SECONDS,
+        httponly=True,
+        secure=True,
+        samesite="strict",
+        path="/",
+    )
+    return {"status": "authenticated", "expires_in": SESSION_TTL_SECONDS}
+
+
+@app.delete("/auth/session")
+def delete_browser_session(
+    response: Response,
+    k01_session: str | None = Cookie(default=None, alias=SESSION_COOKIE_NAME),
+):
+    now = int(time.time())
+    if verify_session_token(k01_session, now):
+        try:
+            _session_store().revoke(k01_session, now)
+        except (OSError, sqlite3.Error, ValueError):
+            raise _session_unavailable() from None
+    response.delete_cookie(
+        key=SESSION_COOKIE_NAME, path="/", httponly=True, secure=True, samesite="strict"
+    )
+    return {"status": "signed_out"}
 
 
 # ---------- MEMORY CONTEXT ----------
@@ -207,20 +430,9 @@ def chat(request: ChatRequest):
     ]
 
     sqlite_items = get_memory_store().list_items(MEMORY_PROFILE_ID, include_shared=False)
-    sqlite_memory = {
-        item["item_key"] or item["id"]: {
-            "type": item["item_type"],
-            "title": item["title"],
-            "content": item["content"],
-            "updated_at": item["updated_at"],
-        }
-        for item in sqlite_items
-    }
-    # SQLite Memory Engine 2 is authoritative for chat context. Legacy JSON
-    # remains available through the legacy CRUD routes until explicit migration.
-    legacy_memory = get_all_memory()
-    combined_memory = {**legacy_memory, **sqlite_memory}
-    memory_context = build_memory_context(combined_memory)
+    sqlite_memory = select_chat_memory(sqlite_items, request.message)
+    # SQLite is the sole runtime memory store. Legacy JSON is import-only.
+    memory_context = build_memory_context(sqlite_memory)
     if memory_context:
         messages.append({
             "role": "system",
@@ -240,108 +452,67 @@ def chat(request: ChatRequest):
         "content": request.message,
     })
 
-    payload = {
-        "model": AI_MODEL,
-        "messages": messages,
-        "temperature": 0.7,
-    }
-
-    url = AI_BASE_URL.rstrip("/") + "/chat/completions"
-
-    data = json.dumps(payload).encode("utf-8")
-
-    req = urllib.request.Request(
-        url,
-        data=data,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {AI_API_KEY}",
-        },
-        method="POST",
-    )
-
     try:
-        with urllib.request.urlopen(req, timeout=60) as response:
-            result = json.loads(response.read().decode("utf-8"))
+        provider = OpenAICompatibleProvider(AI_BASE_URL, AI_API_KEY, AI_MODEL)
+        answer = provider.complete(messages)
+    except ProviderError as error:
+        raise HTTPException(status_code=error.status_code, detail=str(error)) from None
 
-        answer = result["choices"][0]["message"]["content"]
-
-        if not isinstance(answer, str):
-            raise ValueError("Unexpected AI response format")
-
-        return {
-            "assistant": "Ksyusha K-01",
-            "answer": answer,
-            "model": AI_MODEL,
-            "status": "success",
-        }
-
-    except urllib.error.HTTPError as error:
-        raise HTTPException(
-            status_code=502,
-            detail=f"AI provider returned HTTP {error.code}"
-        )
-
-    except urllib.error.URLError:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not connect to AI provider"
-        )
-
-    except (KeyError, IndexError, ValueError, json.JSONDecodeError):
-        raise HTTPException(
-            status_code=502,
-            detail="Invalid response from AI provider"
-        )
+    return {
+        "assistant": "Ksyusha K-01",
+        "answer": answer,
+        "model": AI_MODEL,
+        "status": "success",
+    }
 
 
 # ---------- MEMORY: CREATE ----------
 
 @app.post("/memory", dependencies=[Depends(require_api_token)])
 def create_memory(request: MemoryRequest):
-    return add_memory(request.key, request.value)
+    try:
+        item_id = get_memory_store().upsert_legacy_item(
+            MEMORY_PROFILE_ID, request.key, request.value
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    return {"status": "saved", "key": request.key, "id": item_id}
 
 
 # ---------- MEMORY: READ ONE ----------
 
 @app.get("/memory/{key}", dependencies=[Depends(require_api_token)])
 def read_memory(key: str):
-    value = get_memory(key)
-
-    if value is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Memory not found"
-        )
-
-    return {
-        "key": key,
-        "value": value,
-    }
+    item = get_memory_store().get_active_item_by_key(MEMORY_PROFILE_ID, key)
+    if item is None:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"key": key, "value": item["content"]}
 
 
 # ---------- MEMORY: READ ALL ----------
 
 @app.get("/memory", dependencies=[Depends(require_api_token)])
 def list_memory():
-    return get_all_memory()
+    items = get_memory_store().list_items(
+        MEMORY_PROFILE_ID, include_shared=False, status="active"
+    )
+    return {
+        item["item_key"]: item["content"]
+        for item in items
+        if item["item_key"] is not None
+    }
 
 
 # ---------- MEMORY: DELETE ----------
 
 @app.delete("/memory/{key}", dependencies=[Depends(require_api_token)])
 def remove_memory(key: str):
-
-    if not delete_memory(key):
-        raise HTTPException(
-            status_code=404,
-            detail="Memory not found"
-        )
-
-    return {
-        "status": "deleted",
-        "key": key,
-    }
+    archived = get_memory_store().archive_active_item_by_key(
+        MEMORY_PROFILE_ID, key, changed_by=MEMORY_PROFILE_ID
+    )
+    if not archived:
+        raise HTTPException(status_code=404, detail="Memory not found")
+    return {"status": "deleted", "key": key}
 
 
 # ---------- MEMORY ENGINE 2.0 API (Sergio profile only) ----------
@@ -368,7 +539,62 @@ def list_memory_v2(include_archived: bool = False):
     )
 
 
-@app.post("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
+MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024
+
+
+class MemoryEditRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0, le=MAX_EDIT_REVISION)
+    title: str = Field(min_length=1, max_length=500)
+    # The complete JSON text, rather than a JS-decoded object, preserves
+    # large integer values and exact textual representation across an edit.
+    content_json: str
+
+
+@app.get("/v2/memory/items/{item_id}/edit", dependencies=[Depends(require_api_token)])
+def read_memory_edit(item_id: str):
+    try:
+        return Response(content=ranked_json_bytes(
+            get_memory_store().get_editable_item(item_id, MEMORY_PROFILE_ID)), media_type="application/json")
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Memory item not found") from None
+    except MemoryEditConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+def apply_memory_edit(item_id: str, edit: MemoryEditRequest):
+    try:
+        result = get_memory_store().edit_owned_item(
+            item_id, MEMORY_PROFILE_ID, expected_revision=edit.expected_revision,
+            title=edit.title, content_json=edit.content_json,
+        )
+        return Response(content=ranked_json_bytes(result), media_type="application/json")
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Memory item not found") from None
+    except MemoryEditConflict as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid memory edit request") from None
+
+
+@app.patch("/v2/memory/items/{item_id}/edit", dependencies=[Depends(require_api_token)],
+           openapi_extra={"requestBody": {"required": True, "content": {
+               "application/json": {"schema": MemoryEditRequest.model_json_schema()}}}})
+async def edit_memory_http(item_id: str, request: Request):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_MEMORY_EDIT_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="Memory edit request too large")
+        body.extend(chunk)
+    try:
+        edit = MemoryEditRequest.model_validate(strict_json_loads(bytes(body)))
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid memory edit request") from None
+    return await run_in_threadpool(apply_memory_edit, item_id, edit)
+
+
 def create_memory_suggestion(request: MemorySuggestionRequest):
     try:
         suggestion_id = get_memory_store().create_suggestion(
@@ -379,6 +605,28 @@ def create_memory_suggestion(request: MemorySuggestionRequest):
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
     return {"status": "pending_approval", "id": suggestion_id}
+
+async def read_suggestion_json(request: Request, model: type[BaseModel], byte_limit: int):
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > byte_limit:
+            raise HTTPException(status_code=413, detail="Suggestion request too large")
+        body.extend(chunk)
+    try:
+        return model.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid suggestion request") from None
+
+
+@app.post("/v2/memory/suggestions", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": MemorySuggestionRequest.model_json_schema()}}}})
+async def create_memory_suggestion_http(request: Request):
+    suggestion = await read_suggestion_json(request, MemorySuggestionRequest, 64*1024)
+    return await run_in_threadpool(create_memory_suggestion, suggestion)
+
 
 
 @app.get("/v2/memory/search", dependencies=[Depends(require_api_token)])
@@ -391,12 +639,84 @@ def search_memory_v2(q: str, limit: int = 20):
         raise HTTPException(status_code=422, detail=str(error)) from error
 
 
+# Bound expensive ephemeral-index construction across both HTTP methods in
+# this process. This gate does not replace a reverse-proxy rate limit and
+# cannot prevent requests waiting for an ASGI thread-pool slot.
+MAX_CONCURRENT_RANKED_SEARCHES = 2
+RANKED_RETRY_AFTER_SECONDS = 2
+_ranked_search_slots = threading.BoundedSemaphore(MAX_CONCURRENT_RANKED_SEARCHES)
+
+
+def ranked_search_memory_v2(q: str, limit: int = 20):
+    if not _ranked_search_slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=503, detail="Ranked search temporarily busy",
+            headers={"Retry-After": str(RANKED_RETRY_AFTER_SECONDS), "Cache-Control": "no-store"},
+        )
+    try:
+        return get_memory_store().ranked_search_items(
+            MEMORY_PROFILE_ID, q, include_shared=False, limit=limit,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    finally:
+        _ranked_search_slots.release()
+
+
+@app.get("/v2/memory/search/ranked", dependencies=[Depends(require_api_token)])
+def ranked_search_memory_http(q: str, limit: int = 20):
+    result = ranked_search_memory_v2(q, limit)
+    return Response(content=ranked_json_bytes(result), media_type="application/json")
+
+
+MAX_RANKED_REQUEST_BYTES = 8192
+
+
+class RankedMemorySearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    q: str = Field(max_length=MAX_QUERY_CHARS)
+    limit: int = Field(default=20, ge=1, le=100)
+
+
+@app.post(
+    "/v2/memory/search/ranked", dependencies=[Depends(require_api_token)],
+    openapi_extra={"requestBody": {"required": True, "content": {
+        "application/json": {"schema": RankedMemorySearchRequest.model_json_schema()},
+    }}},
+)
+async def ranked_search_memory_private(request: Request):
+    """Read-only search with text in a bounded JSON body, not the access-log URL."""
+    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    # Read only after authorization; bound actual streamed bytes even without
+    # a Content-Length header. Do not echo the private body in validation errors.
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_RANKED_REQUEST_BYTES:
+            raise HTTPException(status_code=413, detail="Ranked search request too large")
+        body.extend(chunk)
+    try:
+        search = RankedMemorySearchRequest.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(status_code=422, detail="Invalid ranked search request") from None
+    # Reuse the GET semantics and offload SQLite/FTS work from the async loop.
+    return await run_in_threadpool(ranked_search_memory_http, search.q, search.limit)
+
+
 @app.get("/v2/memory/suggestions", dependencies=[Depends(require_api_token)])
 def list_memory_suggestions(status: Literal["pending", "approved", "rejected"] = "pending"):
     return get_memory_store().list_suggestions(MEMORY_PROFILE_ID, status=status)
 
 
-@app.post("/v2/memory/suggestions/{suggestion_id}/decision", dependencies=[Depends(require_api_token)])
+@app.get("/v2/memory/suggestions/review", dependencies=[Depends(require_api_token)])
+def review_memory_suggestions(limit: int = 20):
+    try:
+        result = get_memory_store().review_suggestions(MEMORY_PROFILE_ID, limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+    return Response(content=ranked_json_bytes(result), media_type="application/json")
+
+
 def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecision):
     try:
         item_id = get_memory_store().decide_suggestion(
@@ -410,3 +730,98 @@ def decide_memory_suggestion(suggestion_id: str, decision: MemorySuggestionDecis
         "status": "approved" if decision.approve else "rejected",
         "memory_item_id": item_id,
     }
+
+
+@app.post("/v2/memory/suggestions/{suggestion_id}/decision", dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody": {"required": True, "content": {
+              "application/json": {"schema": MemorySuggestionDecision.model_json_schema()}}}})
+async def decide_memory_suggestion_http(suggestion_id: str, request: Request):
+    decision = await read_suggestion_json(request, MemorySuggestionDecision, 1024)
+    return await run_in_threadpool(decide_memory_suggestion, suggestion_id, decision)
+
+
+# ---------- AGENT / TOOLS: explicit owner-authorized, read-only tasks ----------
+
+class AgentTaskRequest(BaseModel):
+    tool: str = Field(min_length=1, max_length=80)
+    arguments: dict = Field(default_factory=dict)
+    due_at: str | None = Field(default=None, max_length=64)
+
+
+class AgentInterruptionRequest(BaseModel):
+    expected_started_at: str = Field(min_length=1, max_length=64)
+    confirm_worker_stopped: StrictBool
+
+
+def get_agent_store():
+    try:
+        return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH)
+    except ValueError:
+        raise HTTPException(status_code=503, detail="Invalid AGENT storage configuration") from None
+
+
+@app.get("/agent/tools", dependencies=[Depends(require_api_token)])
+def list_agent_tools():
+    return owner_registry().catalog()
+
+
+@app.post("/agent/tasks", dependencies=[Depends(require_api_token)])
+def schedule_agent_task(request: AgentTaskRequest):
+    try:
+        # Validate before initializing local storage for an invalid request.
+        owner_registry().validate(request.tool, request.arguments)
+        return get_agent_store().schedule(request.tool, request.arguments, request.due_at)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.get("/agent/tasks", dependencies=[Depends(require_api_token)])
+def list_agent_tasks(limit: int = 50):
+    try:
+        return get_agent_store().list(limit)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+@app.post("/agent/tasks/run-one", dependencies=[Depends(require_api_token)])
+def run_one_agent_task():
+    task = get_agent_store().run_one(owner_registry())
+    return task if task else {"status": "idle"}
+
+
+@app.delete("/agent/tasks/{task_id}", dependencies=[Depends(require_api_token)])
+def cancel_agent_task(task_id: str):
+    try:
+        return get_agent_store().cancel(task_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Task not found") from None
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+@app.post("/agent/tasks/{task_id}/resolve-interrupted", dependencies=[Depends(require_api_token)])
+def resolve_interrupted_agent_task(task_id: str, request: AgentInterruptionRequest):
+    if request.confirm_worker_stopped is not True:
+        raise HTTPException(status_code=422, detail="Confirm that the original worker has stopped")
+    try:
+        return get_agent_store().resolve_interrupted(
+            task_id, request.expected_started_at, confirm_worker_stopped=request.confirm_worker_stopped,
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Task not found") from None
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+# ---------- VOICE: capability only; no provider or upload endpoint enabled ----------
+
+@app.get("/voice/capabilities", dependencies=[Depends(require_api_token)])
+def voice_capabilities():
+    return VoiceService().capabilities()
+
+
+# Serve the mobile PWA from the same origin so its HttpOnly session cookie
+# and relative API requests stay on one HTTPS origin.
+APP_STATIC_DIR = Path(__file__).resolve().parent.parent / "app"
+if APP_STATIC_DIR.is_dir():
+    app.mount("/app", StaticFiles(directory=APP_STATIC_DIR, html=True), name="app")

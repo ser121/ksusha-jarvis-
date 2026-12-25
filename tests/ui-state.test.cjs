@@ -1,0 +1,374 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const path = require("node:path");
+const ui = require("../app/ui-state.js");
+const recorder = require("../app/voice-recorder.js");
+const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
+
+test("memory folders filter only active real items, including Cyrillic", () => {
+  const records = [
+    {id:"1",status:"active",item_type:"project",title:"Ксюша",content:"Система K-01"},
+    {id:"2",status:"active",item_type:"fact",title:"Факт",content:"Тест"},
+    {id:"3",status:"archived",item_type:"project",title:"Ксюша",content:"Старое"},
+  ];
+  assert.deepEqual(ui.memoryItems(records, "projects", "КСЮША система").map(x=>x.id), ["1"]);
+  assert.deepEqual(ui.memoryItems(records, null, "тест").map(x=>x.id), ["2"]);
+  assert.equal(ui.memoryItems(records).length, 2);
+});
+
+test("logout aborts old requests and invalidates their generation", () => {
+  const gate = new ui.SessionGate();
+  const first = gate.start(), snap = gate.snapshot();
+  assert.equal(gate.valid(first), true);
+  gate.end();
+  assert.equal(snap.signal.aborted, true);
+  const second = gate.start();
+  assert.equal(gate.valid(first), false);
+  assert.equal(gate.valid(second), true);
+});
+
+test("service worker never handles private APIs and preserves other app caches", async () => {
+  const handlers = {}, deleted = [];
+  const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
+    clients:{claim(){}}, skipWaiting(){}};
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","unrelated-cache"],
+    delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
+  vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
+  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
+    ["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
+    ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
+    let intercepted = false;
+    handlers.fetch({request:{method,url},respondWith:()=>{intercepted=true;}});
+    assert.equal(intercepted,false);
+  }
+  let response;
+  handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
+  assert.equal(await response,"static");
+  let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6"]);
+});
+
+class Element {
+  constructor() {this.handlers={};this.children=[];this.dataset={};this.hidden=false;this.disabled=false;this.value="";this.textContent="";this.style={};this.classList={toggle(){}};}
+  addEventListener(type,fn){this.handlers[type]=fn;}
+  querySelector(sel){return this.sub?.[sel] || (this.sub={...this.sub,[sel]:new Element()})[sel];}
+  append(...children){this.children.push(...children);}
+  replaceChildren(...children){this.children=children;}
+  scrollIntoView(){}
+  setAttribute(){}
+  removeAttribute(name){delete this[name];}
+  pause(){}
+}
+function browserFixture({memoryError=false,extraMemory=[]}={}){
+  const elements = new Map([...source("index.html").matchAll(/id="([^"]+)"/g)].map(m=>["#"+m[1],new Element()]));
+  for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
+  const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
+  const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], timers=new Map();
+  let timerId=0;
+  const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
+  const fakeClearTimeout=id=>timers.delete(id);
+  const document={querySelector:s=>{if(!elements.has(s))throw new Error("missing "+s);return elements.get(s);},
+    querySelectorAll:s=>s===".branch"?folders:s===".branch small"?folders.map(e=>e.querySelector("small")):nav,
+    createElement:()=>new Element(),addEventListener:(n,fn)=>documentEvents[n]=fn};
+  let pendingChat, queued=false;
+  const response=(data,status=200)=>({ok:status<300,status,json:async()=>data});
+  const fetch=async (url,options={})=>{
+    requests.push({url,options});
+    if (url==="/auth/session") return response({status:"authenticated"});
+    if (url==="/health") return response({status:"healthy",ai_configured:false});
+    if (url==="/voice/capabilities") return response({transcription:false,synthesis:false});
+    if (url==="/v2/memory") {
+      if(memoryError) return response({detail:"unavailable"},500);
+      return response([{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"},...extraMemory]);
+    }
+    if (url==="/v2/memory/search/ranked" && options.method==="POST") return new Promise((resolve,reject)=>{
+      searches.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
+    if (url==="/v2/memory/suggestions/review?limit=20") return new Promise((resolve,reject)=>{
+      reviews.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
+    if (url.startsWith("/v2/memory/suggestions/") && url.endsWith("/decision") && options.method==="POST") return new Promise((resolve,reject)=>{
+      decisions.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
+    if (url==="/agent/tasks") {
+      if(options.method==="POST"){queued=true;return response({id:"task",status:"queued"});}
+      return response(queued?[{id:"task",tool:"clock.now",status:"queued",result:null}]:[]);
+    }
+    if (url==="/chat") return new Promise(resolve=>{pendingChat=()=>resolve(response({answer:"Старый приватный ответ"}));});
+    throw new Error("unexpected "+url);
+  };
+  const window={K01UI:ui,K01VoiceRecorder:recorder,isSecureContext:false,URL,
+    addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
+  vm.runInNewContext(source("app.js"), {window,document,navigator:{},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
+  return {elements,folders,nav,windowEvents,requests,searches,reviews,decisions,
+    flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
+    resolveChat:()=>pendingChat()};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+test("authenticated PWA loads actual memory and task queue; ignores late private chat after logout", async () => {
+  const f=browserFixture();
+  assert.equal(f.requests.length,0);
+  await f.windowEvents.load(); await tick();
+  f.nav[2].handlers.click(); await tick();
+  assert.equal(f.elements.get("#memoryCount").textContent,"1 активных записей");
+  f.folders[1].handlers.click();
+  const row=f.elements.get("#folderItems").children[0];
+  assert.equal(row.children[0].textContent,"Синтетический проект");
+  f.nav[3].handlers.click(); await tick();
+  f.elements.get("#agentAdd").handlers.click(); await tick(); await tick();
+  assert.equal(f.elements.get("#agentTaskList").children[0].children[1].textContent,"В очереди");
+  f.nav[1].handlers.click();
+  f.elements.get("#messageInput").value="Секретное синтетическое сообщение";
+  const send=f.elements.get("#chatForm").handlers.submit({preventDefault(){}});
+  await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.elements.get("#folderItems").children.length,0);
+  assert.equal(f.elements.get("#agentTaskList").children.length,0);
+  f.resolveChat(); await send;
+  assert.equal(f.elements.get("#messages").children.length,1);
+  assert.ok(f.requests.every(request=>request.options.cache==="no-store"));
+});
+
+
+const ranked = (title, overrides={})=>({
+  items:[{id:"server",status:"active",item_type:"fact",title,content:"Synthetic ranked result"}],
+  engine:"fts5",indexed_count:3,active_total:7,truncated:true,...overrides
+});
+async function openMemory(f){
+  await f.windowEvents.load(); await tick();
+  f.nav[2].handlers.click(); await tick();
+}
+function typeSearch(f, value){
+  const search=f.elements.get("#memorySearch");
+  search.value=value; search.handlers.input();
+}
+const searchStatus=f=>f.elements.get("#memorySearchStatus").textContent;
+const resultRows=f=>f.elements.get("#folderItems").children;
+test("PWA debounces private POST Cyrillic query and preserves server relevance and truncation", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"ё"); typeSearch(f,"ёж & проект");
+  assert.equal(f.searches.length,0);
+  assert.match(searchStatus(f),/Поиск на сервере/);
+  f.flushTimers(); await tick();
+  assert.equal(f.searches.length,1);
+  const request=f.searches[0], parsed=new URL(request.url,"https://k01.example");
+  assert.equal(parsed.search,"");
+  assert.equal(request.url,"/v2/memory/search/ranked");
+  assert.equal(request.options.method,"POST");
+  assert.equal(request.options.headers["Content-Type"],"application/json");
+  assert.deepEqual(JSON.parse(request.options.body),{q:"ёж & проект",limit:20});
+  assert.equal(request.options.credentials,"same-origin");
+  assert.equal(request.options.cache,"no-store");
+  request.resolve(ranked("Сервера результат"));
+  await tick(); await tick();
+  assert.equal(resultRows(f)[0].children[0].textContent,"Сервера результат");
+  assert.match(searchStatus(f),/FTS5.*3 из 7.*ограничен/);
+});
+test("stale search response and stale 401 cannot replace new results or end session", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  typeSearch(f,"new"); f.flushTimers(); await tick();
+  assert.equal(f.searches[0].options.signal.aborted,true);
+  f.searches[1].resolve(ranked("Новый")); await tick(); await tick();
+  f.searches[0].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(resultRows(f)[0].children[0].textContent,"Новый");
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+});
+test("search fallback is explicitly labelled and uses loaded rows only", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"синтетический"); f.flushTimers(); await tick();
+  f.searches[0].resolve({detail:"not found"},404); await tick(); await tick();
+  assert.match(searchStatus(f),/Локальный поиск только по загруженным/);
+  assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
+  assert.equal(f.requests.filter(r=>r.url.includes("/search/ranked")).length,1);
+  assert.ok(f.requests.every(r=>!r.url.includes("синтетический")&&!r.url.includes("?q=")));
+  typeSearch(f,"invalid"); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"invalid"},422); await tick(); await tick();
+  assert.match(searchStatus(f),/Уточни/);
+  assert.equal(resultRows(f).length,0);
+  const failed=browserFixture({memoryError:true}); await openMemory(failed);
+  typeSearch(failed,"fixture"); failed.flushTimers(); await tick();
+  failed.searches[0].reject(new Error("network")); await tick(); await tick();
+  assert.match(searchStatus(failed),/Нет загруженной памяти/);
+  assert.equal(resultRows(failed).length,0);
+});
+test("clear, view change, logout and pagehide cancel search and clear private results", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  f.elements.get("#folderBack").handlers.click();
+  assert.equal(f.searches[0].options.signal.aborted,true);
+  f.searches[0].resolve(ranked("Старое")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  typeSearch(f,"leave"); f.flushTimers(); await tick();
+  f.nav[1].handlers.click();
+  assert.equal(f.searches[1].options.signal.aborted,true);
+  f.searches[1].resolve(ranked("Устарело")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  f.nav[2].handlers.click(); await tick();
+  typeSearch(f,"logout"); f.flushTimers(); await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.searches[2].options.signal.aborted,true);
+  f.searches[2].resolve(ranked("Частное")); await tick(); await tick();
+  assert.equal(resultRows(f).length,0);
+  assert.equal(searchStatus(f),"");
+  const h=browserFixture(); await openMemory(h);
+  typeSearch(h,"pagehide"); h.flushTimers(); await tick();
+  h.windowEvents.pagehide();
+  assert.equal(h.searches[0].options.signal.aborted,true);
+  h.searches[0].resolve(ranked("Частное")); await tick(); await tick();
+  assert.equal(resultRows(h).length,0);
+});
+test("current unauthorized ranked request signs out, malformed response falls back", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].resolve({items:[],engine:"malformed"}); await tick(); await tick();
+  assert.match(searchStatus(f),/Локальный поиск/);
+  typeSearch(f,"new"); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(f.elements.get("#mainApp").hidden,true);
+  assert.equal(resultRows(f).length,0);
+});
+
+
+test("fallback excludes expired and invalid dates; forbidden search displays no snapshot", async()=>{
+  const item={status:"active",item_type:"project",content:"fixture"};
+  const f=browserFixture({extraMemory:[
+    {...item,id:"expired",title:"Истекло",valid_until:"2000-01-01T00:00:00Z"},
+    {...item,id:"bad",title:"Невалидно",valid_until:"not-a-date"}
+  ]});
+  await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].reject(new Error("network")); await tick(); await tick();
+  assert.equal(resultRows(f).length,1);
+  assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
+  typeSearch(f,"fixture "); f.flushTimers(); await tick();
+  f.searches[1].resolve({detail:"forbidden"},403); await tick(); await tick();
+  assert.match(searchStatus(f),/Нет доступа/); assert.equal(resultRows(f).length,0);
+});
+
+test("ranked PWA distinguishes response omission from corpus truncation and old format", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].resolve(ranked("result",{items:[],truncated:true,corpus_truncated:false,response_truncated:true}));
+  await tick(); await tick();
+  assert.match(searchStatus(f),/Объём ответа ограничен/);
+  assert.doesNotMatch(searchStatus(f),/Корпус поиска ограничен/);
+  assert.match(resultRows(f)[0].textContent,/ограничения ответа/);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  f.searches[1].resolve(ranked("old server"));
+  await tick(); await tick();
+  assert.match(searchStatus(f),/Корпус поиска ограничен/);
+  assert.doesNotMatch(searchStatus(f),/Объём ответа ограничен/);
+});
+
+const pendingSuggestion = (id="fixture-id", content="Полная синтетическая запись") => ({
+  id,status:"pending",title:"Предложение",item_type:"fact",source_type:"conversation",source_ref:"fixture-source",
+  item_key:"fixture",confidence:0.8,created_at:"2026-12-25T00:00:00Z",content
+});
+const reviewPayload = (items=[],overrides={})=>({items,total_pending:items.length,omitted_oversized:0,omitted_invalid:0,truncated:false,...overrides});
+const reviewRows=f=>f.elements.get("#reviewItems").children;
+const reviewStatus=f=>f.elements.get("#reviewStatus").textContent;
+const reviewActions=f=>reviewRows(f)[0].children[3].children;
+async function openedReview(f) {
+  await openMemory(f); f.elements.get("#reviewOpen").handlers.click(); await tick();
+}
+async function resolveReview(f,payload,index=f.reviews.length-1) {
+  f.reviews[index].resolve(payload); await tick(); await tick();
+}
+test("pending review shows full provenance/content, requires exact explicit confirmation, refreshes memory", async()=>{
+  const f=browserFixture();
+  await openedReview(f);
+  assert.equal(f.reviews.length,1); assert.equal(f.decisions.length,0);
+  assert.equal(f.reviews[0].options.cache,"no-store");
+  const content="Приватный синтетический текст <img onerror=ignored>"+"x".repeat(3000);
+  await resolveReview(f,reviewPayload([pendingSuggestion("fixture-id",content)],{total_pending:3,omitted_oversized:1,omitted_invalid:1,truncated:true}));
+  assert.match(reviewStatus(f),/1 из 3.*Список неполный.*Слишком большие.*Неразбираемые/);
+  const row=reviewRows(f)[0];
+  assert.equal(row.children[2].textContent,content);
+  assert.match(row.children[1].textContent,/fixture-source/);
+  const select=reviewActions(f)[0].handlers.click;
+  select();
+  assert.equal(f.decisions.length,0);
+  const cancel=reviewActions(f)[2].handlers.click;
+  cancel(); assert.equal(f.decisions.length,0);
+  select(); // detached button cannot choose again
+  assert.equal(reviewActions(f)[0].textContent,"Одобрить");
+  reviewActions(f)[0].handlers.click();
+  const confirm=reviewActions(f)[1].handlers.click;
+  confirm(); confirm(); await tick();
+  assert.equal(f.decisions.length,1);
+  assert.equal(f.decisions[0].url,"/v2/memory/suggestions/fixture-id/decision");
+  assert.deepEqual(JSON.parse(f.decisions[0].options.body),{approve:true});
+  assert.equal(f.decisions[0].options.cache,"no-store");
+  assert.equal(reviewRows(f).length,0);
+  f.decisions[0].resolve({status:"approved",memory_item_id:"created"}); await tick(); await tick();
+  assert.equal(f.reviews.length,2);
+  assert.equal(f.requests.filter(x=>x.url==="/v2/memory").length,2);
+  await resolveReview(f,reviewPayload());
+  assert.match(reviewStatus(f),/Одобрено сервером/);
+  assert.equal(reviewRows(f)[0].textContent,"Нет ожидающих предложений.");
+});
+test("reject conflict refreshes without retry, unknown network result remains explicit", async()=>{
+  const f=browserFixture(); await openedReview(f);
+  await resolveReview(f,reviewPayload([pendingSuggestion()]));
+  reviewActions(f)[1].handlers.click(); reviewActions(f)[1].handlers.click(); await tick();
+  assert.deepEqual(JSON.parse(f.decisions[0].options.body),{approve:false});
+  f.decisions[0].resolve({detail:"conflict"},409); await tick(); await tick();
+  assert.equal(f.decisions.length,1); assert.equal(f.reviews.length,2);
+  await resolveReview(f,reviewPayload([pendingSuggestion()]));
+  assert.match(reviewStatus(f),/изменилось или уже рассмотрено/);
+  // A new explicit decision is allowed only after the new review returns.
+  reviewActions(f)[1].handlers.click(); reviewActions(f)[1].handlers.click(); await tick();
+  f.decisions[1].reject(new Error("network")); await tick(); await tick();
+  assert.equal(f.decisions.length,2); assert.equal(f.reviews.length,3);
+  await resolveReview(f,reviewPayload());
+  assert.match(reviewStatus(f),/не подтвердил результат.*повторно не отправляю/);
+});
+test("review refuses malformed lists and does not mistake omitted suggestions for empty memory", async()=>{
+  const f=browserFixture(); await openedReview(f);
+  await resolveReview(f,reviewPayload([],{total_pending:2,omitted_oversized:2,truncated:true}));
+  assert.match(reviewStatus(f),/0 из 2.*Список неполный/);
+  assert.match(reviewRows(f)[0].textContent,/Нет предложений, доступных/);
+  f.elements.get("#reviewRefresh").handlers.click(); await tick();
+  await resolveReview(f,reviewPayload([{...pendingSuggestion(),status:"approved"}]));
+  assert.match(reviewStatus(f),/Не удалось получить/);
+  assert.equal(reviewRows(f).length,0);
+  assert.equal(f.decisions.length,0);
+});
+test("stale review response, stale confirmation and decision response cannot cross view/session boundary", async()=>{
+  const f=browserFixture(); await openedReview(f);
+  f.elements.get("#reviewClose").handlers.click();
+  assert.equal(f.reviews[0].options.signal.aborted,true);
+  f.elements.get("#reviewOpen").handlers.click(); await tick();
+  f.reviews[0].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+  await resolveReview(f,reviewPayload([pendingSuggestion()]));
+  reviewActions(f)[0].handlers.click();
+  const stale=reviewActions(f)[1].handlers.click;
+  f.nav[1].handlers.click(); stale(); await tick();
+  assert.equal(f.decisions.length,0); assert.equal(reviewRows(f).length,0);
+  f.nav[2].handlers.click(); await tick(); f.elements.get("#reviewOpen").handlers.click(); await tick();
+  await resolveReview(f,reviewPayload([pendingSuggestion("other")]));
+  reviewActions(f)[0].handlers.click(); reviewActions(f)[1].handlers.click(); await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.decisions[0].options.signal.aborted,true);
+  f.decisions[0].resolve({status:"approved",memory_item_id:"created"}); await tick(); await tick();
+  assert.equal(reviewRows(f).length,0); assert.equal(reviewStatus(f),"");
+  assert.equal(f.reviews.length,3);
+});
+test("pagehide clears review and current 401 signs out without mutation", async()=>{
+  const f=browserFixture(); await openedReview(f);
+  await resolveReview(f,reviewPayload([pendingSuggestion()]));
+  f.windowEvents.pagehide();
+  assert.equal(reviewRows(f).length,0);
+  assert.equal(f.elements.get("#reviewPanel").hidden,true);
+  const h=browserFixture(); await openedReview(h);
+  h.reviews[0].resolve({detail:"expired"},401); await tick(); await tick();
+  assert.equal(h.elements.get("#mainApp").hidden,true);
+  assert.equal(reviewRows(h).length,0);
+  assert.equal(h.decisions.length,0);
+});

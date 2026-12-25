@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070c16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="K-01">
+  <meta name="description" content="K-01 — личная цифровая система">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>K-01 · Ксюша</title>
+</head>
+<body>
+  <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
+  <main class="app" id="mainApp" hidden>
+    <header class="topbar">
+      <a class="brand" href="#home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></a>
+      <div class="top-actions"><span class="system-state"><i></i> SERVER</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
+    </header>
+
+    <section class="status-strip" aria-live="polite">
+      <span class="status-light"></span><span><b>Интерфейс активен</b><small id="connectionText">Проверка защищённой сессии</small></span><span class="status-right">AUTH</span>
+    </section>
+
+    <section class="view active" id="homeView" aria-labelledby="homeTitle">
+      <div class="hero">
+        <div class="hero-copy"><p class="eyebrow">PERSONAL INTELLIGENCE SYSTEM</p><h1 id="homeTitle">Доброе утро.<br><em>Я на связи.</em></h1><p class="muted">Единый центр управления K-01.</p></div>
+        <div class="avatar-orb" aria-label="Символ ядра K-01"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-symbol">K<span>01</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
+      </div>
+      <div class="section-heading"><span>СИСТЕМА</span><span class="muted">Состояние компонентов</span></div>
+      <div class="status-grid">
+        <article class="status-card"><span class="card-icon">◈</span><b>Ядро</b><small id="coreDetail">Проверка API</small><em id="coreState" class="state-warn">Не проверено</em></article>
+        <article class="status-card"><span class="card-icon">◎</span><b>Память</b><small id="memoryDetail">Открой раздел памяти</small><em id="memoryState" class="state-warn">Не проверено</em></article>
+        <article class="status-card"><span class="card-icon">◉</span><b>Голос</b><small id="voiceDetail">Проверка возможностей</small><em id="voiceState" class="state-muted">Не проверено</em></article>
+      </div>
+      <div class="section-heading"><span>БЫСТРЫЙ ДОСТУП</span><span class="muted">Выбери раздел</span></div>
+      <div class="quick-grid">
+        <button class="quick-card" data-view="chat"><span>⌁</span><b>Диалог</b><small>Общение с K-01</small></button>
+        <button class="quick-card" data-view="memory"><span>✧</span><b>Ядро памяти</b><small>Ветви и записи</small></button>
+        <button class="quick-card" data-view="work"><span>▤</span><b>Рабочая станция</b><small>Проекты и задачи</small></button>
+        <button class="quick-card" data-view="more"><span>⚙</span><b>Управление</b><small>Настройки системы</small></button>
+      </div>
+      <div class="notice"><b>Следующий рубеж</b><p>Состояние компонентов показывается по ответам API. Подключение реального голосового сервиса и отдельное развёртывание требуют согласования.</p></div>
+    </section>
+
+    <section class="view" id="chatView" aria-labelledby="chatTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle">Диалог</h1><p class="muted">Канал общения K-01</p></div>
+      <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
+      <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
+      <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
+      <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
+      <section class="control-panel" aria-label="Локальный голосовой модуль">
+        <h2>Голосовая запись</h2><p id="voiceNotice" class="muted" role="status">Локальная запись. Распознавание и озвучивание сервером не включены.</p>
+        <div class="control-row"><button id="voiceStart" type="button">Записать</button><button id="voiceStop" type="button" disabled>Стоп</button><button id="voiceDiscard" type="button" disabled>Удалить</button></div>
+        <audio id="voicePreview" controls preload="none" hidden></audio>
+        <p id="voiceStatus" class="muted" role="status"></p><small class="muted">До 30 секунд. Запись не отправляется и удаляется при выходе из раздела.</small>
+      </section>
+    </section>
+
+    <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">NEURAL MEMORY MAP</p><h1 id="memoryTitle">Ядро памяти</h1><p class="muted">Навигация по знаниям и связанным записям</p></div>
+      <div class="memory-visual">
+        <div class="memory-web" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="memory-core"><span>K-01</span><small>MEMORY CORE</small></div>
+      </div>
+      <label class="search-box"><span>⌕</span><input id="memorySearch" type="search" maxlength="256" placeholder="Найти запись в памяти..." autocomplete="off"></label>
+      <div class="section-heading"><span>ВЕТВИ ПАМЯТИ</span><span class="muted" id="memoryCount">Не загружено</span></div>
+      <div class="memory-branches" id="memoryBranches">
+        <button class="branch" data-folder="people"><span class="branch-icon">♙</span><span><b>Сведения и люди</b><small>Факты и личные сведения</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="projects"><span class="branch-icon">▣</span><span><b>Проекты</b><small>K-01, разработки, идеи</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="tasks"><span class="branch-icon">☷</span><span><b>Задачи и планы</b><small>Текущие и завершённые</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="ideas"><span class="branch-icon">✧</span><span><b>Решения</b><small>Принятые решения</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="knowledge"><span class="branch-icon">⌘</span><span><b>Предпочтения</b><small>Привычки и настройки</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="notes"><span class="branch-icon">▤</span><span><b>Разговоры и события</b><small>Эпизоды и заметки</small></span><span class="chevron">›</span></button>
+      </div>
+      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div></div>
+      <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
+      <div class="control-row"><button id="reviewOpen" type="button" aria-controls="reviewPanel" aria-expanded="false">Проверить предложения памяти</button></div>
+      <section id="reviewPanel" class="control-panel" aria-labelledby="reviewTitle" hidden>
+        <h2 id="reviewTitle">Ожидают подтверждения</h2>
+        <p class="muted">Предложения не становятся частью памяти без твоего решения. Закрытие раздела не отменяет уже отправленное решение; при повторном открытии список обновится.</p>
+        <div class="control-row"><button id="reviewRefresh" type="button">Обновить список</button><button id="reviewClose" type="button">Закрыть</button></div>
+        <p id="reviewStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="reviewItems" class="task-list"></div>
+      </section>
+      <p class="notice compact"><b>Важно</b><br>Показываются активные записи авторизованного профиля. Карта группирует их по типам, а не представляет искусственно созданные папки.</p>
+    </section>
+
+    <section class="view" id="workView" aria-labelledby="workTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
+      <div class="work-card"><div><p class="eyebrow">ACTIVE PROJECT</p><h2>K-01 · Джарвис</h2><p class="muted">Собственное ядро личного ассистента</p></div><span class="project-mark">K·01</span></div>
+      <div class="section-heading"><span>ОЧЕРЕДЬ AGENT</span><span class="muted" id="agentStatus" role="status">Не загружено</span></div>
+      <div class="control-panel">
+        <p class="muted">Безопасные локальные задачи. Добавление и запуск выполняются только по твоему действию.</p>
+        <div class="control-row"><button id="agentAdd" type="button">Задача: время</button><button id="agentRun" type="button">Выполнить одну</button><button id="agentRefresh" type="button">Обновить</button></div>
+        <div id="agentTaskList" class="task-list" aria-live="polite"></div>
+      </div>
+      <div class="notice"><b>Безопасность</b><p>Постоянный фоновый runner не включён. Этот интерфейс не запускает SSH-команды, покупки или внешние действия.</p></div>
+    </section>
+
+    <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
+      <div class="settings-list"><article><b>Подключение сервера</b><small>Статус проверяется на главной · требуется HTTPS</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>Просмотр через защищённый SQLite API; резервирование отдельно</small></article><article><b>Голос и устройства</b><small>Локальная запись; реальные провайдеры не включены</small></article><article><b>Журнал действий</b><small>Очередь AGENT доступна на рабочей станции</small></article></div>
+      <div class="notice"><b>Безопасность</b><p>Никогда не вводи AI_API_KEY или APP_API_TOKEN в приложение. Клиент работает через короткоживущую пользовательскую сессию.</p></div>
+      <button class="logout-button" id="logoutButton" type="button">Выйти из K-01</button>
+    </section>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" data-view="home" type="button"><span>⌂</span>Главная</button>
+      <button class="nav-item" data-view="chat" type="button"><span>⌁</span>Диалог</button>
+      <button class="nav-item" data-view="memory" type="button"><span>✧</span>Память</button>
+      <button class="nav-item" data-view="work" type="button"><span>▤</span>Работа</button>
+      <button class="nav-item" data-view="more" type="button"><span>•••</span>Ещё</button>
+    </nav>
+  </main>
+  <script src="./ui-state.js" defer></script>
+  <script src="./voice-recorder.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

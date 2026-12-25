@@ -1,0 +1,56 @@
+# K-01 — матрица автоматических проверок
+
+## Локальный запуск
+
+Из корня репозитория в изолированном окружении Python 3.12+ и Node.js
+20+ (реальные ключи и данные не нужны):
+
+```bash
+python -m pip install --require-hashes --only-binary=:all: -r requirements.lock.txt
+python -m compileall -q backend memory agent voice tests scripts
+python -m unittest discover -s tests -v
+for file in app/*.js; do node --check "$file"; done
+node --test tests/*.test.cjs
+python -c "from backend.main import app; print(app.title)"
+```
+
+Команда с lockfile рассчитана на Python 3.12/Linux x86_64 (CI и Docker).
+Для другого окружения можно использовать requirements.txt при локальной
+разработке; оно не является закреплённой production-конфигурацией.
+
+Тесты не должны использовать production URL, реальные файлы памяти,
+SSH, платные модели или голосовые сервисы. HTTP-тесты запускают
+одноразовые процессы uvicorn на loopback и временные базы, а модель
+имитируется локальным HTTP-сервером с синтетическим ответом.
+Доступ к внешним источникам не требуется, кроме первоначальной
+установки зависимостей.
+
+## Покрытие
+
+| Направление | Автоматическая проверка |
+|---|---|
+| SECURITY | Токен/сессии, флаги cookies, отзыв токена и повторное использование после logout, rate limit, приватные HTTP-маршруты, no-store, запрет redirect с токеном |
+| MEMORY | SQLite, профили, строгий boolean, owner ACL и гонки решения предложения, bounded pending review, owner edit CAS revision и транзакционный rollback, чужие/архивные/unsafe записи, strict bounded JSON, точный JSON-текст, проверка snapshot/backup, подтверждения/версии/архив, миграция с backup, поиск по-русски, FTS5/Unicode fallback и пределы индексирования, паритет GET/POST, границы JSON и отсутствие текста POST в обычном access log, общий GET/POST лимит и release на ошибках, 256 KiB wire budget, Unicode/escaping и сохранность backup, копии/восстановление/дубликаты, конкурентная блокировка и актуальность контекста |
+| CORE | Конфигурация адреса, вызов локального совместимого API, malformed/oversize/HTTP ошибки, тайм-аут, безопасный контекст |
+| AGENT | Очередь, due time, транзакционный захват, отмена, explicit interrupted CAS, гонки finish/resolve, поздний результат, HTTP auth, статус ошибок, закрытый каталог, отдельные файлы, переносимый backup/restore очереди |
+| VOICE | Выключенные провайдеры, предварительная проверка контейнера, mock MediaRecorder, явное разрешение/отмена/лимиты |
+| INTERFACE | Группировка/ранжированный поиск, debounce, ограничения корпуса и локальный fallback, fake DOM/fetch, двухшаговое решение pending review, 409 и неопределённость, отмена и поздние ответы, 401/403/422, logout, очистка состояния и запрет private API cache |
+| RELEASE | Скрипт отказывает вне GitHub-hosted runner; контейнерный smoke, review/decision/точная ревизия, ranked POST, оба read-only инструмента, пересоздание с постоянным тестовым томом, экспорт/reload и SHA-256; отдельный regression запускает тот же smoke до/после локального рестарта |
+
+`K-01 CI` проверяет синтаксис Python и JS, unit/integration suite, импорт
+приложения. PyYAML BaseLoader в suite проверяет разбор всех workflow YAML и строковые run-команды; обнаруживает незаключённое :all: перед пробелом. GitHub token ограничен `contents: read`, checkout не
+сохраняет учётные данные. `K-01 release candidate (no deployment)`
+добавляет сборку и smoke внутри одноразового runner без SSH,
+VPS-секретов или публикации образа.
+
+## Отдельная эксплуатационная проверка (не покрыта CI)
+
+- Точный состав, конфигурация и состояние действующего VPS.
+- Реальная миграция и перенос полного пользовательского контекста;
+  защищённые резервные копии MEMORY, AGENT и отдельной истории чата.
+- Подключение выбранной реальной модели и голосового сервиса.
+- HTTPS, прокси, shared rate limiting, браузер реального iPhone,
+  восстановление/откат под нагрузкой.
+
+Для этих действий нужна отдельная согласованная процедура; зелёный CI
+не означает готовность работы на VPS.

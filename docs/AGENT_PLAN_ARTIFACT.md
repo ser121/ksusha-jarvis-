@@ -62,3 +62,30 @@ is `python -m agent.plan_artifact export --expect-digest <reviewed-sha256> < pla
 Both browser and local export use the same canonical envelope. No
 provider, external tools, automatic activation, working VPS or purchase
 is involved.
+
+
+## Synthetic release smoke
+
+From the repository root, run
+`python scripts/agent_plan_artifact_release_smoke.py`. The standalone
+smoke can also be supplied as a read-only script to an isolated
+candidate image whose working directory contains the application modules.
+It invokes the actual CLI subprocesses with a whitelist-only environment
+and stdin fixtures containing Cyrillic and emoji; compares the output to
+independent fixed canonical hashes; checks exact metadata, tamper and
+bounds refusal; and checks nonexistent and existing synthetic store paths
+remain unchanged. This test neither runs a worker nor contacts a provider.
+A passing result is not proof of actual staging, physical iPhone operation,
+or production readiness.
+
+Invalid or missing CLI arguments return the fixed code
+`invalid_cli_arguments` without echoing caller-supplied values, paths or
+private text. Ambiguous abbreviated options are refused. This does not
+remove private draft contents from intentional export/unpack stdout or from
+a caller's own shell history; handle them privately.
+
+For format11 isolated smoke, pipe committed script into image Python with
+`--synthetic-only`; it uses a private temporary directory explicitly under
+`/tmp`, a fixed synthetic plan/digest and whitelisted child environment.
+Invalid CLI arguments produce a fixed local refusal without echoing paths,
+private values or unsupported flag text. No queue is created or opened.

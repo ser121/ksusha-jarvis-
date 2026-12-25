@@ -268,3 +268,15 @@ snapshot, не гарантия следующего вызова. Перед р
 Число попыток не денежная квота и не разрешение на передачу данных.
 Только synthetic tests, до реального теста нужен отдельный чек-лист
 [CORE_RUSSIA.md](CORE_RUSSIA.md).
+
+The standalone `scripts/core_readiness_release_smoke.py` accepts only
+`--synthetic-only` and can be streamed to Python stdin in a nonroot,
+read-only, network-none candidate container with a private temporary directory.
+It checks actual owner-authenticated loopback HTTP, no-store, exact redacted
+readiness fields, default no-file behavior, exhausted ledger observation,
+configured alias refusal, and nonmutating UTC-day rollover. Server child
+environments contain only synthetic settings; attempted urllib provider
+transport terminates the child. No real provider credentials, connectivity,
+account billing, or monetary ceiling are tested. The smoke neither reserves
+attempts through HTTP nor resets a selected ledger; the exhausted fixtures
+are staged explicitly in private temporary paths before observation.

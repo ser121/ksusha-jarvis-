@@ -349,3 +349,25 @@ Unit/loopback suite отдельно подтверждает failure и явн�
 (не завершённый tool attempt), format6 restore и scope. Исторический format9
 принимается только с его прежним checkset. Это не automatic notification,
 OS push, действующая служба или разрешение на deployment.
+
+## Artifact manifest format 11 — owner CORE readiness + reviewed plan artifact
+
+Все format1–10 exact gates сохранены. Два новых отдельных одноразовых
+контейнера UID10001, network-none, read-only root, private limited tmpfs,
+без host ports, volumes, provider/production settings и capabilities.
+Оба stdin smoke требуют `--synthetic-only` и не принимают пользовательские
+пути. `core_readiness_release_smoke.py` запускает локальный owner HTTP API:
+проверяет auth/no-store, default-off без файлов, выбранный synthetic ledger
+исчерпан, раздельные consent flags, отсутствие сетевого provider transport,
+отказ алиаса в generic503 без приватных деталей, UTC next-day projection
+без изменения fingerprint. Новый check `core_owner_readiness_read_only_default_off_rollover`.
+`agent_plan_artifact_release_smoke.py` выполняет фактический CLI subprocess
+export→verify→unpack точного синтетического canonical ASCII артефакта
+с Unicode, независимым digest/байтовым fixture, отрицательными проверками
+изменения/пересчитанного digest/лишних аргументов/пути/размера, фиксированными
+ошибками без echo, неизменным sentinel и отсутствием очереди. Новый check
+`agent_reviewed_plan_artifact_stdin_exact_digest_no_queue`.
+Верификатор поддерживает точные исторические наборы 1–10 и новый 11;
+format 10 и 11 не взаимозаменяемы. Рублёвого лимита, реального AI-провайдера,
+создания плана в рабочем хранилище, автозапуска, deployment, iPhone или
+доставки OS notifications эти гейты не подтверждают.

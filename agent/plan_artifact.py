@@ -88,8 +88,16 @@ def unpack_artifact(raw, *, expected_digest):
     return draft
 
 
+class _ArtifactArgumentParser(argparse.ArgumentParser):
+    # argparse's default diagnostics interpolate invalid caller-supplied
+    # arguments (which may be private text or a host path).
+    def error(self, message):
+        self.exit(2,"Plan artifact refused: invalid_cli_arguments\n")
+
+
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=_ArtifactArgumentParser(prog="python -m agent.plan_artifact",
+                                   description=__doc__,allow_abbrev=False)
     parser.add_argument("action",choices=("export","verify","unpack"))
     parser.add_argument("--expect-digest",required=True,
                         help="independently reviewed SHA-256 (not read from artifact)")

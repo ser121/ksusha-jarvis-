@@ -28,6 +28,8 @@ cleanup() {
     d rm -f "$name-plan" >/dev/null 2>&1 || true
     d rm -f "$name-budget" >/dev/null 2>&1 || true
     d rm -f "$name-plan-api" >/dev/null 2>&1 || true
+    d rm -f "$name-core-readiness" >/dev/null 2>&1 || true
+    d rm -f "$name-plan-artifact" >/dev/null 2>&1 || true
     d volume rm "$volume" >/dev/null 2>&1 || true
     rm -rf -- "$scratch"
 }
@@ -307,6 +309,17 @@ d run --rm -i --name "$name-plan-api" --network none --read-only --user 10001 \
     --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
     --entrypoint python "$image" - --synthetic-only < scripts/agent_plan_runtime_api_release_smoke.py
 
+# Explicit owner read-only CORE metadata and canonical plan artifact transport.
+# Each gate uses its own nonroot, network-none, read-only isolated context.
+d run --rm -i --name "$name-core-readiness" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/core_readiness_release_smoke.py
+d run --rm -i --name "$name-plan-artifact" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/agent_plan_artifact_release_smoke.py
+
 mkdir "$export_dir"
 image_id="$(d image inspect --format '{{.Id}}' "$image")"
 platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
@@ -323,7 +336,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 10,
+    "format_version": 11,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -345,7 +358,9 @@ manifest = {
                "agent_v4_offline_plan_ledger_staging_and_restore",
                "agent_v5_staged_runtime_activation_execution_restore", "core_durable_attempt_budget_across_processes",
                "agent_v5_staged_owner_http_isolated_confirmed_run_one",
-               "agent_v5_staged_owner_terminal_report_stable_no_replay"],
+               "agent_v5_staged_owner_terminal_report_stable_no_replay",
+               "core_owner_readiness_read_only_default_off_rollover",
+               "agent_reviewed_plan_artifact_stdin_exact_digest_no_queue"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

@@ -97,9 +97,11 @@ class PlanArtifactTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);sentinel=root/"synthetic-existing.db";sentinel.write_bytes(b"untouched")
             missing=root/"not-created.db"
-            env={**os.environ,"AGENT_DB_PATH":str(sentinel),"MEMORY_DB_PATH":str(sentinel),
-                 "SESSION_DB_PATH":str(missing),"AGENT_PLAN_RUNTIME_PATH":str(missing),
-                 "AI_REMOTE_DURABLE_BUDGET_PATH":str(missing),"AI_API_KEY":"synthetic-not-used"}
+            env={"PATH":os.defpath,"HOME":str(root),"TMPDIR":str(root),"LANG":"C.UTF-8",
+                 "PYTHONDONTWRITEBYTECODE":"1","AGENT_DB_PATH":str(sentinel),"MEMORY_DB_PATH":str(sentinel),
+                 "MEMORY_LEGACY_JSON_PATH":str(missing),"SESSION_DB_PATH":str(missing),
+                 "AGENT_PLAN_RUNTIME_PATH":str(missing),"AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH":str(missing),
+                 "AI_REMOTE_DURABLE_BUDGET_PATH":str(missing)}
             def cli(action,raw,digest=DIGEST,*extra):
                 return subprocess.run([sys.executable,"-m","agent.plan_artifact",action,"--expect-digest",digest,*extra],
                                       input=raw,env=env,capture_output=True,timeout=10)
@@ -118,6 +120,14 @@ class PlanArtifactTests(unittest.TestCase):
                 self.assertNotEqual(bad.returncode,0)
                 self.assertEqual(bad.stdout,b"")
                 self.assertNotIn(QUERY.encode(),bad.stderr)
+            for bad in (cli(str(sentinel),self.raw),cli("verify",self.raw,DIGEST,str(sentinel)),
+                        cli("verify",self.raw,DIGEST,"--private="+QUERY),
+                        subprocess.run([sys.executable,"-m","agent.plan_artifact","verify","--expect",DIGEST],
+                                       input=self.raw,env=env,capture_output=True,timeout=10),
+                        subprocess.run([sys.executable,"-m","agent.plan_artifact","verify"],
+                                       input=self.raw,env=env,capture_output=True,timeout=10)):
+                self.assertEqual((bad.returncode,bad.stdout,bad.stderr),
+                                 (2,b"",b"Plan artifact refused: invalid_cli_arguments\n"))
             self.assertEqual(sentinel.read_bytes(),b"untouched")
             self.assertFalse(missing.exists())
             self.assertEqual(set(root.iterdir()),{sentinel})

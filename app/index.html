@@ -30,14 +30,17 @@
         <div class="avatar-orb" aria-label="Символ ядра K-01"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-symbol">K<span>01</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
       </div>
       <div id="avatarHomeMount">
-        <section id="avatarStage" class="avatar-stage control-panel" aria-labelledby="avatarStageTitle" data-room="neutral" data-state="idle">
+        <section id="avatarStage" class="avatar-stage control-panel" aria-labelledby="avatarStageTitle" data-room="neutral" data-state="idle" data-model="cube">
           <div class="avatar-stage-head"><div><p class="eyebrow">AVATAR · PROTOTYPE</p><h2 id="avatarStageTitle">Ксюша · тестовая сцена</h2></div><span id="avatarStageStatus" class="avatar-stage-state" role="status" aria-live="polite">Ожидание</span></div>
           <div id="avatarTouch" class="avatar-touch" aria-label="Нейтральный тестовый куб. Вращение пальцем и масштабирование двумя пальцами">
             <div class="room-lines" aria-hidden="true"></div>
-            <div class="avatar-perspective" aria-hidden="true"><div id="avatarCube" class="avatar-cube">
+            <div id="avatarCubePanel" class="avatar-perspective" aria-hidden="true"><div id="avatarCube" class="avatar-cube">
               <span class="cube-front">K·01</span><span class="cube-back">TEST</span><span class="cube-left">01</span><span class="cube-right">K</span><span class="cube-top"></span><span class="cube-bottom"></span>
             </div></div>
+            <canvas id="avatarGlbCanvas" aria-label="Нейтральный объёмный GLB-манекен" hidden></canvas>
           </div>
+          <div class="control-row" role="group" aria-label="Тестовый аватар"><button id="avatarGlbMode" type="button" aria-pressed="false">3D-манекен</button><button id="avatarCubeMode" type="button" aria-pressed="true">Экономичный куб</button></div>
+          <p id="avatarModelStatus" class="muted" role="status">Нейтральный CSS-куб · без WebGL</p>
           <p class="muted" id="avatarCameraStatus">Поворот 0° · Масштаб 100%</p>
           <div class="control-row avatar-controls" aria-label="Управление камерой">
             <button id="avatarLeft" type="button" aria-label="Повернуть влево">↶</button><button id="avatarRight" type="button" aria-label="Повернуть вправо">↷</button>
@@ -45,7 +48,7 @@
           </div>
           <div class="control-row"><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Остановить звук</button></div>
           <p id="avatarExitNotice" class="muted" hidden>Выход из режима очищает локальную запись и озвучивание. Уже отправленный запрос отменить нельзя.</p>
-          <p class="muted">CSS 3D-геометрия для проверки камеры и интерфейса. Это не внешность Ксюши и не GLB-рендерер. Ничего не загружается из сети.</p>
+          <p class="muted">Нейтральная тестовая геометрия для камеры: CSS-куб или локальный GLB-манекен. Это не утверждённая внешность Ксюши. Риг, мимика и синхронизация губ ещё не подключены.</p>
         </section>
       </div>
       <div class="section-heading"><span>СИСТЕМА</span><span class="muted">Состояние компонентов</span></div>
@@ -244,6 +247,8 @@
   <script src="./voice-output.js" defer></script>
   <script src="./memory-edit.js" defer></script>
   <script src="./avatar-stage.js" defer></script>
+  <script src="./avatar-fixture.js" defer></script>
+  <script src="./avatar-glb.js" defer></script>
   <script src="./neural-map.js" defer></script>
   <script src="./neural-volume.js" defer></script>
   <script src="./folder-browser.js" defer></script>

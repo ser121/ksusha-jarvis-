@@ -8,6 +8,7 @@ const recorder = require("../app/voice-recorder.js");
 const pcm = require("../app/voice-pcm.js");
 const turnPreview = require("../app/voice-turn-preview.js");
 const output = require("../app/voice-output.js");
+const localSpeech = require("../app/voice-local-speech.js");
 const edit = require("../app/memory-edit.js");
 const avatarStage = require("../app/avatar-stage.js");
 const avatarGLB=require("../app/avatar-glb.js");
@@ -55,7 +56,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -69,7 +70,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39"]);
 });
 
 class Element {
@@ -84,7 +85,7 @@ class Element {
   removeAttribute(name){delete this[name];}
   pause(){}
 }
-function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null,tts=false,answer="Старый приватный ответ",agentOverride=null}={}){
+function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null,tts=false,answer="Старый приватный ответ",agentOverride=null,speechSynthesis=null,Utterance=null}={}){
   const elements = new Map([...source("index.html").matchAll(/id="([^"]+)"/g)].map(m=>["#"+m[1],new Element()]));
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
@@ -159,8 +160,8 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
-    MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+    MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,speechSynthesis,SpeechSynthesisUtterance:Utterance,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
   return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,edits,links,revoked,
@@ -931,4 +932,19 @@ test("keyboard and brand navigation move to the active section heading without b
  assert.equal(f.elements.get("#workView").hidden,true);assert.equal(f.elements.get("#homeTitle").focused.preventScroll,true);
  f.nav[4].handlers.click({detail:1});assert.equal(f.elements.get("#moreView").hidden,false);
  assert.equal(f.elements.get("#moreTitle").focused,undefined);
+});
+
+
+test("explicit device-reported local TTS has no provider request, cancels on edit or section change and hide",async()=>{
+  const local={voiceURI:"synthetic/local",name:"Тестовый",lang:"ru-RU",localService:true},remote={voiceURI:"remote",name:"Remote",lang:"ru-RU",localService:false};
+  const spoken=[];let cancels=0;
+  const f=browserFixture({speechSynthesis:{getVoices:()=>[local,remote],speak:u=>spoken.push(u),cancel:()=>cancels++},Utterance:class{constructor(text){this.text=text;}}});
+  const e=id=>f.elements.get("#"+id);await f.windowEvents.load();await tick();f.nav[1].handlers.click();e("speechOpen").handlers.click();
+  e("speechText").value="Тест";e("speechText").handlers.input();assert.equal(e("localSpeechSpeak").disabled,true);
+  const before=f.requests.length;e("localSpeechInspect").handlers.click();assert.equal(e("localSpeechVoice").children.length,2);assert.equal(spoken.length,0);
+  e("localSpeechVoice").value="0";e("localSpeechVoice").handlers.change();assert.equal(spoken.length,0);assert.equal(e("localSpeechSpeak").disabled,false);
+  e("localSpeechSpeak").handlers.click();assert.equal(spoken.length,1);assert.equal(spoken[0].voice,local);assert.equal(f.requests.length,before);
+  e("speechText").value="Другой";e("speechText").handlers.input();assert.equal(cancels,1);
+  e("localSpeechSpeak").handlers.click();f.document.hidden=true;f.documentEvents.visibilitychange();assert.equal(cancels,2);assert.equal(e("speechText").value,"");
+  assert.equal(e("speechPanel").hidden,true);assert.equal(f.syntheses.length,0);
 });

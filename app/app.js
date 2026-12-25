@@ -30,6 +30,33 @@ let speechCapabilities = null, sttController = null, turnPreview=null;
 const speechPanel = $("#speechPanel"), speechText = $("#speechText"), speechStatus = $("#speechStatus");
 const speechSend = $("#speechSend"), speechPreview = $("#speechPreview");
 let ttsController = null, speechUrl = null, avatarPlayback=false;
+const localSpeechVoice=$("#localSpeechVoice"),localSpeechInspect=$("#localSpeechInspect"),localSpeechSpeak=$("#localSpeechSpeak"),localSpeechStop=$("#localSpeechStop");
+const localSpeechActive=()=>gate.active&&currentView==="chat"&&!document.hidden&&!speechPanel.hidden;
+const localSpeech=new window.K01LocalSpeech.LocalSpeech({synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
+  active:localSpeechActive,onStatus:text=>$("#localSpeechStatus").textContent=text,onChange:()=>refreshLocalSpeech()});
+function refreshLocalSpeech(){
+  localSpeechInspect.disabled=!localSpeechActive()||!!localSpeech.current;
+  localSpeechVoice.disabled=!localSpeechActive()||!localSpeech.rows.length||!!localSpeech.current;
+  localSpeechSpeak.disabled=!localSpeech.canSpeak(speechText.value)||!!ttsController;
+  localSpeechStop.disabled=!localSpeech.current;
+}
+function clearLocalSpeech(){
+  localSpeech.reset();localSpeechVoice.replaceChildren();const option=document.createElement("option");option.textContent="Выбрать голос";option.value="";localSpeechVoice.append(option);localSpeechVoice.value="";refreshLocalSpeech();
+}
+localSpeechInspect.addEventListener("click",()=>{
+  if(!localSpeechActive()||localSpeech.current)return;
+  const rows=localSpeech.inspect();localSpeechVoice.replaceChildren();
+  const option=document.createElement("option");option.textContent="Выбрать голос";option.value="";localSpeechVoice.append(option);
+  rows.forEach((row,index)=>{const entry=document.createElement("option");entry.value=String(index);entry.textContent=row.name+" ("+row.lang+")";localSpeechVoice.append(entry);});
+  localSpeechVoice.value="";refreshLocalSpeech();
+});
+localSpeechVoice.addEventListener("change",()=>localSpeech.choose(/^\d{1,3}$/.test(localSpeechVoice.value)?Number(localSpeechVoice.value):-1));
+localSpeechSpeak.addEventListener("click",()=>{
+  if(!localSpeech.canSpeak(speechText.value)||ttsController)return;
+  clearSpeechAudio();preview.pause();localSpeech.speak(speechText.value);
+});
+localSpeechStop.addEventListener("click",()=>localSpeech.stop());
+$("#speechOpen").addEventListener("click",()=>selectSpeech("",gate.snapshot().epoch));
 function canSynthesize() {
   const c = speechCapabilities;
   return !!(c && c.synthesis === true && c.synthesis_external === true && c.locale === "ru-RU" &&
@@ -40,7 +67,7 @@ function speechTextValid() {
   return text && [...text].length <= 500 && !/[\uD800-\uDFFF]/u.test(text);
 }
 function refreshSpeechButton() {
-  speechSend.disabled = !(gate.active && !speechPanel.hidden && canSynthesize() && speechTextValid() && !ttsController);
+  speechSend.disabled = !(gate.active && !speechPanel.hidden && canSynthesize() && speechTextValid() && !ttsController);refreshLocalSpeech();
 }
 function clearSpeechAudio() {
   ttsController?.abort(); ttsController = null;
@@ -49,7 +76,7 @@ function clearSpeechAudio() {
   speechUrl = null; avatarPlayback=false; syncAvatarStage();
 }
 function clearSynthesis() {
-  clearSpeechAudio();
+  clearSpeechAudio();clearLocalSpeech();
   speechText.value = ""; speechStatus.textContent = ""; speechPanel.hidden = true;
   refreshSpeechButton();
 }
@@ -61,7 +88,7 @@ function selectSpeech(text,epoch) {
   speechPanel.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
 function updateSpeechText() {
-  clearSpeechAudio();
+  localSpeech.stop();clearSpeechAudio();
   const count = [...speechText.value.trim()].length;
   speechStatus.textContent = !canSynthesize() ? "Серверное озвучивание недоступно." :
     !speechTextValid() ? "Для озвучивания нужен текст до 500 символов ("+count+")." :
@@ -73,7 +100,7 @@ $("#speechClose").addEventListener("click", clearSynthesis);
 speechSend.addEventListener("click", async () => {
   if (!gate.active || currentView !== "chat" || document.hidden || speechPanel.hidden ||
       !canSynthesize() || !speechTextValid() || ttsController) return;
-  clearSpeechAudio();
+  localSpeech.stop();clearSpeechAudio();
   const text = speechText.value.trim(), {epoch} = gate.snapshot();
   const body = JSON.stringify({text,confirm_external:true});
   if (new Blob([body]).size > 8192) {speechStatus.textContent = "Текст слишком большой."; return;}
@@ -100,6 +127,7 @@ speechSend.addEventListener("click", async () => {
     if (ttsController === controller) {ttsController = null; refreshSpeechButton(); syncAvatarStage();}
   }
 });
+preview.addEventListener("playing",()=>localSpeech.stop());
 const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
 function canTranscribe() {
   const c = speechCapabilities;
@@ -140,10 +168,10 @@ turnPreview=new window.K01VoiceTurnPreview.TurnPreview({
   current:()=>voice.state==="ready"&&!!voice.blob&&!sttController&&typeof OfflineContext==="function"&&window.K01VoicePCM?{blob:voice.blob,generation:voice.generation,epoch:gate.snapshot().epoch}:null,
   valid:s=>gate.valid(s.epoch)&&voice.state==="ready"&&voice.generation===s.generation&&voice.blob===s.blob&&!sttController,
   convert:(blob,signal)=>window.K01VoicePCM.convertRecording(blob,OfflineContext,signal),
-  stopPlayback:()=>{for(const media of [preview,speechPreview]){if(!media.hidden){media.pause();try{media.currentTime=0;}catch(_){}}}avatarPlayback=false;syncAvatarStage();},
+  stopPlayback:()=>{localSpeech.stop();for(const media of [preview,speechPreview]){if(!media.hidden){media.pause();try{media.currentTime=0;}catch(_){}}}avatarPlayback=false;syncAvatarStage();},
   onBusy:refreshVoiceButtons
 });
-voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") void voice.start(); });
+voiceStart.addEventListener("click", () => { if (gate.active && currentView === "chat") {localSpeech.stop();void voice.start();} });
 voiceStop.addEventListener("click", () => voice.stop());
 voiceDiscard.addEventListener("click", () => voice.reset());
 voiceTranscribe.addEventListener("click", async () => {
@@ -197,7 +225,7 @@ window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
-    resetNeuralCamera();closeAvatarMode();voice.reset();
+    clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
     coreReadinessPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
@@ -311,7 +339,7 @@ function showView(name) {
   if (!views.includes(name)) return;
   if(name!=="chat"&&avatarImmersive)closeAvatarMode();
   avatarCamera.clearPointers();
-  if (name !== "chat") voice.reset();
+  if (name !== "chat") {clearSynthesis();voice.reset();}
   if (currentView === "memory" && name !== "memory") {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
@@ -1256,7 +1284,7 @@ $("#avatarStopSpeech").addEventListener("click",()=>{
   }
 });
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&avatarImmersive){event.preventDefault();exitAvatarMode();}});
-speechPreview.addEventListener("playing",()=>{avatarPlayback=!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false;syncAvatarStage();});
+speechPreview.addEventListener("playing",()=>{localSpeech.stop();avatarPlayback=!!speechUrl&&!speechPreview.hidden&&speechPreview.paused===false;syncAvatarStage();});
 for(const event of ["play","pause","ended","error","emptied","waiting","stalled","seeking"])
   speechPreview.addEventListener(event,()=>{avatarPlayback=false;syncAvatarStage();});
 avatarTouch.addEventListener("pointerdown",event=>{

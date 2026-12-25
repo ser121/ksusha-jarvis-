@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070c16">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="K-01">
+  <meta name="description" content="K-01 — личная цифровая система">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./styles.css">
+  <title>K-01 · Ксюша</title>
+</head>
+<body>
+  <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
+  <main class="app" id="mainApp" data-graphics="economy" hidden>
+    <header class="topbar">
+      <button class="brand" id="brandHome" type="button" data-view="home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></button>
+      <div class="top-actions"><span class="system-state"><i></i> SERVER</span><button class="icon-button" id="installButton" type="button" aria-label="Установить приложение" hidden>＋</button></div>
+    </header>
+
+    <section class="status-strip" aria-live="polite">
+      <span class="status-light"></span><span><b>Интерфейс активен</b><small id="connectionText">Проверка защищённой сессии</small></span><span class="status-right">AUTH</span>
+    </section>
+
+    <section class="view active" id="homeView" aria-labelledby="homeTitle">
+      <div class="hero">
+        <div class="hero-copy"><p class="eyebrow">PERSONAL INTELLIGENCE SYSTEM</p><h1 id="homeTitle" tabindex="-1">Доброе утро.<br><em>Я на связи.</em></h1><p class="muted">Единый центр управления K-01.</p></div>
+        <div class="avatar-orb" aria-label="Символ ядра K-01"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="core-symbol">K<span>01</span></div><i class="node n1"></i><i class="node n2"></i><i class="node n3"></i></div>
+      </div>
+      <div id="avatarHomeMount">
+        <section id="avatarStage" class="avatar-stage control-panel" aria-labelledby="avatarStageTitle" data-room="neutral" data-state="idle" data-model="cube">
+          <div class="avatar-stage-head"><div><p class="eyebrow">AVATAR · PROTOTYPE</p><h2 id="avatarStageTitle">Ксюша · тестовая сцена</h2></div><span id="avatarStageStatus" class="avatar-stage-state" role="status" aria-live="polite">Ожидание</span></div>
+          <div id="avatarTouch" class="avatar-touch" aria-label="Нейтральный тестовый куб. Вращение пальцем и масштабирование двумя пальцами">
+            <div class="room-lines" aria-hidden="true"></div>
+            <div id="avatarCubePanel" class="avatar-perspective" aria-hidden="true"><div id="avatarCube" class="avatar-cube">
+              <span class="cube-front">K·01</span><span class="cube-back">TEST</span><span class="cube-left">01</span><span class="cube-right">K</span><span class="cube-top"></span><span class="cube-bottom"></span>
+            </div></div>
+            <canvas id="avatarGlbCanvas" aria-label="Нейтральный объёмный GLB-манекен" hidden></canvas>
+          </div>
+          <div id="avatarMorphControls" hidden>
+            <div class="control-row"><button id="avatarPoseNeutral" type="button">Нейтрально</button><button id="avatarPoseArm" type="button">Рука</button><button id="avatarPoseJaw" type="button">Челюсть</button></div>
+            <div class="control-row"><button id="avatarTimelineStart" type="button">Беззвучный тест 4 с</button><button id="avatarTimelineStop" type="button" disabled>Стоп</button></div>
+            <p class="muted" id="avatarTimelineStatus">Нейтральная поза.</p><audio id="avatarTestAudio" preload="none" muted hidden></audio>
+          </div>
+          <div id="avatarSkinControls" hidden>
+            <div class="control-row"><button id="avatarSkinNeutral" type="button">Нейтрально</button><button id="avatarSkinPose" type="button">Поза сустава</button></div>
+            <div class="control-row"><button id="avatarSkinStart" type="button">Клип скелета 2,4 с</button><button id="avatarSkinStop" type="button" disabled>Стоп</button></div>
+            <p class="muted" id="avatarSkinStatus">Нейтральная поза.</p>
+            <small class="muted">Два тестовых сустава, реальные веса и один GLB-клип. Это не готовый скелет Ксюши.</small>
+          </div>
+          <div class="control-row" role="group" aria-label="Тестовый аватар"><button id="avatarGlbMode" type="button" aria-pressed="false">3D-манекен</button><button id="avatarSkinMode" type="button" aria-pressed="false">Тест скелета</button><button id="avatarMorphMode" type="button" aria-pressed="false">Тест движений</button><button id="avatarCubeMode" type="button" aria-pressed="true">Экономичный куб</button></div>
+          <p id="avatarModelStatus" class="muted" role="status">Нейтральный CSS-куб · без WebGL</p>
+          <p id="avatarRoomStatus" class="muted" role="status">Нейтральное окружение</p>
+          <p class="muted" id="avatarCameraStatus">Поворот 0° · Масштаб 100%</p>
+          <div class="control-row avatar-controls" aria-label="Управление камерой">
+            <button id="avatarLeft" type="button" aria-label="Повернуть влево">↶</button><button id="avatarRight" type="button" aria-label="Повернуть вправо">↷</button>
+            <button id="avatarZoomOut" type="button" aria-label="Отдалить">−</button><button id="avatarZoomIn" type="button" aria-label="Приблизить">＋</button><button id="avatarReset" type="button">Сбросить</button>
+          </div>
+          <div class="control-row"><button id="avatarRoom" type="button" aria-pressed="false">Тестовая комната</button><button id="avatarOpenHome" type="button">На весь экран</button><button id="avatarExit" type="button" hidden>Обычный диалог</button><button id="avatarJumpChat" type="button" hidden>К сообщению</button><button id="avatarStopSpeech" type="button" hidden disabled>Стоп: звук / запись</button></div>
+          <p id="avatarExitNotice" class="muted" hidden>Выход из режима очищает локальную запись и озвучивание. Уже отправленный запрос отменить нельзя.</p>
+          <p class="muted">Нейтральная тестовая геометрия для камеры: CSS-куб или локальный GLB-манекен. Это не утверждённая внешность Ксюши. Два технических морфа не заменяют скелет, мимику и синхронизацию губ с реальной речью. Комната — локальный геометрический прототип, не утверждённое окружение.</p>
+        </section>
+      </div>
+      <div class="section-heading"><span>СИСТЕМА</span><span class="muted">Состояние компонентов</span></div>
+      <div class="status-grid">
+        <article class="status-card"><span class="card-icon">◈</span><b>Ядро</b><small id="coreDetail">Проверка API</small><em id="coreState" class="state-warn">Не проверено</em></article>
+        <article class="status-card"><span class="card-icon">◎</span><b>Память</b><small id="memoryDetail">Открой раздел памяти</small><em id="memoryState" class="state-warn">Не проверено</em></article>
+        <article class="status-card"><span class="card-icon">◉</span><b>Голос</b><small id="voiceDetail">Проверка возможностей</small><em id="voiceState" class="state-muted">Не проверено</em></article>
+      </div>
+      <div class="section-heading"><span>БЫСТРЫЙ ДОСТУП</span><span class="muted">Выбери раздел</span></div>
+      <div class="quick-grid">
+        <button class="quick-card" data-view="chat"><span>⌁</span><b>Диалог</b><small>Общение с K-01</small></button>
+        <button class="quick-card" data-view="memory"><span>✧</span><b>Ядро памяти</b><small>Ветви и записи</small></button>
+        <button class="quick-card" data-view="work"><span>▤</span><b>Рабочая станция</b><small>Проекты и задачи</small></button>
+        <button class="quick-card" data-view="more"><span>⚙</span><b>Управление</b><small>Настройки системы</small></button>
+      </div>
+      <div class="notice"><b>Следующий рубеж</b><p>Состояние компонентов показывается по ответам API. Подключение реального голосового сервиса и отдельное развёртывание требуют согласования.</p></div>
+    </section>
+
+    <section class="view" id="chatView" aria-labelledby="chatTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle" tabindex="-1">Диалог</h1><p class="muted">Канал общения K-01</p></div>
+      <div class="control-row" id="avatarChatLaunch"><button id="avatarOpenChat" type="button">Полноэкранный AVATAR (тест)</button></div>
+      <div id="avatarChatMount" hidden></div>
+      <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
+      <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
+      <section id="chatRequestState" class="control-panel chat-request-state" aria-label="Состояние запроса" hidden>
+        <p id="chatRequestStatus" role="status" aria-live="polite"></p>
+        <div class="control-row"><button id="chatRestoreDraft" type="button" hidden disabled>Вернуть текст в поле</button></div>
+      </section>
+      <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
+      <div id="avatarBackStageRow" class="control-row" hidden><button id="avatarBackStage" type="button">Вернуться к сцене</button></div>
+      <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
+      <section class="control-panel" aria-label="Голосовой модуль">
+        <h2>Голосовая запись</h2><p class="muted" id="speakerNotice">Различение говорящего пока не включено. Только ручная запись и подтверждение отправки.</p><p id="voiceNotice" class="muted" role="status">Локальная запись. Распознавание и озвучивание сервером не включены.</p>
+        <div class="control-row"><button id="voiceStart" type="button">Записать</button><button id="voiceStop" type="button" disabled>Стоп</button><button id="voiceDiscard" type="button" disabled>Удалить</button></div>
+        <audio id="voicePreview" controls preload="none" hidden></audio>
+        <p id="voiceStatus" class="muted" role="status"></p><small class="muted">До 30 секунд. Без отдельного подтверждения запись остаётся на устройстве. При выходе из раздела локальная запись очищается.</small>
+        <div class="control-row"><button id="voiceTurnInspect" type="button" aria-controls="voiceTurnPanel" aria-expanded="false" disabled>Локальная карта активности</button></div>
+        <section id="voiceTurnPanel" class="voice-turn-panel" aria-labelledby="voiceTurnTitle" hidden>
+          <div class="avatar-stage-head"><h3 id="voiceTurnTitle">Проверка амплитуды записи</h3><button id="voiceTurnClose" type="button" class="folder-close">Закрыть</button></div>
+          <p class="muted">Фиксированные тестовые пороги PCM, не распознавание речи или личности. Шум тоже может создавать активность. Нет отправки аудио, автоматического ответа или постоянного прослушивания.</p>
+          <p id="voiceTurnStatus" role="status" aria-live="polite"></p>
+          <div id="voiceTurnResult" hidden>
+            <p id="voiceTurnSummary" class="muted"></p><div id="voiceTurnTimeline" class="voice-turn-timeline" role="group" aria-label="Последовательные интервалы до 0,5 секунды"></div>
+            <p class="muted">Голубой — повышенная, серый — низкая, жёлтый — неопределённая или смешанная амплитуда.</p>
+            <p id="voiceTurnCandidate" class="muted"></p>
+            <details><summary>Участки, шаг 20 мс (до 24)</summary><div id="voiceTurnRuns"></div></details>
+          </div>
+          <div class="control-row"><button id="voiceTurnStopPlayback" type="button">Остановить локальное воспроизведение</button></div>
+          <p id="voiceTurnPlaybackStatus" class="muted" role="status"></p>
+        </section>
+        <p class="muted">Распознавание передаёт запись внешнему сервису и может расходовать средства. Закрытие раздела не отменяет уже переданный запрос.</p>
+        <div class="control-row"><button id="voiceTranscribe" type="button" disabled>Согласен отправить запись на распознавание</button></div>
+        <p id="voiceTranscribeStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="voiceDraftPanel" hidden>
+          <label for="voiceDraft">Черновик распознанной речи</label>
+          <textarea id="voiceDraft" rows="3" maxlength="2000"></textarea>
+          <div class="control-row"><button id="voiceUseDraft" type="button">Добавить в поле сообщения</button></div>
+        </div>
+      </section>
+      <div class="control-row"><button id="speechOpen" type="button">Озвучить выбранный текст</button></div>
+      <section id="speechPanel" class="control-panel" aria-label="Озвучивание ответа" hidden>
+        <h2>Озвучивание ответа</h2>
+        <p class="muted">Введи или сократи текст до 500 символов. Выбери способ озвучивания вручную.</p>
+        <label for="speechText">Текст для озвучивания</label>
+        <textarea id="speechText" rows="4"></textarea>
+        <div class="voice-turn-panel">
+          <h3>Локальный русский голос браузера (тест)</h3>
+          <p class="muted">Используется только голос, заявленный браузером как локальный. K-01 не отправляет этот текст в сеть; работу ОС, качество и доступность на iPhone ещё не проверяли. Удалённого или стандартного запасного голоса нет.</p>
+          <div class="control-row"><button id="localSpeechInspect" type="button">Проверить локальные голоса</button></div>
+          <label for="localSpeechVoice">Русский локальный голос</label><select id="localSpeechVoice" disabled><option value="">Выбрать голос</option></select>
+          <div class="control-row"><button id="localSpeechSpeak" type="button" disabled>Озвучить локально</button><button id="localSpeechStop" type="button" disabled>Стоп</button></div>
+          <p id="localSpeechStatus" class="muted" role="status" aria-live="polite"></p>
+        </div>
+        <p class="muted">Серверное озвучивание отдельно: отправит текст внешнему сервису только с явного согласия и может расходовать средства.</p>
+        <div class="control-row"><button id="speechSend" type="button" disabled>Согласен отправить текст на озвучивание</button><button id="speechClose" type="button">Закрыть и очистить</button></div>
+        <audio id="speechPreview" controls preload="none" hidden></audio>
+        <p id="speechStatus" class="muted" role="status" aria-live="polite"></p>
+        <small class="muted">Готовую запись можно включить вручную. Закрытие не отменяет уже переданный запрос.</small>
+      </section>
+    </section>
+
+    <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">NEURAL MEMORY MAP</p><h1 id="memoryTitle" tabindex="-1">Ядро памяти</h1><p class="muted">Навигация по знаниям и связанным записям</p></div>
+      <section id="neuralPanel" class="control-panel neural-panel" aria-labelledby="neuralTitle">
+        <div class="avatar-stage-head"><div><p class="eyebrow">NEURAL · MEMORY</p><h2 id="neuralTitle">Карта областей памяти</h2></div><span id="neuralModeBadge" class="avatar-stage-state">2D</span></div>
+        <p id="neuralSummary" class="muted" role="status" aria-live="polite">Память ещё не загружена.</p>
+        <div class="control-row neural-modes" role="group" aria-label="Режим ядра памяти"><button id="neuralVolumeMode" type="button" aria-pressed="false">Объёмный мозг</button><button id="neuralSimpleMode" type="button" aria-pressed="true">Экономичная карта</button></div>
+        <p id="neuralModeStatus" class="muted" role="status">Экономичная карта · без WebGL</p>
+        <div id="neuralVolumePanel" hidden>
+          <div class="neural-volume-wrap"><canvas id="neuralVolume" aria-label="Объёмная декоративная модель мозга, поворот и масштабирование"></canvas><span class="neural-volume-caption">K-01 · NEURAL MEMORY</span></div>
+          <div class="neural-clusters" role="group" aria-label="Области памяти">
+            <button type="button" id="neuralCluster-people" disabled><i></i><b>Люди</b><span>—</span></button>
+            <button type="button" id="neuralCluster-projects" disabled><i></i><b>Проекты</b><span>—</span></button>
+            <button type="button" id="neuralCluster-tasks" disabled><i></i><b>Задачи</b><span>—</span></button>
+            <button type="button" id="neuralCluster-ideas" disabled><i></i><b>Решения</b><span>—</span></button>
+            <button type="button" id="neuralCluster-knowledge" disabled><i></i><b>Привычки</b><span>—</span></button>
+            <button type="button" id="neuralCluster-notes" disabled><i></i><b>События</b><span>—</span></button>
+          </div>
+          <p class="muted">Касание скопления приближает область и открывает список ниже. Число точек ограничено; импульсы и форма мозга декоративны.</p>
+        </div>
+        <div id="neuralSurface" class="neural-surface" aria-label="Интерактивная карта категорий">
+          <svg class="neural-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="neural-brain-shell" d="M50 13 C43 5 31 7 28 15 C20 12 11 19 13 29 C4 35 6 46 12 51 C5 60 11 70 20 73 C18 83 29 91 39 85 C43 90 47 88 50 82 C53 88 57 90 61 85 C71 91 82 83 80 73 C89 70 95 60 88 51 C94 46 96 35 87 29 C89 19 80 12 72 15 C69 7 57 5 50 13 Z"/><path class="neural-brain-fold" d="M50 13V82 M28 15 Q42 18 35 32 T40 48 M13 29 Q27 25 25 41 T18 56 M20 73 Q33 65 34 80 M72 15 Q58 18 65 32 T60 48 M87 29 Q73 25 75 41 T82 56 M80 73 Q67 65 66 80"/><ellipse cx="50" cy="50" rx="45" ry="43"/><ellipse cx="50" cy="50" rx="28" ry="43"/><ellipse cx="50" cy="50" rx="45" ry="22"/><line id="neuralLine-people" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-projects" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-tasks" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-ideas" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-knowledge" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-notes" x1="50" y1="50" x2="50" y2="50"/></svg>
+          <div class="neural-core" aria-hidden="true"><span>K-01</span><small id="neuralCoreCount">—</small></div>
+          <button type="button" class="neural-node" id="neuralNode-people" disabled><b>Люди</b><span id="neuralCount-people">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-projects" disabled><b>Проекты</b><span id="neuralCount-projects">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-tasks" disabled><b>Задачи</b><span id="neuralCount-tasks">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-ideas" disabled><b>Решения</b><span id="neuralCount-ideas">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-knowledge" disabled><b>Привычки</b><span id="neuralCount-knowledge">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-notes" disabled><b>События</b><span id="neuralCount-notes">—</span></button>
+        </div>
+        <p id="neuralCameraStatus" class="muted">Поворот 0° · Масштаб 100%</p>
+        <div class="control-row neural-controls"><button id="neuralLeft" type="button" aria-label="Повернуть карту влево">↶</button><button id="neuralRight" type="button" aria-label="Повернуть карту вправо">↷</button><button id="neuralZoomOut" type="button" aria-label="Отдалить карту">−</button><button id="neuralZoomIn" type="button" aria-label="Приблизить карту">＋</button><button id="neuralReset" type="button">Сбросить</button><button id="neuralList" type="button">К списку</button></div>
+        <p id="neuralHighlights" class="muted" role="status" aria-live="polite"></p>
+        <p class="muted">Декоративная карта категорий, не вычисления нейросети. Узел открывает список по типу и очищает поиск. Папки доступны после согласованной миграции базы v2; вложения доступны внутри редактора записи после согласованной миграции v4.</p>
+      </section>
+      <label class="search-box"><span>⌕</span><input id="memorySearch" type="search" maxlength="256" placeholder="Найти запись в памяти..." autocomplete="off"></label>
+      <section class="control-panel" aria-labelledby="manualMemorySectionTitle">
+        <h2 id="manualMemorySectionTitle">Новая запись памяти</h2>
+        <p class="muted">Сначала предложение, затем отдельное одобрение владельцем. Ни модель, ни история диалога здесь не используются.</p>
+        <div class="control-row"><button id="manualMemoryOpen" type="button" aria-controls="manualMemoryPanel" aria-expanded="false">Подготовить предложение</button></div>
+        <section id="manualMemoryPanel" aria-labelledby="manualMemoryHeading" hidden>
+          <div class="avatar-stage-head"><h3 id="manualMemoryHeading" tabindex="-1">Ручной черновик записи</h3><button id="manualMemoryClose" type="button" class="folder-close">Закрыть</button></div>
+          <label for="manualMemoryType">Категория</label><select id="manualMemoryType"><option value="">Выбрать категорию</option><option value="fact">Сведения и люди · факт</option><option value="project">Проекты</option><option value="task">Задачи и планы</option><option value="decision">Решения</option><option value="preference">Предпочтения</option><option value="conversation_note">Разговоры · заметка</option><option value="event">События</option></select>
+          <label for="manualMemoryTitleInput">Название (1–160 символов Unicode)</label><textarea id="manualMemoryTitleInput" rows="2" maxlength="320" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="manualMemoryHelp"></textarea>
+          <label for="manualMemoryContentInput">Текст (1–4000 символов Unicode)</label><textarea id="manualMemoryContentInput" rows="5" maxlength="8000" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="manualMemoryHelp"></textarea>
+          <p id="manualMemoryHelp" class="muted">Название — одна строка, пробелы по краям удаляются. Текст может быть многострочным; браузер может нормализовать переносы. Не вводи пароли или ключи. Поля очищаются при закрытии, смене раздела, сворачивании и выходе.</p>
+          <div class="control-row"><button id="manualMemoryPreview" type="button">Проверить черновик</button><button id="manualMemoryClear" type="button">Очистить</button></div>
+          <p id="manualMemoryStatus" role="status" aria-live="polite"></p>
+          <section id="manualMemoryResult" class="manual-memory-preview" hidden aria-label="Точное предложение памяти">
+            <p id="manualMemoryPreviewType" class="muted"></p><h4 id="manualMemoryPreviewTitle"></h4><pre id="manualMemoryPreviewContent" class="review-content" tabindex="0" aria-label="Полный текст предложения"></pre>
+            <p class="muted">После подтверждения сервер создаст только ожидающее предложение с источником «вручную». Закрытие не отменяет уже переданный запрос; автоматического повтора нет.</p>
+            <div class="control-row"><button id="manualMemoryConfirm" type="button" disabled>Отправить предложение</button></div>
+          </section>
+          <div class="control-row"><button id="manualMemoryReviewLink" type="button">Перейти к отдельной проверке предложений</button></div>
+          <div class="control-row"><button id="manualMemoryUnlock" type="button" disabled hidden>Проверил очередь, разрешить новый черновик</button></div><small class="muted">При неопределённом результате список предложений может быть неполным. Не повторяй прежнюю запись.</small>
+        </section>
+      </section>
+      <div class="section-heading"><span>ВЕТВИ ПАМЯТИ</span><span class="muted" id="memoryCount">Не загружено</span></div>
+      <div class="memory-branches" id="memoryBranches">
+        <button class="branch" data-folder="people"><span class="branch-icon">♙</span><span><b>Сведения и люди</b><small>Факты и личные сведения</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="projects"><span class="branch-icon">▣</span><span><b>Проекты</b><small>K-01, разработки, идеи</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="tasks"><span class="branch-icon">☷</span><span><b>Задачи и планы</b><small>Текущие и завершённые</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="ideas"><span class="branch-icon">✧</span><span><b>Решения</b><small>Принятые решения</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="knowledge"><span class="branch-icon">⌘</span><span><b>Предпочтения</b><small>Привычки и настройки</small></span><span class="chevron">›</span></button>
+        <button class="branch" data-folder="notes"><span class="branch-icon">▤</span><span><b>Разговоры и события</b><small>Эпизоды и заметки</small></span><span class="chevron">›</span></button>
+      </div>
+      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><div class="control-row"><button type="button" id="realFoldersFromType" aria-controls="realFoldersPanel">Папки этой области</button></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div><div id="memoryPager" class="control-row" role="group" aria-label="Страницы памяти" hidden><button type="button" id="memoryPrev" disabled>‹ Назад</button><button type="button" id="memoryNext" disabled>Далее ›</button></div></div>
+      <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
+      <section id="editPanel" class="control-panel" aria-labelledby="editTitle" hidden>
+        <h2 id="editTitle">Редактирование записи</h2>
+        <p class="muted">Полная запись загружается с сервера. Сохранение только после отдельного подтверждения версии. Закрытие не отменяет уже переданный запрос.</p>
+        <p id="editStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="editFields" hidden>
+          <label for="editName">Название</label><textarea id="editName" rows="2"></textarea>
+          <label for="editContent">Полное содержимое (JSON)</label><textarea id="editContent" rows="6" spellcheck="false"></textarea>
+          <small class="muted">Не меняй формат JSON, если нужно изменить только название. Неизменённый текст сохраняется точно.</small>
+          <div class="control-row"><button id="editPrepare" type="button" disabled>Проверить изменения</button></div>
+        </div>
+        <div id="editConfirmPanel" hidden>
+          <p>Проверь точную версию и данные перед сохранением. Повторной автоматической отправки не будет.</p>
+          <pre id="editConfirmText" class="review-content"></pre>
+          <div class="control-row"><button id="editConfirm" type="button" disabled>Подтвердить сохранение</button><button id="editCancelConfirm" type="button">Не сохранять</button></div>
+        </div>
+        <div class="control-row"><button id="linksOpen" type="button" disabled>Связанные записи</button><button id="attachmentsOpen" type="button" disabled aria-controls="attachmentsPanel">Вложения</button></div>
+        <section id="linksPanel" class="control-panel" aria-labelledby="linksTitle" hidden>
+          <div class="avatar-stage-head"><h2 id="linksTitle">Связанные записи</h2><button id="linksClose" class="folder-close" type="button">Закрыть связи</button></div>
+          <p id="linksSource" class="folder-trail"></p><p class="muted">Только подтверждённые тобой связи. Архивируется связь, а не сама запись. Закрытие не отменяет отправленный запрос.</p>
+          <p id="linksStatus" class="muted" role="status" aria-live="polite"></p>
+          <div id="linksControls" hidden>
+            <div class="control-row"><button id="linksActive" type="button">Активные</button><button id="linksArchived" type="button">Архив</button><button id="linksRefresh" type="button">Обновить</button></div>
+            <div id="linksList"></div>
+            <div class="control-row"><button id="linksPrev" type="button">‹ Назад</button><button id="linksNext" type="button">Далее ›</button><button id="linksChoose" type="button">Добавить связь</button></div>
+            <div id="linksPicker" hidden>
+              <h3>Выбрать активную запись</h3><button id="linksPickerClose" class="folder-close" type="button">Отмена выбора</button>
+              <p id="linksPickerStatus" class="muted" role="status"></p><div id="linksPickerList"></div>
+              <div class="control-row"><button id="linksPickerPrev" type="button">‹ Назад</button><button id="linksPickerNext" type="button">Далее ›</button></div>
+            </div>
+            <div id="linksConfirmPanel" class="folder-confirm" hidden><p id="linksConfirmText"></p><div class="control-row"><button id="linksConfirm" type="button" disabled>Подтвердить изменение связи</button><button id="linksCancel" type="button">Отмена</button></div></div>
+          </div>
+        </section>
+
+        <section id="attachmentsPanel" class="control-panel" aria-labelledby="attachmentsTitle" hidden>
+          <div class="avatar-stage-head"><h2 id="attachmentsTitle">Вложения записи</h2><button id="attachmentsClose" class="folder-close" type="button">Закрыть</button></div>
+          <p id="attachmentsSource" class="folder-trail"></p>
+          <p class="muted">Файлы хранятся вместе с записью, не открываются автоматически и не отправляются ИИ-провайдеру. Закрытие не отменяет отправленный запрос.</p>
+          <p id="attachmentsStatus" class="muted" role="status" aria-live="polite"></p>
+          <div id="attachmentsControls" hidden>
+            <div class="control-row"><button id="attachmentsActive" type="button">Активные</button><button id="attachmentsArchived" type="button">Архив</button><button id="attachmentsRefresh" type="button">Обновить</button></div>
+            <div id="attachmentsPick" class="attachment-picker">
+              <label class="attachment-file-select" for="attachmentsFile"><span>＋ Выбрать файл</span><input id="attachmentsFile" type="file" accept=".pdf,.jpg,.jpeg,.png,.txt,application/pdf,image/jpeg,image/png,text/plain" disabled></label>
+              <small class="muted">PDF, JPEG, PNG или TXT · до 2 МиБ. Выбор сам по себе ничего не отправляет. Всего до 20 МиБ / 200 файлов, включая архив.</small>
+            </div>
+            <div id="attachmentsList"></div>
+            <div class="control-row"><button id="attachmentsPrev" type="button">‹ Назад</button><button id="attachmentsNext" type="button">Далее ›</button></div>
+            <div id="attachmentsConfirmPanel" class="folder-confirm" hidden><p id="attachmentsConfirmText"></p><div class="control-row"><button id="attachmentsConfirm" type="button" disabled>Подтвердить действие</button><button id="attachmentsCancel" type="button">Отмена</button></div></div>
+          </div>
+        </section>
+        <div class="control-row"><button id="editReload" type="button" disabled>Загрузить заново (сбросить черновик)</button><button id="editClose" type="button">Закрыть</button></div>
+      </section>
+      <div class="control-row"><button id="realFoldersOpen" type="button" aria-controls="realFoldersPanel">Настоящие папки</button></div>
+      <section id="realFoldersPanel" class="control-panel" aria-labelledby="realFoldersTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="realFoldersTitle">Мои папки</h2><button id="realFoldersClose" class="folder-close" type="button">Закрыть</button></div>
+        <p id="realFoldersScope" class="muted"></p><div class="control-row"><button id="realFoldersAll" type="button" hidden>Все папки · управление</button></div>
+        <p id="realFoldersStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="realFoldersControls" hidden>
+          <div class="control-row"><button type="button" id="folderGraphToggle" aria-expanded="false" aria-controls="folderGraphPanel">3D узлы папок</button></div>
+          <section id="folderGraphPanel" class="folder-graph" hidden aria-labelledby="folderGraphTitle">
+            <h3 id="folderGraphTitle">Локальная карта текущей страницы</h3>
+            <p class="muted">Золотые узлы — папки, голубые — записи, зелёный — выбранный узел. Тонкие линии — текущая вложенность; фиолетовые — подтверждённые активные связи выбранной записи после ручной проверки. Названия не рисуются на полотне.</p>
+            <canvas id="folderGraphCanvas" aria-label="Объёмные узлы текущих папок и записей; вращение и увеличение"></canvas>
+            <div class="control-row" role="group" aria-label="Камера узлов"><button type="button" id="folderGraphLeft" aria-label="Вращать влево">↶</button><button type="button" id="folderGraphRight" aria-label="Вращать вправо">↷</button><button type="button" id="folderGraphIn" aria-label="Приблизить">＋</button><button type="button" id="folderGraphOut" aria-label="Отдалить">−</button><button type="button" id="folderGraphReset">Сбросить</button></div>
+            <p id="folderGraphStatus" class="muted" role="status"></p>
+            <label for="folderGraphChoice">Выбранный узел</label><select id="folderGraphChoice" disabled></select>
+            <div class="control-row"><button type="button" id="folderGraphOpen" disabled>Открыть выбранный узел</button></div>
+            <div class="control-row"><button type="button" id="folderGraphLinks" disabled>Показать связи записи</button><button type="button" id="folderGraphLinksClear" disabled>Очистить связи</button></div>
+            <p id="folderGraphLinkStatus" class="muted" role="status" aria-live="polite"></p><div id="folderGraphLinkList" class="muted"></div>
+            <p class="muted">Только первая страница активных связей выбранной записи, до 20. На карте лишь связи с уже видимыми записями, без вывода новых узлов или предположений.</p>
+            <p class="muted">Граф не загружает другие страницы; полный список ниже остаётся доступным.</p>
+          </section>
+          <div class="control-row"><button id="realFoldersBack" type="button">‹ Уровень выше</button><button id="realFoldersRefresh" type="button">Обновить</button></div>
+          <p id="realFoldersTrail" class="folder-trail" aria-label="Путь папки"></p>
+          <div id="realFolderMutations"><label for="realFolderName">Название папки</label><input id="realFolderName" type="text" maxlength="80" autocomplete="off" placeholder="Например, Проекты">
+          <div class="control-row"><button id="realFolderCreate" type="button">Создать</button><button id="realFolderRenamePrepare" type="button" hidden>Переименовать</button><button id="realFolderCancelRename" type="button" hidden>Отмена</button></div>
+          <p id="realFolderMoveStatus" class="muted" role="status"></p><div class="control-row"><button id="realFolderMoveHere" type="button" hidden>Переместить сюда</button><button id="realFolderCancelMove" type="button" hidden>Отмена перемещения</button></div>
+          <div id="realFolderConfirmPanel" class="folder-confirm" hidden><p id="realFolderConfirmText"></p><div class="control-row"><button id="realFolderConfirm" type="button" disabled>Подтвердить</button><button id="realFolderCancelConfirm" type="button">Отмена</button></div></div>
+          </div><h3>Вложенные папки</h3><div id="realFoldersList"></div>
+          <div id="realFoldersPager" class="control-row" role="group" aria-label="Страницы папок" hidden><button id="realFoldersPrev" type="button">‹ Назад</button><button id="realFoldersNext" type="button">Далее ›</button></div>
+          <h3>Записи в этой папке</h3><div id="realEntriesList"></div>
+          <div id="realEntriesPager" class="control-row" role="group" aria-label="Страницы записей" hidden><button id="realEntriesPrev" type="button">‹ Назад</button><button id="realEntriesNext" type="button">Далее ›</button></div>
+        </div>
+      </section>
+      <div class="control-row"><button id="reviewOpen" type="button" aria-controls="reviewPanel" aria-expanded="false">Проверить предложения памяти</button></div>
+      <section id="reviewPanel" class="control-panel" aria-labelledby="reviewTitle" hidden>
+        <h2 id="reviewTitle">Ожидают подтверждения</h2>
+        <p class="muted">Предложения не становятся частью памяти без твоего решения. Закрытие раздела не отменяет уже отправленное решение; при повторном открытии список обновится.</p>
+        <div class="control-row"><button id="reviewRefresh" type="button">Обновить список</button><button id="reviewClose" type="button">Закрыть</button></div>
+        <p id="reviewStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="reviewItems" class="task-list"></div>
+      </section>
+      <p class="notice compact"><b>Важно</b><br>Счётчики относятся к активным записям авторизованного профиля. На телефон загружаются только короткие предпросмотры страниц; полная запись доступна отдельно при редактировании. Карта группирует записи по типам. Из выбранной области можно открыть реальные папки с соответствующими записями.</p>
+    </section>
+
+    <section class="view" id="workView" aria-labelledby="workTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">MISSION CONTROL</p><h1 id="workTitle" tabindex="-1">Рабочая станция</h1><p class="muted">Проекты, задачи и движение к результату</p></div>
+      <div class="work-card"><div><p class="eyebrow">ACTIVE PROJECT</p><h2>K-01 · Джарвис</h2><p class="muted">Собственное ядро личного ассистента</p></div><span class="project-mark">K·01</span></div>
+      <section class="control-panel" aria-labelledby="textStatsHeading">
+        <h2 id="textStatsHeading">Локальные инструменты</h2>
+        <p class="muted">Только ручной подсчёт. Не задача AGENT и не запрос к нейросети.</p>
+        <div class="control-row"><button id="textStatsOpen" type="button" aria-controls="textStatsPanel" aria-expanded="false">Статистика текста</button></div>
+        <section id="textStatsPanel" aria-labelledby="textStatsTitle" hidden>
+          <div class="avatar-stage-head"><h3 id="textStatsTitle" tabindex="-1">Подсчёт текста на устройстве</h3><button id="textStatsClose" type="button" class="folder-close">Закрыть</button></div>
+          <label for="textStatsInput">Введите или вставьте текст вручную</label>
+          <textarea id="textStatsInput" rows="5" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="textStatsHelp"></textarea>
+          <p id="textStatsHelp" class="muted">До 8192 символов Unicode (32768 байт). Без отправки или сохранения приложением. Поле очищается при уходе из раздела, сворачивании или выходе. Браузер может привести переносы строк к LF. Слова считаются как группы букв и цифр.</p>
+          <div class="control-row"><button id="textStatsCalculate" type="button">Посчитать</button><button id="textStatsClear" type="button">Очистить</button></div>
+          <p id="textStatsStatus" role="status" aria-live="polite"></p>
+          <div id="textStatsResult" class="agent-totals" aria-label="Статистика текста" hidden></div>
+        </section>
+      </section>
+      <section class="control-panel" aria-labelledby="projectDraftSectionTitle">
+        <h2 id="projectDraftSectionTitle">Локальный проект</h2>
+        <p class="muted">Подготовь название и описание для будущего статического сайта. Не создание, публикация или запуск задачи AGENT.</p>
+        <div class="control-row"><button id="projectDraftOpen" type="button" aria-controls="projectDraftPanel" aria-expanded="false">Черновик проекта</button></div>
+        <section id="projectDraftPanel" aria-labelledby="projectDraftHeading" hidden>
+          <div class="avatar-stage-head"><h3 id="projectDraftHeading" tabindex="-1">Черновик статического проекта</h3><button id="projectDraftClose" class="folder-close" type="button">Закрыть</button></div>
+          <label for="projectDraftTitleInput">Название (1–120 символов Unicode)</label><textarea id="projectDraftTitleInput" rows="2" maxlength="240" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <label for="projectDraftDescriptionInput">Описание (1–800 символов Unicode)</label><textarea id="projectDraftDescriptionInput" rows="4" maxlength="1600" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="projectDraftHelp"></textarea>
+          <p id="projectDraftHelp" class="muted">Одна строка в каждом поле, без переносов и управляющих символов. Только введённый вручную текст. Не вставляй ключи, пароли или личные данные. Черновик исчезает при уходе из раздела, сворачивании или выходе.</p>
+          <div class="control-row"><button id="projectDraftReview" type="button">Проверить черновик</button><button id="projectDraftClear" type="button">Очистить</button></div>
+          <p id="projectDraftStatus" role="status" aria-live="polite"></p>
+          <section id="projectDraftResult" class="project-draft-preview" hidden aria-label="Проверенный локальный черновик">
+            <h4 id="projectDraftPreviewTitle"></h4><p id="projectDraftPreviewDescription"></p>
+            <p class="muted">Это текстовый просмотр, не готовая страница. JSON открыт, не зашифрован и не отправлен. Создание отдельного проекта возможно позже только оператором.</p>
+            <div class="control-row"><button id="projectDraftDownload" type="button" disabled>Скачать проверенный JSON</button></div>
+            <label for="projectDraftJson">JSON для ручного копирования</label><textarea id="projectDraftJson" rows="4" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+            <small class="muted">Если скачивание не поддерживается, выдели и скопируй этот текст вручную. K-01 не сохраняет его в буфер автоматически.</small>
+          </section>
+        </section>
+      </section>
+      <section id="agentWorkerPanel" class="control-panel" aria-labelledby="agentWorkerTitle">
+        <h2 id="agentWorkerTitle">Локальный исполнитель</h2>
+        <p id="agentWorkerStatus" role="status" aria-live="polite">Не проверено</p>
+        <p id="agentWorkerDetails" class="muted task-control-detail"></p>
+        <p class="muted">Это наблюдение последнего запуска, а не проверка живого процесса. Даже сообщение об остановке не подтверждает, что конкретный исполнитель остановлен. Из приложения служба не запускается.</p>
+        <div class="control-row"><button id="agentWorkerRefresh" type="button">Проверить состояние</button></div>
+      </section>
+      <div class="section-heading"><span>ОЧЕРЕДЬ AGENT</span><span class="muted" id="agentStatus" role="status">Не загружено</span></div>
+      <div class="control-panel">
+        <p class="muted">Безопасные локальные задачи. Добавление и запуск выполняются только по твоему действию.</p>
+        <div class="control-row"><button id="agentAdd" type="button">Задача: время</button><button id="agentRun" type="button">Выполнить одну</button><button id="agentRefresh" type="button">Обновить</button></div>
+        <p id="agentQueueObserved" class="muted"></p>
+        <div id="agentTotals" class="agent-totals" hidden aria-label="Счётчики очереди"></div>
+        <div id="agentPageFields" hidden>
+          <label for="agentFilter">Фильтр задач</label><select id="agentFilter">
+            <option value="all">Все</option><option value="queued">В очереди</option><option value="running">Выполняются</option>
+            <option value="succeeded">Успешные</option><option value="failed">Ошибки</option><option value="cancelled">Отменённые</option>
+            <option value="paused">На паузе</option><option value="blocked">Заблокированы</option><option value="waiting">Ждут зависимости</option>
+            <option value="due">Срок наступил</option><option value="eligible">Готовы к захвату</option>
+          </select>
+          <p class="muted">Счётчики пересекаются. Готовность к захвату — не обещание запуска. Страницы по ID; данные могут измениться между запросами.</p>
+        </div>
+        <div id="agentLegacyPanel" hidden><p class="muted">Для наблюдения нужна отдельно согласованная копия v3. Старый ручной список (до 50 последних задач) передаёт в браузер также аргументы и результаты, но здесь они не отображаются. Открывай его только если тебе нужен прежний режим.</p>
+          <div class="control-row"><button id="agentLegacyOpen" type="button">Открыть старый список</button></div></div>
+        <div id="agentTaskList" class="task-list" aria-live="polite"></div>
+        <div id="agentPageControls" class="control-row" hidden><button id="agentPageFirst" type="button">Первая страница</button><button id="agentPageNext" type="button">Следующая страница</button></div>
+      </div>
+      <div class="control-row"><button id="planPreviewOpen" type="button" aria-controls="planPreviewPanel" aria-expanded="false">Черновик плана</button></div>
+      <p class="muted" id="planPreviewNotice" role="status"></p>
+      <section id="planPreviewPanel" class="control-panel" aria-labelledby="planPreviewTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="planPreviewTitle">Проверка многошагового плана</h2><button id="planPreviewClose" type="button" class="folder-close">Закрыть</button></div>
+        <p class="muted">До 8 явных шагов: текущее время и подсчёт совпадений памяти. Только проверка структуры. Не поиск, не запуск, не запись в очередь.</p>
+        <p class="muted plan-hash">ID черновика: <span id="planPreviewId"></span></p>
+        <div id="planPreviewRows"></div>
+        <div class="control-row"><button id="planPreviewAdd" type="button">Добавить шаг</button><button id="planPreviewSubmit" type="button">Проверить черновик</button></div>
+        <p id="planPreviewStatus" role="status" aria-live="polite"></p>
+        <div id="planPreviewResult" hidden></div>
+        <p class="muted">Порядок показывает зависимости, не гарантирует время или успех выполнения. Самое раннее возможное время — нижняя граница. Хеш не разрешение на запуск. Черновик исчезает при уходе из раздела.</p>
+      </section>
+      <div class="control-row"><button id="runtimeOpen" type="button" aria-controls="runtimePanel" aria-expanded="false">План · отдельная копия v5</button></div>
+      <section id="runtimePanel" class="control-panel" aria-labelledby="runtimeTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="runtimeTitle">Исполнение плана в копии v5</h2><button id="runtimeClose" type="button" class="folder-close">Закрыть</button></div>
+        <p class="muted">По умолчанию отключено. Здесь только отдельная заранее подготовленная сервером копия. Не обычная очередь, не фоновая служба и не развёртывание.</p>
+        <p id="runtimeMode" role="status">Не проверено. Исполнение по умолчанию отключено.</p>
+        <div class="control-row"><button id="runtimeCapabilities" type="button">Проверить возможности</button></div>
+        <label for="runtimePlanId">Проверенный ID плана (UUID)</label><input id="runtimePlanId" type="text" maxlength="36" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="runtimeDigest">Проверенный SHA-256 (64 символа)</label><input id="runtimeDigest" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <p class="muted">Введи точную идентичность ранее сохранённого плана вручную. Эти поля не создают и не сохраняют план.</p>
+        <div class="control-row"><button id="runtimeStatus" type="button" disabled>Запросить состояние</button></div>
+        <div class="control-row"><button id="runtimeReport" type="button" disabled>Получить отчёт о завершениях</button></div>
+        <section id="runtimeReportPanel" class="runtime-report" aria-labelledby="runtimeReportTitle" hidden>
+          <h3 id="runtimeReportTitle">Терминальные события плана · до 8</h3>
+          <p id="runtimeReportCounts" class="muted"></p><div id="runtimeReportEvents" class="task-list"></div>
+          <p class="muted">Только фиксированные исходы отдельной копии. Нет аргументов, результатов, сообщений о доставке или отметок о прочтении. Ожидающие и незавершённые шаги не входят в отчёт.</p>
+        </section>
+        <p id="runtimeActivation" class="muted runtime-identity"></p><div id="runtimeState" class="task-list"></div>
+        <div class="control-row"><button id="runtimeActivate" type="button" disabled>Проверить активацию</button><button id="runtimeRunOne" type="button" disabled>Проверить запуск одного шага</button></div>
+        <div id="runtimeConfirmPanel" class="folder-confirm" hidden><p id="runtimeConfirmText" class="runtime-identity"></p><div class="control-row"><button id="runtimeConfirm" type="button" disabled>Подтвердить действие</button><button id="runtimeCancel" type="button">Отмена</button></div></div>
+        <p id="runtimeMessage" class="muted" role="status" aria-live="polite"></p><p id="runtimeActionResult" class="runtime-identity"></p>
+        <small class="muted">Нет автоматических запусков, повторов или запросов состояния. Закрытие не отменяет уже переданный запрос. Метаданные не включают аргументы и результаты задач.</small>
+      </section>
+      <section id="taskControlPanel" class="control-panel" aria-labelledby="taskControlHeading" hidden>
+        <h2 id="taskControlHeading">Управление задачей</h2>
+        <p id="taskControlTitle" class="task-control-detail"></p>
+        <div class="control-row"><button id="taskControlRefresh" type="button">Проверить заново</button><button id="taskControlClose" type="button">Закрыть</button></div>
+        <p id="taskControlStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="taskControlFields" hidden>
+          <p id="taskControlMeta" class="task-control-detail"></p>
+          <label for="taskPriority">Приоритет</label><select id="taskPriority"><option value="0">Обычный</option><option value="1">Повышенный</option><option value="2">Высокий</option></select>
+          <div class="control-row"><button id="taskPriorityPrepare" type="button">Изменить приоритет</button><button id="taskPausePrepare" type="button">Приостановить</button></div>
+          <p id="taskDependencyUnavailable" class="muted" hidden>Зависимости недоступны на этой схеме. Нужна отдельно согласованная staging-миграция v3.</p>
+          <div id="taskDependencyFields" hidden>
+            <h3>Зависимости</h3><p id="taskDependencyState" class="muted"></p><p id="taskSelectedHeading" class="muted">Выбранные предшественники (до 8):</p>
+            <div id="taskSelectedDeps" class="task-list"></div>
+            <div class="control-row"><button id="taskDependenciesPrepare" type="button">Проверить новый набор</button><button id="taskDependencyReset" type="button">Сбросить черновик</button></div>
+            <div class="control-row"><button id="taskCandidateFirst" type="button">Выбрать из очереди</button><button id="taskCandidateNext" type="button">Следующая страница</button></div>
+            <p id="taskCandidateStatus" class="muted"></p><div id="taskCandidateList" class="task-list"></div>
+          </div>
+          <div id="taskControlConfirmPanel" class="folder-confirm" hidden><p id="taskControlConfirmText" class="task-control-detail"></p><div class="control-row"><button id="taskControlConfirm" type="button" disabled>Подтвердить</button><button id="taskControlCancel" type="button">Отмена</button></div></div>
+        </div>
+      </section>
+      <div class="control-row"><button id="notificationOpen" type="button" aria-controls="notificationPanel" aria-expanded="false">События задач</button></div>
+      <section id="notificationPanel" class="control-panel" aria-labelledby="notificationTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="notificationTitle">События задач K-01</h2><button id="notificationClose" class="folder-close" type="button">Закрыть</button></div>
+        <p class="muted">Локальный журнал завершений, ошибок и отмен. Только наблюдение очереди. Не уведомления iPhone, не доставка и не отметки о прочтении.</p>
+        <label for="notificationFilter">Фильтр событий</label><select id="notificationFilter">
+          <option value="all">Все события</option><option value="succeeded">Успешные</option><option value="failed">Ошибки</option><option value="cancelled">Отменённые</option>
+        </select>
+        <div class="control-row"><button id="notificationRefresh" type="button">Обновить события</button></div>
+        <p id="notificationStatus" role="status" aria-live="polite"></p><p id="notificationObserved" class="muted"></p>
+        <div id="notificationPagination" class="control-row" hidden><button id="notificationFirst" type="button">Первая страница</button><button id="notificationNext" type="button">Далее</button></div>
+        <div id="notificationItems" class="task-list"></div>
+        <p class="muted">До 20 событий, сначала новые. Страницы могут меняться между запросами. Аргументы, результаты и текст напоминаний не загружаются.</p>
+      </section>
+      <section id="reminderPanel" class="control-panel" aria-labelledby="reminderTitle">
+        <h2 id="reminderTitle">Напоминания K-01</h2>
+        <p class="muted">Локальная очередь. Сейчас напоминания отображаются только в приложении; системные уведомления iPhone не включены; состояние локального исполнителя проверяется выше.</p>
+        <label for="reminderCommand">Команда на русском (черновик)</label><input id="reminderCommand" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" disabled aria-describedby="reminderCommandHelp" placeholder="напомни через 15 минут: проверить отчёт">
+        <p id="reminderCommandHelp" class="muted">Две точные формы: «напомни через 15 минут: проверить отчёт» или «напомни завтра в 09:00: проверить отчёт». Разбор только на устройстве, без ИИ. Интервал от 1 минуты до 24 часов.</p>
+        <div class="control-row"><button id="reminderCommandParse" type="button" disabled>Разобрать команду</button></div>
+        <p id="reminderCommandStatus" class="muted" role="status" aria-live="polite"></p>
+        <label for="reminderText">О чём напомнить</label><input id="reminderText" type="text" maxlength="480" autocomplete="off" disabled placeholder="Например, проверить проект">
+        <label for="reminderDue">Дата и время (местное время устройства)</label><input id="reminderDue" type="datetime-local" disabled>
+        <div class="control-row"><button id="reminderPrepare" type="button" disabled>Проверить время</button><button id="reminderRefresh" type="button">Обновить</button></div>
+        <div id="reminderConfirmPanel" class="folder-confirm" hidden><p id="reminderConfirmText"></p><div class="control-row"><button id="reminderConfirm" type="button" disabled>Подтвердить</button><button id="reminderCancelConfirm" type="button">Отмена</button></div></div>
+        <p id="reminderStatus" class="muted" role="status" aria-live="polite"></p><div id="reminderList" class="task-list"></div>
+      </section>
+      <div class="notice"><b>Безопасность</b><p>Этот интерфейс не включает фоновый исполнитель и не запускает SSH-команды, покупки или внешние действия.</p></div>
+    </section>
+
+    <section class="view" id="moreView" aria-labelledby="moreTitle" hidden>
+      <div class="page-heading"><p class="eyebrow">SYSTEM CONTROL</p><h1 id="moreTitle" tabindex="-1">Управление</h1><p class="muted">Параметры и безопасность K-01</p></div>
+      <div class="settings-list"><article><b>Подключение сервера</b><small>Статус проверяется на главной · требуется HTTPS</small></article><article><b>Провайдер модели</b><small>Секреты остаются только на сервере</small></article><article><b>Память и резервные копии</b><small>Просмотр через защищённый SQLite API; резервирование отдельно</small></article><article><b>Голос и устройства</b><small>Локальная запись; реальные провайдеры не включены</small></article><article><b>Журнал действий</b><small>Очередь AGENT доступна на рабочей станции</small></article></div>
+      <section class="control-panel" aria-labelledby="coreReadinessTitle">
+        <h2 id="coreReadinessTitle">CORE · локальная готовность</h2>
+        <p class="muted">Только сведения серверной конфигурации и счётчики попыток. Не подключение к провайдеру, не проверка тарифа и не расход средств.</p>
+        <div class="control-row"><button id="coreReadinessCheck" type="button" disabled>Проверить готовность CORE</button></div>
+        <p id="coreReadinessStatus" class="muted" role="status" aria-live="polite">Не проверено. Запрос только вручную.</p>
+        <div id="coreReadinessResult" hidden>
+          <div class="core-readiness-item"><h3>Конфигурация модели</h3><p id="coreReadinessProvider"></p></div>
+          <div class="core-readiness-item"><h3>Разрешения в конфигурации сервера</h3><div id="coreReadinessFlags"></div><small class="muted">«Да/Нет» — только серверные флаги, не подтверждение оплаты и не разрешение на новую передачу данных.</small></div>
+          <div class="core-readiness-item"><h3>Счётчик попыток процесса</h3><p id="coreReadinessProcess"></p></div>
+          <div class="core-readiness-item"><h3>Постоянный дневной счётчик</h3><p id="coreReadinessDurable"></p></div>
+          <div class="core-readiness-item"><h3>Не проверено</h3><p>Связь с моделью · тариф и денежный баланс · денежный потолок расходов.</p><small class="muted">Попытки не являются деньгами. Снимок не гарантирует следующую попытку. Здесь нет изменения лимитов или провайдера.</small></div>
+        </div>
+      </section>
+      <section class="control-panel" aria-labelledby="platformAuthTitle">
+        <h2 id="platformAuthTitle">SECURITY · ключи доступа (диагностика)</h2>
+        <p class="muted">Только ручная проверка API платформенного аутентификатора браузера. Без регистрации ключа, запроса биометрии, входа или изменения пароля.</p>
+        <div class="control-row"><button id="platformAuthCheck" type="button" disabled>Проверить поддержку ключей доступа</button></div>
+        <p id="platformAuthStatus" class="muted" role="status" aria-live="polite">Не проверено. Проверка только вручную.</p>
+        <small class="muted">Результат остаётся в этом разделе и не отправляется на сервер. Ответ браузера не подтверждает Face ID, выбранный метод проверки пользователя, зарегистрированный ключ или рабочий HTTPS на VPS. Вход по паролю сохраняется.</small>
+      </section>
+      <section class="control-panel" aria-labelledby="graphicsTitle">
+        <h2 id="graphicsTitle">Графический режим</h2>
+        <p class="muted">Экономичный отключает декоративную анимацию. Стандартный и максимальный меняют оформление и включают объёмный режим памяти. Реалистичный 3D-аватар пока не подключён.</p>
+        <div class="control-row graphics-options" role="group" aria-label="Графическое качество">
+          <button id="graphicsEconomy" type="button" aria-pressed="true">Экономичный</button>
+          <button id="graphicsBalanced" type="button" aria-pressed="false">Стандартный</button>
+          <button id="graphicsQuality" type="button" aria-pressed="false">Максимальный</button>
+        </div>
+        <p id="graphicsStatus" class="muted" role="status">Экономичный · без декоративной анимации</p>
+        <small class="muted">Выбор действует в текущей сессии страницы. Режим не запускает загрузку модели или внешние сервисы.</small>
+      </section>
+      <div class="notice"><b>Безопасность</b><p>Никогда не вводи AI_API_KEY или APP_API_TOKEN в приложение. Клиент работает через короткоживущую пользовательскую сессию.</p></div>
+      <button class="logout-button" id="logoutButton" type="button">Выйти из K-01</button>
+    </section>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <button class="nav-item active" data-view="home" type="button"><span>⌂</span>Главная</button>
+      <button class="nav-item" data-view="chat" type="button"><span>⌁</span>Диалог</button>
+      <button class="nav-item" data-view="memory" type="button"><span>✧</span>Память</button>
+      <button class="nav-item" data-view="work" type="button"><span>▤</span>Работа</button>
+      <button class="nav-item" data-view="more" type="button"><span>•••</span>Ещё</button>
+    </nav>
+  </main>
+  <script src="./ui-state.js" defer></script>
+  <script src="./voice-recorder.js" defer></script>
+  <script src="./voice-pcm.js" defer></script>
+  <script src="./voice-turn-preview.js" defer></script>
+  <script src="./voice-output.js" defer></script>
+  <script src="./voice-local-speech.js" defer></script>
+  <script src="./memory-edit.js" defer></script>
+  <script src="./memory-manual-draft.js" defer></script>
+  <script src="./memory-links.js" defer></script>
+  <script src="./memory-attachments.js" defer></script>
+  <script src="./avatar-stage.js" defer></script>
+  <script src="./avatar-fixture.js" defer></script>
+  <script src="./avatar-glb.js" defer></script>
+  <script src="./avatar-skin.js" defer></script>
+  <script src="./avatar-skin-fixture.js" defer></script>
+  <script src="./avatar-morph.js" defer></script>
+  <script src="./avatar-morph-fixture.js" defer></script>
+  <script src="./neural-map.js" defer></script>
+  <script src="./neural-volume.js" defer></script>
+  <script src="./folder-browser.js" defer></script>
+  <script src="./folder-graph.js" defer></script>
+  <script src="./reminder-ui.js" defer></script>
+  <script src="./agent-controls.js" defer></script>
+  <script src="./agent-status.js" defer></script>
+  <script src="./agent-notifications.js" defer></script>
+  <script src="./plan-preview.js" defer></script>
+  <script src="./plan-runtime-ui.js" defer></script>
+  <script src="./core-readiness-ui.js" defer></script>
+  <script src="./platform-auth-ui.js" defer></script>
+  <script src="./text-stats.js" defer></script>
+  <script src="./project-draft-ui.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

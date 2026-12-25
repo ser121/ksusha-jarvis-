@@ -318,3 +318,20 @@ hardlink refusal, не создаются другие stores. Только сч
 `core_durable_attempt_budget_across_processes`. Artifact formats1–7 остаются
 строго привязаны к прежним checksets. Не разрешение на реальный deployment,
 автоматический запуск плана, external provider или изменение VPS.
+
+## Artifact manifest format 9 — изолированный HTTP staged AGENT v5
+
+Сохраняются все format1–8 gates. Дополнительно отдельный disposable контейнер
+с UID 10001, `--network none` (только собственный loopback), read-only root,
+единственным ограниченным tmpfs, без host ports, volumes и production settings
+запускает из точного Git checkout `scripts/agent_plan_runtime_api_release_smoke.py`
+только с `--synthetic-only`. Скрипт создаёт только временные синтетические копии,
+проверяет owner cookie/auth и no-store, default-off без создания базы, observe
+без изменений, отдельно подтверждённую активацию по exact digest и run-one,
+реальное выполнение clock и count из отдельно проверенной offline memory copy,
+отказ отсутствующей копии до claim, будущий due gate и отсутствие повторов после
+перезапуска. Проверяются исходные fingerprints и отсутствие частных payload.
+Обязательный новый check `agent_v5_staged_owner_http_isolated_confirmed_run_one`.
+Верификатор строгих checksets поддерживает все девять исторических форматов;
+format 8 нельзя принять за format 9 или наоборот. Гейт не разрешает создание
+или активацию рабочего хранилища, постоянную службу или deployment.

@@ -27,6 +27,7 @@ cleanup() {
     d rm -f "$name-worker" >/dev/null 2>&1 || true
     d rm -f "$name-plan" >/dev/null 2>&1 || true
     d rm -f "$name-budget" >/dev/null 2>&1 || true
+    d rm -f "$name-plan-api" >/dev/null 2>&1 || true
     d volume rm "$volume" >/dev/null 2>&1 || true
     rm -rf -- "$scratch"
 }
@@ -299,6 +300,13 @@ d run --rm -i --name "$name-budget" --network none --read-only --user 10001 \
     --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
     --entrypoint python "$image" - --synthetic-only < scripts/core_budget_release_smoke.py
 
+# Exercise the installed owner HTTP API with only generated, isolated copies.
+# A network-none container still has its own loopback; no host port or volume.
+d run --rm -i --name "$name-plan-api" --network none --read-only --user 10001 \
+    --tmpfs /tmp:rw,nosuid,nodev,noexec,mode=1777,size=64m \
+    --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 256m \
+    --entrypoint python "$image" - --synthetic-only < scripts/agent_plan_runtime_api_release_smoke.py
+
 mkdir "$export_dir"
 image_id="$(d image inspect --format '{{.Id}}' "$image")"
 platform="$(d image inspect --format '{{.Os}}/{{.Architecture}}' "$image")"
@@ -315,7 +323,7 @@ import sys
 
 out, commit, image, image_id, platform = sys.argv[1:]
 manifest = {
-    "format_version": 8,
+    "format_version": 9,
     "source_commit": commit,
     "image": image,
     "image_id": image_id,
@@ -335,7 +343,8 @@ manifest = {
                "agent_v3_interrupted_resolution_and_blocked_gate", "agent_staging_source_fingerprints",
                "agent_local_service_isolated_container_lifecycle",
                "agent_v4_offline_plan_ledger_staging_and_restore",
-               "agent_v5_staged_runtime_activation_execution_restore", "core_durable_attempt_budget_across_processes"],
+               "agent_v5_staged_runtime_activation_execution_restore", "core_durable_attempt_budget_across_processes",
+               "agent_v5_staged_owner_http_isolated_confirmed_run_one"],
     "deployment_authorized": False,
 }
 Path(out, "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")

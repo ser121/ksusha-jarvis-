@@ -14,7 +14,7 @@
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, явный STT-черновик и ручное TTS, выключен по умолчанию | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, Siri |
 | INTERFACE | PWA-чаты, активная память и ранжированный POST-поиск без текста в URL, очередь, голосовая запись, явное PWA review предложений, очистка личного состояния | Проверка на iPhone, экран явного редактирования памяти (API готов), 3D-аватар |
 | SECURITY | Single-owner auth, cookie/токен, серверный отзыв текущей сессии, no-store, запрет redirects | Реальный HTTPS и прокси, multi-user права |
-| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, независимый offline verifier (synthetic tests), закреплённые build inputs, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
+| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, независимый offline verifier и синтетическая репетиция backup/restore/rollback, закреплённые build inputs, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
 | TESTS | Локальные Python и JS тесты, mock DOM, HTTP интеграция, Docker-кандидат | Реальное устройство, нагрузка, отказоустойчивость всех хранилищ |
 | IDEAS | Архив концепций в общей дорожной карте | Не активная разработка до решения владельца |
 

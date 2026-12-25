@@ -1,0 +1,135 @@
+# K-01 — фактический статус разработки
+
+Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
+интеграционной цепочке GitHub, а не к установленной системе на VPS.
+
+Последний подтверждённый exact Docker — [PR #57](https://github.com/ser121/ksusha-jarvis-/pull/57),
+c0a984ecd9e1a5047777098c2577068a43f9235f,
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055134) +
+[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055139):
+286 Python +107 JS = 393, 19 exact assets; staged v4 attachments,
+v1–v3 source unchanged, recreated и restored v4 boot. Новые AGENT v2/v3
+после этого Docker не проверены.
+[PR #60](https://github.com/ser121/ksusha-jarvis-/pull/60)
+ad1a1d092fd55bfb3053556146b50daf63a39628,
+[CI success 423](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795100448):
+owner-only HTTP controls. [PR #61](https://github.com/ser121/ksusha-jarvis-/pull/61)
+9a672e5d74607cd2e079e8c1b1f7b764823c75f8,
+[CI success 424](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795562626):
+исправлен native timer записи в Chromium; фактический synthetic browser smoke
+3 размеров. [PR #62](https://github.com/ser121/ksusha-jarvis-/pull/62), dcee7a9d8ccba99de90d007d6481877d267edf7e,
+[CI 432](https://github.com/ser121/ksusha-jarvis-/actions/runs/51798910676), 20 assets — [PWA controls](AGENT_CONTROLS_PWA.md).
+Новый integrated candidate добавляет staged AGENT v0/v2/v3 Docker/recovery;
+до exact CI результат не утверждается. [Аудит модулей](MODULE_AUDIT_2026-12-25.md): 68,2% строгая оценка кода.
+Установленная система и физический iPhone не измерены.
+
+## Модули
+
+| Модуль | Проверено в коде | Не проверено / следующий этап |
+|---|---|---|
+| CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, Yandex named modes (mock contract), лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
+| MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, staged v4 bounded attachments storage, synthetic restore, закрытый HTTP API и PWA вложений из editor; локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, реальный iPhone/3D-граф связей и вложений, семантический поиск, эксплуатационное восстановление |
+| AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker и opt-in bounded scheduler, [локальные напоминания](AGENT_REMINDERS.md), переносимый backup, ручное разрешение interrupted, staged priority/pause/DAG с отдельным HTTP и PWA подтверждением | Постоянный планировщик, push/Siri уведомления, мониторинг worker и эксплуатационная проверка |
+| TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY, локальный reminder), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
+| VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, actual Chromium synthetic mic capture/playback, явный STT-черновик и ручное TTS, выключен по умолчанию; speaker routing contract (synthetic only) | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, speaker enrollment/model, Siri |
+| INTERFACE | PWA-чаты, активная память и ранжированный POST-поиск без текста в URL, очередь, голосовая запись, явное PWA review предложений и активное редактирование с подтверждением, очистка личного состояния, отдельная scrollable область и 3 локальных графических режима | Проверка на iPhone, реальный тест редактирования на iPhone, интеграция реальной AVATAR-модели |
+| AVATAR | Архитектура, формализованный профиль GLB/glTF и узкий offline GLB preflight, CSS 3D test cube с rotate/pinch/zoom, immersive PWA stage и actual speech/recording state, узкий встроенный WebGL GLB mannequin | Полный GLB/glTF validation/import/rig renderer, модель владельца, эмоции/движения/lipsync, iPhone |
+| NEURAL VISUALIZATION | Bounded local view model, шесть узлов фактических типов, SVG/CSS интерактивная карта, rotate/zoom, ranked подсветка и подтверждённый save, list fallback; первый локальный WebGL 3D procedural mesh, bounded clusters/pulses, focus, fallback, переход области в реальные scoped папки и exact editor | 3D внутренних папок/файлы и отображение подтверждённых v3 связей, точность формы и iPhone |
+| VIRTUAL ENVIRONMENT | Архитектура тёмной комнаты/scene descriptor, нейтральный CSS room toggle | Реальная сцена, renderer, переходы и iPhone |
+| SECURITY | Single-owner auth, cookie/токен, серверный отзыв текущей сессии, no-store, запрет redirects | Реальный HTTPS и прокси, multi-user права |
+| SERVER | Docker-сборка и loopback smoke, перезагрузка образа, SHA-256, независимый offline verifier и синтетическая репетиция backup/restore/rollback, закреплённые build inputs, SSH-probe OK | Точные сервисы VPS, backup всех данных, согласованная установка/откат |
+| TESTS | Локальные Python и JS тесты, mock DOM, HTTP интеграция, Docker-кандидат | Реальное устройство, нагрузка, отказоустойчивость всех хранилищ |
+| IDEAS | Архив концепций в общей дорожной карте | Не активная разработка до решения владельца |
+
+Проект не считается полностью независимым от ChatGPT. Прототип VPS,
+отмеченный владельцем ранее, не подтверждает, что эта ветка там
+развёрнута. Ни один этап этого цикла не выполнял рабочие SSH-команды,
+не менял права, не использовал реальные ключи/данные или платный AI API.
+
+## Цепочка изменений
+
+Исходный репозиторий: [ser121/ksusha-jarvis-](https://github.com/ser121/ksusha-jarvis-).
+Начальные PR #1 (SQLite), #2 (PWA), #3 (сессии), #4 (интеграция) и #5
+(переносимый MEMORY) остаются для ревью. Интеграционный кандидат #6
+базируется на #4 и **включает** #5; #7–#12 наращивают его зависимыми
+ветками. Дополнительные улучшения #13 и следующие продолжают цепочку. Не объединять все PR параллельно без проверки зависимостей.
+
+| PR | Коммит | Результат |
+|---|---|---|
+| [#1 SQLite](https://github.com/ser121/ksusha-jarvis-/pull/1) | [4b3e4fd](https://github.com/ser121/ksusha-jarvis-/commit/4b3e4fd47a77a459bfbea6c57e84479f73ff6f75) | [58 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50738196035) |
+| [#2 PWA shell](https://github.com/ser121/ksusha-jarvis-/pull/2) | [27a2b84](https://github.com/ser121/ksusha-jarvis-/commit/27a2b84d698718bf6dbab8b7b0a82bdb9dc05559) | [58 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50738956054) |
+| [#3 Sessions](https://github.com/ser121/ksusha-jarvis-/pull/3) | [44e263d](https://github.com/ser121/ksusha-jarvis-/commit/44e263d36792908793aa56524b160647fd1367dc) | [66 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50739329541) |
+| [#4 Integration](https://github.com/ser121/ksusha-jarvis-/pull/4) | [03a2233](https://github.com/ser121/ksusha-jarvis-/commit/03a22336b5fb87b3048fbd188d3d1b8f1cb4bfda) | [70 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/50740424174) |
+| [#5 MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/5) | [992070f](https://github.com/ser121/ksusha-jarvis-/commit/992070f77360917139aa542e69d86360e0201ae3) | [67 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/51687038736) |
+| [#6 RELEASE](https://github.com/ser121/ksusha-jarvis-/pull/6) | [5bef2b9](https://github.com/ser121/ksusha-jarvis-/commit/5bef2b9ddfaf007b42b2bd5656b9d867f4764bfd) | [79 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51696514977) |
+| [#7 Audit](https://github.com/ser121/ksusha-jarvis-/pull/7) | [47c4c83](https://github.com/ser121/ksusha-jarvis-/commit/47c4c83f2eff8803791bc0da75dbefea1d13b192) | [87 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697003227) |
+| [#8 CORE/MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/8) | [778cb9a](https://github.com/ser121/ksusha-jarvis-/commit/778cb9ae87627c3a60b58d6a31248c4951f3ff21) | [99 Python](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697295068) |
+| [#9 AGENT/TOOLS](https://github.com/ser121/ksusha-jarvis-/pull/9) | [5a1e2b9](https://github.com/ser121/ksusha-jarvis-/commit/5a1e2b982aa282c093e47a6ab95c71be68b12387) | [109 Python, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697608238) |
+| [#10 VOICE](https://github.com/ser121/ksusha-jarvis-/pull/10) | [adbec8d](https://github.com/ser121/ksusha-jarvis-/commit/adbec8d8ba68a7f45943efa14916f0bef9f5e565) | [113 Python, 5 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51697872562) |
+| [#11 INTERFACE](https://github.com/ser121/ksusha-jarvis-/pull/11) | [f057ee1](https://github.com/ser121/ksusha-jarvis-/commit/f057ee179965cffc21e4a7b07d8216fea2ecf708) | [113 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698378451) |
+| [#12 TESTS](https://github.com/ser121/ksusha-jarvis-/pull/12) | [58e2390](https://github.com/ser121/ksusha-jarvis-/commit/58e2390901996122a401b154131369fb9a5ef257) | 121 Python, 9 JS; [CI #98](https://github.com/ser121/ksusha-jarvis-/actions/runs/51698653999) |
+| [#13 Docs](https://github.com/ser121/ksusha-jarvis-/pull/13) | [ad3610b](https://github.com/ser121/ksusha-jarvis-/commit/ad3610ba637eed439cbf5ce6198a2f4778ee5128) | [122 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699051053) |
+| [#14 Security](https://github.com/ser121/ksusha-jarvis-/pull/14) | [5f49959](https://github.com/ser121/ksusha-jarvis-/commit/5f49959075b90befbb050318835f518c879fd8de) | [129 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699429255) |
+| [#15 AGENT recovery](https://github.com/ser121/ksusha-jarvis-/pull/15) | [40103b6](https://github.com/ser121/ksusha-jarvis-/commit/40103b6a556aa9e9b08567b6b134cebb5155778f) | [135 Python, 9 JS](https://github.com/ser121/ksusha-jarvis-/actions/runs/51699702186) |
+| [#16 Build lock](https://github.com/ser121/ksusha-jarvis-/pull/16) | [d0267f2](https://github.com/ser121/ksusha-jarvis-/commit/d0267f2edeeace9ba10fba2e0b59228281387763) | [136 Python, 9 JS, Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51700004139) |
+| [#17 Ranked MEMORY](https://github.com/ser121/ksusha-jarvis-/pull/17) | [347a1ed](https://github.com/ser121/ksusha-jarvis-/commit/347a1edf00cea23b1d34c45b83cef218f8aa345b) | 144 Python, 9 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#18 PWA search](https://github.com/ser121/ksusha-jarvis-/pull/18) | [86d749a](https://github.com/ser121/ksusha-jarvis-/commit/86d749a2276d45fd9aeeebce5f063bfe9f3b2cc1) | 144 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#19 AGENT interruption](https://github.com/ser121/ksusha-jarvis-/pull/19) | [dfa0d5d](https://github.com/ser121/ksusha-jarvis-/commit/dfa0d5d689fd7f9b696d54c561198afaebfef5a7) | 152 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#20 Private POST search](https://github.com/ser121/ksusha-jarvis-/pull/20) | [737d488](https://github.com/ser121/ksusha-jarvis-/commit/737d4880b5b3dd8323f39bea0234a06ec277aa59) | 156 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#21 Ranked load](https://github.com/ser121/ksusha-jarvis-/pull/21) | [e13cc28](https://github.com/ser121/ksusha-jarvis-/commit/e13cc286433ae77475a96714019908c81394929a) | 159 Python, 15 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#22 Ranked byte budget](https://github.com/ser121/ksusha-jarvis-/pull/22) | [838f5eb](https://github.com/ser121/ksusha-jarvis-/commit/838f5eb59d3fb2dffe3f5de448b0cd2ec96966b0) | 163 Python, 16 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#23 Suggestion ACL](https://github.com/ser121/ksusha-jarvis-/pull/23) | [eae73fa](https://github.com/ser121/ksusha-jarvis-/commit/eae73fa6ec5608e29d6d38631c5d129c1575ce0b) | 168 Python, 16 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#24 PWA review](https://github.com/ser121/ksusha-jarvis-/pull/24) | [a5d0e6d](https://github.com/ser121/ksusha-jarvis-/commit/a5d0e6d598f2f305c4da28bda6330505b67e50b2) | 169 Python, 21 JS локально; GitHub CI: YAML-сбой до запуска jobs |
+| [#25 MEMORY edit](https://github.com/ser121/ksusha-jarvis-/pull/25) | [fb99674](https://github.com/ser121/ksusha-jarvis-/commit/fb996746093807306fa84c1046c49723e4d5592d) | 178 Python, 21 JS локально; [YAML-сбой CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735) |
+| [#26 CI YAML](https://github.com/ser121/ksusha-jarvis-/pull/26) | [e6f7347](https://github.com/ser121/ksusha-jarvis-/commit/e6f7347ddf0407ddc9a560d99c380422b434264e) | [CI #122 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515), 179 Python, 21 JS |
+| [#27 Integration](https://github.com/ser121/ksusha-jarvis-/pull/27) | [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48) | [180 Python + 21 JS, Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911) |
+| [#28 CORE Yandex](https://github.com/ser121/ksusha-jarvis-/pull/28) | [6cfa7bc](https://github.com/ser121/ksusha-jarvis-/commit/6cfa7bcc52e0a5fcec6d36b8fd903bd9e10dd037) | [CI #124 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731566713), 186 Python +21 JS |
+| [#29 TTS](https://github.com/ser121/ksusha-jarvis-/pull/29) | [876e24b](https://github.com/ser121/ksusha-jarvis-/commit/876e24bbd3501914540a9412641235e290acff6d) | [CI #125 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734508171), 192 Python +21 JS |
+
+Исторический проверенный контейнер: #27, commit [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48), 180 Python + 21 JS;
+[CI #123](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731225215) и [Docker candidate #8](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911) success. Обе фазы smoke и архив/reload SHA-256 прошли; артефакт 17827351137, SHA-256 ZIP 451f09e6e8dc51a138ad94c20a6eb9f5b447743c583fd8f43d0eb7604e4f3349.
+Он не разрешён к установке и хранится ограниченный срок. Проверки разных
+PR не суммируются; число тестов — покрытие всего соответствующего коммита.
+Статус проверки последующего коммита нужно сверять отдельно. У #16–25
+стандартный CI падал ещё до создания job: YAML plain scalar команды
+с :all: перед пробелом. Это не результат Python/JS-тестов. Отдельная
+ветка исправляет quoting и добавляет тест парсинга всех workflows.
+Исправление #26 прошло [CI #122](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730947515): 179 Python + 21 JS. Старые runs не менялись.
+
+## Актуальный аудит
+
+[Аудит 11 модулей](READINESS_AUDIT.md) разделяет готовность кода,
+точной интеграционной сборки и установленной системы. Новый Docker
+кандидат должен подтвердить свой head SHA; #53 не подтверждает
+последующий v4 код; #57 подтверждает v4, но не новые AGENT v2/v3.
+
+## Приоритеты дальнейшего безопасного развития
+
+До разрешения на VPS остаются полезные независимые задачи: тесты сценариев сбоя, проверка воспроизводимости следующих сборок, отбор/поиск MEMORY и расширение
+только безопасных инструментов. Не добавлять внешние полномочия.
+
+После согласования разрешённой инвентаризации VPS подготовить отдельный
+план установки с точным SHA, артефактом, резервированием всех реальных
+хранилищ, HTTPS, контролем здоровья и откатом. Прямой SSH-probe этого
+не даёт.
+
+Детали: [MASTER_PLAN.md](MASTER_PLAN.md), [DEVELOPMENT_LOG.md](DEVELOPMENT_LOG.md),
+[TESTING.md](TESTING.md), [RELEASE_AUTOMATION.md](RELEASE_AUTOMATION.md).
+
+Отдельный список действий владельца: [Требуется участие Сергея](SERGEY_ACTIONS.md).
+
+AGENT: staged v2/v3 priorities/pause/DAG and [strict owner HTTP](AGENT_CONTROL_HTTP.md)
+кандидат с metadata-only, CAS и bounded candidate page; PWA и актуальный
+Docker ещё отдельно. Последний проверенный Docker #57, последний
+точный CI до этой ветки #59 (414 тестов).
+
+После видео #59 воспроизведён и исправлен сбой native timer локальной
+голосовой записи в Chromium; реальный synthetic browser smoke на трёх
+мобильных размерах, запись/локальный preview/playback/cleanup, ноль
+внешних запросов. Реальный voice provider и физический iPhone ещё
+не проверены.
+
+AGENT PWA: точное управление выбранной queued задачей, priority/pause,
+bounded выбор предшественников с отдельной заменой и resume; actual
+Chromium v0/v2/v3, 3 mobile sizes, explicit run-one gate. Exact Docker
+новой ветки и физический iPhone не проведены.

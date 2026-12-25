@@ -7,7 +7,9 @@
 
   class LocalVoiceRecorder {
     constructor({mediaDevices, Recorder, urls, onState = () => {},
-      setTimer = setTimeout, clearTimer = clearTimeout}) {
+      // Native Window timers reject an unrelated receiver in Chromium.
+      setTimer = (callback, delay) => root.setTimeout(callback, delay),
+      clearTimer = handle => root.clearTimeout(handle)}) {
       this.mediaDevices = mediaDevices;
       this.Recorder = Recorder;
       this.urls = urls;

@@ -101,10 +101,24 @@
 
     <section class="view" id="memoryView" aria-labelledby="memoryTitle" hidden>
       <div class="page-heading"><p class="eyebrow">NEURAL MEMORY MAP</p><h1 id="memoryTitle">Ядро памяти</h1><p class="muted">Навигация по знаниям и связанным записям</p></div>
-      <div class="memory-visual">
-        <div class="memory-web" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-        <div class="memory-core"><span>K-01</span><small>MEMORY CORE</small></div>
-      </div>
+      <section id="neuralPanel" class="control-panel neural-panel" aria-labelledby="neuralTitle">
+        <div class="avatar-stage-head"><div><p class="eyebrow">NEURAL · PROTOTYPE</p><h2 id="neuralTitle">Карта областей памяти</h2></div><span class="avatar-stage-state">КАРТА</span></div>
+        <p id="neuralSummary" class="muted" role="status" aria-live="polite">Память ещё не загружена.</p>
+        <div id="neuralSurface" class="neural-surface" aria-label="Интерактивная карта категорий">
+          <svg class="neural-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path class="neural-brain-shell" d="M50 13 C43 5 31 7 28 15 C20 12 11 19 13 29 C4 35 6 46 12 51 C5 60 11 70 20 73 C18 83 29 91 39 85 C43 90 47 88 50 82 C53 88 57 90 61 85 C71 91 82 83 80 73 C89 70 95 60 88 51 C94 46 96 35 87 29 C89 19 80 12 72 15 C69 7 57 5 50 13 Z"/><path class="neural-brain-fold" d="M50 13V82 M28 15 Q42 18 35 32 T40 48 M13 29 Q27 25 25 41 T18 56 M20 73 Q33 65 34 80 M72 15 Q58 18 65 32 T60 48 M87 29 Q73 25 75 41 T82 56 M80 73 Q67 65 66 80"/><ellipse cx="50" cy="50" rx="45" ry="43"/><ellipse cx="50" cy="50" rx="28" ry="43"/><ellipse cx="50" cy="50" rx="45" ry="22"/><line id="neuralLine-people" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-projects" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-tasks" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-ideas" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-knowledge" x1="50" y1="50" x2="50" y2="50"/><line id="neuralLine-notes" x1="50" y1="50" x2="50" y2="50"/></svg>
+          <div class="neural-core" aria-hidden="true"><span>K-01</span><small id="neuralCoreCount">—</small></div>
+          <button type="button" class="neural-node" id="neuralNode-people" disabled><b>Люди</b><span id="neuralCount-people">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-projects" disabled><b>Проекты</b><span id="neuralCount-projects">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-tasks" disabled><b>Задачи</b><span id="neuralCount-tasks">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-ideas" disabled><b>Решения</b><span id="neuralCount-ideas">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-knowledge" disabled><b>Привычки</b><span id="neuralCount-knowledge">—</span></button>
+          <button type="button" class="neural-node" id="neuralNode-notes" disabled><b>События</b><span id="neuralCount-notes">—</span></button>
+        </div>
+        <p id="neuralCameraStatus" class="muted">Поворот 0° · Масштаб 100%</p>
+        <div class="control-row neural-controls"><button id="neuralLeft" type="button" aria-label="Повернуть карту влево">↶</button><button id="neuralRight" type="button" aria-label="Повернуть карту вправо">↷</button><button id="neuralZoomOut" type="button" aria-label="Отдалить карту">−</button><button id="neuralZoomIn" type="button" aria-label="Приблизить карту">＋</button><button id="neuralReset" type="button">Сбросить</button><button id="neuralList" type="button">К списку</button></div>
+        <p id="neuralHighlights" class="muted" role="status" aria-live="polite"></p>
+        <p class="muted">Декоративная карта категорий, не вычисления нейросети. Узел открывает список по типу и очищает поиск. Папки и файлы ещё не реализованы.</p>
+      </section>
       <label class="search-box"><span>⌕</span><input id="memorySearch" type="search" maxlength="256" placeholder="Найти запись в памяти..." autocomplete="off"></label>
       <div class="section-heading"><span>ВЕТВИ ПАМЯТИ</span><span class="muted" id="memoryCount">Не загружено</span></div>
       <div class="memory-branches" id="memoryBranches">
@@ -189,6 +203,7 @@
   <script src="./voice-output.js" defer></script>
   <script src="./memory-edit.js" defer></script>
   <script src="./avatar-stage.js" defer></script>
+  <script src="./neural-map.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

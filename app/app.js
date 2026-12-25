@@ -221,6 +221,8 @@ function validateRanked(data) {
       !Number.isSafeInteger(data.indexed_count) || data.indexed_count < 0 ||
       !(data.active_total === null || (Number.isSafeInteger(data.active_total) &&
         data.active_total >= data.indexed_count)) || typeof data.truncated !== "boolean" ||
+      (data.corpus_truncated !== undefined && typeof data.corpus_truncated !== "boolean") ||
+      (data.response_truncated !== undefined && typeof data.response_truncated !== "boolean") ||
       data.items.length > data.indexed_count ||
       data.items.some(item => !item || item.status !== "active")) {
     throw new Error("Некорректный ответ поиска.");
@@ -274,11 +276,15 @@ function renderMemory() {
     const result = rankedState.data;
     items = result.items;
     const engine = {fts5:"FTS5", "unicode-fallback":"Unicode", none:"без индекса"}[result.engine];
+    const corpusTruncated = result.corpus_truncated ?? result.truncated;
+    const responseTruncated = result.response_truncated === true;
     status.textContent = "Серверный поиск · " + engine + " · проиндексировано: " + result.indexed_count +
       (result.active_total === null ? "" : " из " + result.active_total + " активных") +
-      (result.truncated ? ". Корпус поиска ограничен, уточни запрос." : ".") +
+      (corpusTruncated ? ". Корпус поиска ограничен, уточни запрос." : ".") +
+      (responseTruncated ? " Объём ответа ограничен: часть записей не показана." : "") +
       (items.length === SEARCH_LIMIT ? " Показано до " + SEARCH_LIMIT + " результатов." : "");
-    if (result.truncated) emptyLabel = "В проверенной части памяти совпадений нет.";
+    if (responseTruncated) emptyLabel = "Совпадения не показаны из-за ограничения ответа.";
+    else if (corpusTruncated) emptyLabel = "В проверенной части памяти совпадений нет.";
   } else if (rankedState.mode === "denied") {
     status.textContent = "Нет доступа к серверному поиску."; return;
   } else if (rankedState.mode === "invalid") {

@@ -16,7 +16,7 @@ from typing import Any
 
 from memory.ranked_search import (
     MAX_RANKED_CANDIDATES, MAX_KEY_CHARS, MAX_TITLE_CHARS, MAX_BODY_CHARS,
-    query_terms, rank_candidates,
+    MAX_RANKED_RESPONSE_BYTES, ranked_json_bytes, query_terms, rank_candidates,
 )
 
 
@@ -422,7 +422,8 @@ class MemoryStore:
             raise ValueError("Search limit must be between 1 and 100")
         terms = query_terms(query)
         if not terms:
-            return {"items": [], "engine": "none", "indexed_count": 0, "active_total": None, "truncated": False}
+            return {"items": [], "engine": "none", "indexed_count": 0, "active_total": None,
+                    "truncated": False, "corpus_truncated": False, "response_truncated": False}
         profiles = [profile_id]
         if include_shared and profile_id != "shared":
             profiles.append("shared")
@@ -448,21 +449,52 @@ class MemoryStore:
             ).fetchall()
             ranked = rank_candidates([dict(row) for row in rows], terms, limit)
             ids = ranked.pop("ids")
-            items = {}
-            if ids:
-                selected = connection.execute(
-                    "SELECT * FROM memory_items WHERE " + scope + " AND id IN ("
-                    + ",".join("?" for _ in ids) + ")",
-                    (*profiles, *ids),
-                ).fetchall()
-                items = {row["id"]: self._item_from_row(row) for row in selected}
-            return {
-                "items": [items[item_id] for item_id in ids if item_id in items],
+            corpus_truncated = ranked["truncated"] or active_total > len(rows)
+            result = {
+                "items": [],
                 "engine": ranked["engine"],
                 "indexed_count": ranked["indexed_count"],
                 "active_total": active_total,
-                "truncated": ranked["truncated"] or active_total > len(rows),
+                # Keep the older aggregate indicator conservative, while
+                # newer clients can distinguish an incomplete corpus/response.
+                "truncated": corpus_truncated,
+                "corpus_truncated": corpus_truncated,
+                "response_truncated": False,
             }
+            used = len(ranked_json_bytes(result))
+            # SQL guards the full-row fetch before large stored JSON/text can
+            # cross into Python. BLOB length counts bytes, including NUL.
+            text_columns = (
+                "id", "profile_id", "item_type", "item_key", "title", "content_json",
+                "source_type", "source_ref", "status", "created_at", "updated_at",
+                "valid_until", "metadata_json",
+            )
+            raw_bytes = " + ".join(f"length(CAST(coalesce({column}, '') AS BLOB))"
+                                   for column in text_columns)
+            for item_id in ids:
+                # The read snapshot and owner scope are unchanged. Fetch one
+                # complete row at a time; large entries are omitted, not cut.
+                row = connection.execute(
+                    "SELECT * FROM memory_items WHERE " + scope + " AND id=? AND (" +
+                    raw_bytes + ")<=?",
+                    (*profiles, item_id, MAX_RANKED_RESPONSE_BYTES),
+                ).fetchone()
+                if row is not None:
+                    try:
+                        item = self._item_from_row(row)
+                        wire_size = len(ranked_json_bytes(item)) + bool(result["items"])
+                    except (ValueError, TypeError, RecursionError):
+                        # Malformed/non-JSON historical data is not surfaced as
+                        # a partial or broken object, and its omission is explicit.
+                        pass
+                    else:
+                        if used + wire_size <= MAX_RANKED_RESPONSE_BYTES:
+                            result["items"].append(item)
+                            used += wire_size
+                            continue
+                result["response_truncated"] = True
+                result["truncated"] = True
+            return result
 
     @staticmethod
     def _item_from_row(row: sqlite3.Row) -> dict:

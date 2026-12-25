@@ -67,26 +67,29 @@ def _canonical_time(value):
         return False
 
 
+def _plan_schema_definitions(task_table=PLAN_TASK_TABLE,edge_table=PLAN_DEPENDENCY_TABLE):
+    table_sql=CREATE_LEGACY.replace(LEGACY_TABLE,task_table,1).rstrip()[:-1]+", "+", ".join(CONTROL_DEFINITIONS)+")"
+    return {
+        ("table",task_table):table_sql,
+        ("table",edge_table):CREATE_DEPENDENCIES.replace(DEPENDENCY_TABLE,edge_table).replace(DEPENDENCY_TASK_TABLE,task_table),
+        ("index","agent_tasks_due"):CREATE_DUE_INDEX.replace(" ON "+LEGACY_TABLE+"("," ON "+task_table+"("),
+        ("index","agent_tasks_v2_ready"):CREATE_CONTROL_INDEX.replace(" ON "+CONTROL_TABLE+"("," ON "+task_table+"("),
+        ("index","agent_dependencies_predecessor"):CREATE_DEPENDENCY_INDEX.replace(
+            " ON "+DEPENDENCY_TABLE+"("," ON "+edge_table+"("),
+        ("view",LEGACY_TABLE):CREATE_COMPAT_VIEW.replace(CONTROL_TABLE,task_table),
+        ("table",PLAN_TABLE):CREATE_PLAN,("table",MAP_TABLE):CREATE_MAP.replace(PLAN_TASK_TABLE,task_table),
+        **{("trigger",name):sql for name,sql in TRIGGERS.items()},
+    }
+
+
 def plan_schema_version(connection):
     if connection.execute("PRAGMA user_version").fetchone()[0]!=PLAN_VERSION:
         raise ValueError("Explicit AGENT plan staging required")
-    table_sql=CREATE_LEGACY.replace(LEGACY_TABLE,PLAN_TASK_TABLE,1).rstrip()[:-1]+", "+", ".join(CONTROL_DEFINITIONS)+")"
-    definitions={
-        ("table",PLAN_TASK_TABLE):table_sql,
-        ("table",PLAN_DEPENDENCY_TABLE):CREATE_DEPENDENCIES.replace(DEPENDENCY_TABLE,PLAN_DEPENDENCY_TABLE).replace(DEPENDENCY_TASK_TABLE,PLAN_TASK_TABLE),
-        ("index","agent_tasks_due"):CREATE_DUE_INDEX.replace(" ON "+LEGACY_TABLE+"("," ON "+PLAN_TASK_TABLE+"("),
-        ("index","agent_tasks_v2_ready"):CREATE_CONTROL_INDEX.replace(" ON "+CONTROL_TABLE+"("," ON "+PLAN_TASK_TABLE+"("),
-        ("index","agent_dependencies_predecessor"):CREATE_DEPENDENCY_INDEX.replace(
-            " ON "+DEPENDENCY_TABLE+"("," ON "+PLAN_DEPENDENCY_TABLE+"("),
-        ("view",LEGACY_TABLE):CREATE_COMPAT_VIEW.replace(CONTROL_TABLE,PLAN_TASK_TABLE),
-        ("table",PLAN_TABLE):CREATE_PLAN,("table",MAP_TABLE):CREATE_MAP,
-        **{("trigger",name):sql for name,sql in TRIGGERS.items()},
-    }
+    definitions=_plan_schema_definitions()
     objects=_objects(connection)
     if set(objects)!=set(definitions) or any(_normalize(objects[key][1])!=_normalize(sql) for key,sql in definitions.items()):
         raise ValueError("Invalid AGENT plan ledger schema")
     return PLAN_VERSION
-
 
 def install_plan_ledger(connection):
     if schema_version(connection)!=DEPENDENCY_VERSION:
@@ -107,6 +110,11 @@ def verify_plan_ledger(connection):
     """Validate immutable journal, exact mapping, paused staged rows and graph."""
     plan_schema_version(connection)
     graph,dependencies=read_graph(connection,plan_ledger=True)
+    return _verify_immutable_plan_rows(connection,graph,dependencies,PLAN_TASK_TABLE)
+
+
+def _verify_immutable_plan_rows(connection,graph,dependencies,task_table):
+    # Both v4 and the distinct v5 intent copy must obey exact original paused rows.
     if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
         raise ValueError("Invalid AGENT plan ledger foreign keys")
     plans=connection.execute(f"""SELECT {_bounded('plan_id',36)}, {_bounded('intent_sha256',64)},
@@ -145,7 +153,7 @@ def verify_plan_ledger(connection):
                 CASE WHEN typeof(paused)='integer' THEN paused END,
                 CASE WHEN typeof(control_revision)='integer' THEN control_revision END,
                 started_at IS NULL,finished_at IS NULL,result_json IS NULL,error_code IS NULL
-                FROM {PLAN_TASK_TABLE} WHERE id=?""",(tid,)).fetchone()
+                FROM {task_table} WHERE id=?""",(tid,)).fetchone()
             expected=(step["tool"],_canonical_json(step["arguments"]),step["due_at"],"queued",created,
                       step["priority"],1,0,1,1,1,1)
             if row is None or tuple(row)!=expected:raise ValueError("Invalid AGENT staged task intent")
@@ -168,7 +176,9 @@ def enqueue_staged_plan(path, data, *, expected_digest, confirm=False, protected
     mapping={step["id"]:_task_id(pid,step["id"]) for step in intent["steps"]}
     from backend.config import AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH
     from agent.local_service import (canonical_queue,_companions,_validate_sidecars,_check_path,_private_regular,_identity)
-    protected=(*protected,AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    budget=os.getenv("AI_REMOTE_DURABLE_BUDGET_PATH")
+    protected=(*protected,AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH,
+               *((budget,) if budget else ()))
     queue,identity=canonical_queue(path)
     lock,status=_companions(queue,protected)
     if os.path.lexists(lock) or os.path.lexists(status):

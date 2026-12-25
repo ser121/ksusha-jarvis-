@@ -3,7 +3,7 @@ from collections import defaultdict, deque
 import uuid
 
 from agent.queue_schema import (CONTROL_TOOLS, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE,
-                                PLAN_TASK_TABLE, PLAN_DEPENDENCY_TABLE)
+                                PLAN_TASK_TABLE, PLAN_DEPENDENCY_TABLE, PLAN_RUNTIME_TASK_TABLE, PLAN_RUNTIME_DEPENDENCY_TABLE)
 
 MAX_PREDECESSORS = 8
 MAX_EDGES = 1000
@@ -26,14 +26,14 @@ def dependency_state(predecessors):
     return "waiting" if statuses - {"succeeded"} else "ready"
 
 
-def read_graph(connection, *, plan_ledger=False):
+def read_graph(connection, *, plan_ledger=False, plan_runtime=False):
     """Validate all edges and endpoint states, then check DAG iteratively.
 
     Limit the materialized rows even on a malformed/corrupt database; no
     recursive SQL or unbounded graph traversal. Caller holds its transaction.
     """
-    task_table = PLAN_TASK_TABLE if plan_ledger else DEPENDENCY_TASK_TABLE
-    edge_table = PLAN_DEPENDENCY_TABLE if plan_ledger else DEPENDENCY_TABLE
+    task_table = PLAN_RUNTIME_TASK_TABLE if plan_runtime else PLAN_TASK_TABLE if plan_ledger else DEPENDENCY_TASK_TABLE
+    edge_table = PLAN_RUNTIME_DEPENDENCY_TABLE if plan_runtime else PLAN_DEPENDENCY_TABLE if plan_ledger else DEPENDENCY_TABLE
     rows = connection.execute(f"""
         SELECT CASE WHEN length(CAST(d.task_id AS BLOB))=36 THEN d.task_id END,
                CASE WHEN length(CAST(d.predecessor_id AS BLOB))=36 THEN d.predecessor_id END,

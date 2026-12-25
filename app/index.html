@@ -301,6 +301,22 @@
         <div id="planPreviewResult" hidden></div>
         <p class="muted">Порядок показывает зависимости, не гарантирует время или успех выполнения. Самое раннее возможное время — нижняя граница. Хеш не разрешение на запуск. Черновик исчезает при уходе из раздела.</p>
       </section>
+      <div class="control-row"><button id="runtimeOpen" type="button" aria-controls="runtimePanel" aria-expanded="false">План · отдельная копия v5</button></div>
+      <section id="runtimePanel" class="control-panel" aria-labelledby="runtimeTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="runtimeTitle">Исполнение плана в копии v5</h2><button id="runtimeClose" type="button" class="folder-close">Закрыть</button></div>
+        <p class="muted">По умолчанию отключено. Здесь только отдельная заранее подготовленная сервером копия. Не обычная очередь, не фоновая служба и не развёртывание.</p>
+        <p id="runtimeMode" role="status">Не проверено. Исполнение по умолчанию отключено.</p>
+        <div class="control-row"><button id="runtimeCapabilities" type="button">Проверить возможности</button></div>
+        <label for="runtimePlanId">Проверенный ID плана (UUID)</label><input id="runtimePlanId" type="text" maxlength="36" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <label for="runtimeDigest">Проверенный SHA-256 (64 символа)</label><input id="runtimeDigest" type="text" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <p class="muted">Введи точную идентичность ранее сохранённого плана вручную. Эти поля не создают и не сохраняют план.</p>
+        <div class="control-row"><button id="runtimeStatus" type="button" disabled>Запросить состояние</button></div>
+        <p id="runtimeActivation" class="muted runtime-identity"></p><div id="runtimeState" class="task-list"></div>
+        <div class="control-row"><button id="runtimeActivate" type="button" disabled>Проверить активацию</button><button id="runtimeRunOne" type="button" disabled>Проверить запуск одного шага</button></div>
+        <div id="runtimeConfirmPanel" class="folder-confirm" hidden><p id="runtimeConfirmText" class="runtime-identity"></p><div class="control-row"><button id="runtimeConfirm" type="button" disabled>Подтвердить действие</button><button id="runtimeCancel" type="button">Отмена</button></div></div>
+        <p id="runtimeMessage" class="muted" role="status" aria-live="polite"></p><p id="runtimeActionResult" class="runtime-identity"></p>
+        <small class="muted">Нет автоматических запусков, повторов или запросов состояния. Закрытие не отменяет уже переданный запрос. Метаданные не включают аргументы и результаты задач.</small>
+      </section>
       <section id="taskControlPanel" class="control-panel" aria-labelledby="taskControlHeading" hidden>
         <h2 id="taskControlHeading">Управление задачей</h2>
         <p id="taskControlTitle" class="task-control-detail"></p>
@@ -394,6 +410,7 @@
   <script src="./agent-status.js" defer></script>
   <script src="./agent-notifications.js" defer></script>
   <script src="./plan-preview.js" defer></script>
+  <script src="./plan-runtime-ui.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

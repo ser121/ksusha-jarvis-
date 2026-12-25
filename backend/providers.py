@@ -8,7 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import core_limits
+from . import core_limits, core_budget
 
 
 MAX_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024
@@ -98,6 +98,10 @@ class OpenAICompatibleProvider:
         self._remote = not is_literal_loopback(self.endpoint)
         if self._remote and core_limits.REMOTE_LIMITER is None:
             raise ProviderConfigurationError("Invalid remote CORE limit configuration")
+        try:
+            self._durable_budget = core_budget.configured_budget() if self._remote else None
+        except core_budget.BudgetUnavailable:
+            raise ProviderConfigurationError("Remote CORE durable attempt budget unavailable") from None
         self.model = model
         self._api_key = api_key
         self.timeout = timeout
@@ -132,7 +136,13 @@ class OpenAICompatibleProvider:
             raise ProviderConfigurationError("Invalid remote CORE limit configuration")
         try:
             with limiter.lease():
+                if self._durable_budget is not None:
+                    self._durable_budget.reserve()
                 return self._send(req)
+        except core_budget.BudgetExhausted as error:
+            raise ProviderRateLimit(str(error)) from None
+        except core_budget.BudgetUnavailable:
+            raise ProviderConfigurationError("Remote CORE durable attempt budget unavailable") from None
         except core_limits.RemoteLimitReached as error:
             raise ProviderRateLimit(str(error)) from None
 

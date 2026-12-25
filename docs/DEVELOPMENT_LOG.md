@@ -884,3 +884,26 @@ login раньше готовности нового контейнера (conne
 перед login bounded read-only health wait, без повтора login/mutations;
 добавлена проверка, что при неготовности login не вызывается. Новый exact
 Docker run требуется отдельно.
+
+Exact [PR #57](https://github.com/ser121/ksusha-jarvis-/pull/57)
+c0a984ecd9e1a5047777098c2577068a43f9235f:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055134)
+и [Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055139),
+286 Python +107 JS=393, 19 exact assets. Первый Docker запуск выявил
+race readiness перед login; второй исправил и повторно проверил. v4
+synthetic TXT и archived PNG, v1/v2/v3 source fingerprints, exact fixture
+digest before/recreate/restored, v4+AGENT backup/restore и PNG bytes.
+Никакой установки, code rubric 69.1%, интеграция 4/5=80%, live неизвестна.
+
+## AGENT — staged controls
+
+Отдельное staging AGENT v2 из legacy, read-only snapshot в новый файл,
+старый worker не может писать через legacy view. Priority 0..2, pause/resume
+queued CAS с explicit confirm и strict типами (без изменения running задач),
+claim учитывает due/paused, стабильный порядок/aging один час; due reminders
+в верхнем tier, без изменения reminder delivery. Bundle format 3 для AGENT
+v2, legacy format 1/2 остаются совместимы, verifier strict и exact restore.
+HTTP принимает только прежние поля schedule, list/run-one видят staged
+состояние; control mutation route отсутствует. Синтетические тесты storage,
+гонок, legacy guard, actual HTTP, recovery. Зависимости и UI — следующие
+этапы; новый точный Docker пока не проведён.

@@ -1153,6 +1153,7 @@ async def decide_memory_suggestion_http(suggestion_id: str, request: Request):
 # ---------- AGENT / TOOLS: explicit owner-authorized, read-only tasks ----------
 
 class AgentTaskRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     tool: str = Field(min_length=1, max_length=80)
     arguments: dict = Field(default_factory=dict)
     due_at: str | None = Field(default=None, max_length=64)

@@ -4,12 +4,12 @@ import json
 from pathlib import Path
 import sqlite3
 
+from agent.queue_schema import (schema_version, CONTROL_VERSION, LEGACY_TABLE, CONTROL_TABLE,
+    CONTROL_TOOLS, PRIORITY_MAX, MAX_REVISION)
+
 
 STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
-COLUMNS = {
-    "id", "tool", "arguments_json", "due_at", "status", "created_at",
-    "started_at", "finished_at", "result_json", "error_code",
-}
+
 
 
 def verify_agent_backup(path: Path | str) -> dict:
@@ -20,18 +20,20 @@ def verify_agent_backup(path: Path | str) -> dict:
         with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
             if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("AGENT SQLite integrity check failed")
-            tables = {
-                row[0] for row in connection.execute(
-                    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-                )
-            }
-            if tables != {"agent_tasks"} or connection.execute("PRAGMA user_version").fetchone()[0] != 0:
-                raise ValueError("Unrecognized AGENT queue schema")
-            if {row[1] for row in connection.execute("PRAGMA table_info(agent_tasks)")} != COLUMNS:
-                raise ValueError("AGENT queue columns do not match schema")
+            version = schema_version(connection)
+            table = CONTROL_TABLE if version == CONTROL_VERSION else LEGACY_TABLE
+            if version == CONTROL_VERSION:
+                if connection.execute(f"""SELECT 1 FROM {table}
+                    WHERE typeof(priority)<>'integer' OR priority NOT BETWEEN 0 AND ?
+                    OR typeof(paused)<>'integer' OR paused NOT IN (0,1)
+                    OR typeof(control_revision)<>'integer' OR control_revision NOT BETWEEN 0 AND ?
+                    OR (priority<>0 AND tool NOT IN (?,?))
+                    OR (paused=1 AND (status<>'queued' OR tool NOT IN (?,?)))
+                    LIMIT 1""",(PRIORITY_MAX,MAX_REVISION,*CONTROL_TOOLS,*CONTROL_TOOLS)).fetchone():
+                    raise ValueError("Invalid AGENT queue control metadata")
             counts = {status: 0 for status in STATUSES}
             for status, arguments, result in connection.execute(
-                "SELECT status, arguments_json, result_json FROM agent_tasks"
+                f"SELECT status, arguments_json, result_json FROM {table}"
             ):
                 if status not in counts:
                     raise ValueError("Invalid AGENT queue status")
@@ -40,6 +42,12 @@ def verify_agent_backup(path: Path | str) -> dict:
                 if result is not None and not isinstance(json.loads(result), dict):
                     raise ValueError("Invalid AGENT task result format")
                 counts[status] += 1
+            controls = None
+            if version == CONTROL_VERSION:
+                priority_counts = {str(r[0]):r[1] for r in connection.execute(
+                    f"SELECT priority,count(*) FROM {table} GROUP BY priority")}
+                controls = {"priority_counts": {str(n):priority_counts.get(str(n),0) for n in range(PRIORITY_MAX+1)},
+                            "paused_count": connection.execute(f"SELECT count(*) FROM {table} WHERE paused=1").fetchone()[0]}
     except (sqlite3.DatabaseError, json.JSONDecodeError, TypeError):
         raise ValueError("AGENT queue snapshot is not readable") from None
-    return {"ok": True, "status_counts": counts}
+    return {"ok": True, "status_counts": counts, "schema_version": version, "controls": controls}

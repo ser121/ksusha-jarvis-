@@ -116,3 +116,12 @@ real provider/voice, real phone e2e. Это не означает, что ста
 notifications, тесты fault injection и нагрузочные лимиты,
 rig/morph/viseme AVATAR adapter только с нейтральным тестовым материалом,
 полноценные scene transitions и улучшение 3D мозговой геометрии.
+
+### Точный checkpoint #57, затем AGENT controls
+[PR #57](https://github.com/ser121/ksusha-jarvis-/pull/57) c0a984ecd9e1a5047777098c2577068a43f9235f:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055134),
+[Docker success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055139).
+286 Python +107 JS=393; 19 exact assets, v4 staged files/recreate/restore,
+v1–3 source fingerprints unchanged. Интеграция для #57 4/5=80%, live
+неизвестна. Новый staged AGENT v2 storage/claim и backup format 3 — следующий
+кандидат, без нового Docker, dependency graph и UI не готовы.

@@ -45,6 +45,12 @@ APP_SESSION_SECRET = os.getenv("APP_SESSION_SECRET", "")
 # Separate durable AGENT queue; never store this file in Git.
 AGENT_DB_PATH = os.getenv("AGENT_DB_PATH", str(_MEMORY_DIR.parent / "agent" / "tasks.sqlite3"))
 
+# Separate explicit offline v5 bridge; ordinary AGENT_DB_PATH stays unchanged.
+# No path is opened unless mode is explicitly observe or confirmed and owner requests it.
+AGENT_PLAN_RUNTIME_MODE = os.getenv("AGENT_PLAN_RUNTIME_MODE", "disabled")
+AGENT_PLAN_RUNTIME_PATH = os.getenv("AGENT_PLAN_RUNTIME_PATH", "")
+AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH = os.getenv("AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH", "")
+
 # Browser-session hash allowlist; must be separate and persistent.
 SESSION_DB_PATH = os.getenv("SESSION_DB_PATH", str(_MEMORY_DIR.parent / "backend" / "sessions.sqlite3"))
 

@@ -80,15 +80,20 @@ def _companions(path):
 def configured_protected_paths():
     # Lazy import avoids providers -> core_budget -> config initialization cycle.
     from . import config
-    paths = (config.MEMORY_DB_PATH, config.MEMORY_LEGACY_JSON_PATH,
-             config.AGENT_DB_PATH, config.SESSION_DB_PATH)
+    ordinary = (config.MEMORY_DB_PATH, config.MEMORY_LEGACY_JSON_PATH,
+                config.AGENT_DB_PATH, config.SESSION_DB_PATH)
+    # Reserve configured staged copies even when the HTTP bridge is disabled;
+    # this is metadata only and never opens/creates either file.
+    optional = tuple(path for path in (config.AGENT_PLAN_RUNTIME_PATH,
+                                       config.AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH) if path!="")
+    paths=(*ordinary,*optional)
     try:
         if any(not isinstance(path, str) or not path or not Path(path).name for path in paths):
             raise _unavailable()
-        queue = Path(config.AGENT_DB_PATH)
-        return tuple(p for path in paths for p in _companions(path)) + (
-            queue.with_name(queue.name + ".worker.lock"),
-            queue.with_name(queue.name + ".worker-status.json"),
+        worker_paths=(config.AGENT_DB_PATH,*optional)
+        return tuple(p for path in paths for p in _companions(path)) + tuple(
+            Path(str(path)+suffix) for path in worker_paths
+            for suffix in (".worker.lock",".worker-status.json")
         )
     except (ValueError, TypeError, OSError):
         raise _unavailable() from None

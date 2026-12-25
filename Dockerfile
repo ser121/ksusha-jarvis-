@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     MEMORY_DB_PATH=/data/k01.sqlite3 \
     MEMORY_LEGACY_JSON_PATH=/data/data.json \
-    AGENT_DB_PATH=/data/agent.sqlite3
+    AGENT_DB_PATH=/data/agent.sqlite3 \
+    SESSION_DB_PATH=/data/sessions.sqlite3
 
 WORKDIR /srv/k01
 

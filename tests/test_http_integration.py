@@ -36,6 +36,7 @@ def env_for(root, **extra):
         "MEMORY_DB_PATH": str(root / "memory.sqlite3"),
         "MEMORY_LEGACY_JSON_PATH": str(root / "data.json"),
         "AGENT_DB_PATH": str(root / "agent.sqlite3"),
+        "SESSION_DB_PATH": str(root / "sessions.sqlite3"),
         "APP_API_TOKEN": TOKEN,
         "K01_LOGIN_PASSWORD": PASSWORD,
         "APP_SESSION_SECRET": "fixture-signing-key-not-for-production-1234567",
@@ -171,6 +172,7 @@ class RealHttpTests(unittest.TestCase):
         status, headers, _ = request(self.port,"/auth/session",method="DELETE",auth=False,cookie=pair)
         self.assertEqual(status,200)
         self.assertIn("max-age=0",headers["Set-Cookie"].lower())
+        self.assertEqual(request(self.port,"/memory",auth=False,cookie=pair)[0],401)
         self.assertEqual(request(self.port,"/memory",auth=False)[0],401)
 
     def test_memory_search_and_chat_context_exclude_other_profiles_and_stale_items(self):

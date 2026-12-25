@@ -42,6 +42,7 @@ start() {
       --mount "type=volume,source=$volume,target=/data" \
       -e MEMORY_DB_PATH=/data/k01.sqlite3 \
       -e AGENT_DB_PATH=/data/agent.sqlite3 \
+      -e SESSION_DB_PATH=/data/sessions.sqlite3 \
       -e K01_LOGIN_PASSWORD=k01-smoke-only-password \
       -e APP_SESSION_SECRET=k01-smoke-only-session-signing-secret-not-for-production \
       "$image" >/dev/null
@@ -86,7 +87,7 @@ manifest = {
     "image_id": image_id,
     "platform": platform,
     "created_at": datetime.now(timezone.utc).isoformat(),
-    "checks": ["loopback_health", "static_app", "owner_login", "memory_authorization",
+    "checks": ["loopback_health", "static_app", "owner_login", "logout_revocation", "memory_authorization",
                "chat_fails_closed_without_provider", "memory_persistence_after_recreate", "agent_queue_persistence",
                "container_archive_reload"],
     "deployment_authorized": False,

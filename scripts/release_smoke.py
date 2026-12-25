@@ -127,6 +127,7 @@ def smoke(port, phase):
     logout_headers, logout = expect_json(port, "/auth/session", 200, method="DELETE", cookie=cookie)
     require(logout.get("status") == "signed_out", "logout")
     require("max-age=0" in logout_headers.get("Set-Cookie", "").lower(), "logout clears cookie")
+    expect_json(port, "/auth/session", 401, cookie=cookie)
     print(f"K-01 loopback smoke ({phase}): OK")
 
 

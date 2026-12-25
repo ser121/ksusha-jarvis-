@@ -16,7 +16,8 @@ from pathlib import Path
 from typing import Any
 
 from memory.folder_schema import BASE_TABLES, FOLDER_TABLES, verify_folder_schema
-from memory.link_schema import LINK_SCHEMA_VERSION, LINK_TABLES, FOLDER_COMPATIBLE_VERSIONS, tables_for_version, verify_link_schema
+from memory.attachment_schema import ATTACHMENT_SCHEMA_VERSION, ATTACHMENT_TABLES, verify_attachment_schema
+from memory.link_schema import LINK_COMPATIBLE_VERSIONS, LINK_TABLES, FOLDER_COMPATIBLE_VERSIONS, tables_for_version, verify_link_schema
 
 from memory.ranked_search import (
     MAX_RANKED_CANDIDATES, MAX_KEY_CHARS, MAX_TITLE_CHARS, MAX_BODY_CHARS,
@@ -159,10 +160,12 @@ def initialize_database(db_path: Path | str = DEFAULT_DB_PATH) -> None:
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         if version in FOLDER_COMPATIBLE_VERSIONS and tables != tables_for_version(version):
             raise ValueError("Incomplete or mismatched staged memory schema")
-        if version not in FOLDER_COMPATIBLE_VERSIONS and tables & (FOLDER_TABLES | LINK_TABLES):
+        if version not in FOLDER_COMPATIBLE_VERSIONS and tables & (FOLDER_TABLES | LINK_TABLES | ATTACHMENT_TABLES):
             raise ValueError("Staged memory schema version mismatch")
-        if version == LINK_SCHEMA_VERSION:
+        if version in LINK_COMPATIBLE_VERSIONS:
             verify_link_schema(connection)
+        if version == ATTACHMENT_SCHEMA_VERSION:
+            verify_attachment_schema(connection)
         connection.execute("PRAGMA journal_mode = WAL")
         connection.executescript(
             """
@@ -1219,8 +1222,10 @@ class MemoryStore:
                     raise ValueError("Memory snapshot contains unrecognized tables; keep other data separate")
                 if schema_version in FOLDER_COMPATIBLE_VERSIONS:
                     verify_folder_schema(connection)
-                if schema_version == LINK_SCHEMA_VERSION:
+                if schema_version in LINK_COMPATIBLE_VERSIONS:
                     verify_link_schema(connection)
+                if schema_version == ATTACHMENT_SCHEMA_VERSION:
+                    verify_attachment_schema(connection)
                 counts = {
                     table: connection.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
                     for table in sorted(required_tables)

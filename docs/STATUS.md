@@ -3,12 +3,18 @@
 Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
+Последний подтверждённый exact Docker — [PR #53](https://github.com/ser121/ksusha-jarvis-/pull/53),
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311) +
+[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364):
+267 Python +99 JS = 366, 18 assets, v3 recreate и независимое v3+AGENT restore.
+Новый [staged v4 storage](MEMORY_ATTACHMENTS.md) отдельно, без HTTP/UI/Docker.
+
 ## Модули
 
 | Модуль | Проверено в коде | Не проверено / следующий этап |
 |---|---|---|
 | CORE | Сменяемый OpenAI-compatible адаптер, loopback-модель, Yandex named modes (mock contract), лимиты и безопасные ошибки | Реальный провайдер и стоимость, долгий диалог |
-| MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, вложения/3D-граф связей, семантический поиск, эксплуатационное восстановление |
+| MEMORY | SQLite, owner-scoped атомарные подтверждения/версии/архив, bounded review, API и явный PWA-редактор активной памяти с CAS revision, реальные вложенные папки (backend v2, explicit staging only, backup/CAS и PWA-проводник с подтверждениями и category projection), staged v3 явные symmetric links API/CAS/archive/restore/backup и PWA bounded выбор/просмотр/подтверждение, staged v4 bounded attachments storage и synthetic restore; локальный FTS5/Unicode поиск, лимит параллельных HTTP-поисков и 256 KiB ranked-ответа, [bounded preview pages 96 KiB и точные server counts](MEMORY_PAGES.md), актуальность, проверенный импорт и переносимый снимок | Реальная пользовательская история, эксплуатационная проверка папок, HTTP/UI вложений/3D-граф связей, семантический поиск, эксплуатационное восстановление |
 | AGENT | Отдельная очередь, UTC, атомарный claim, ручной one-task worker и opt-in bounded scheduler, [локальные напоминания](AGENT_REMINDERS.md), переносимый backup, ручное разрешение interrupted | Постоянный планировщик, push/Siri уведомления, мониторинг worker и эксплуатационная проверка |
 | TOOLS | Закрытый каталог read-only (время, число совпадений MEMORY, локальный reminder), валидация аргументов | Политика разрешений и дополнительные инструменты; внешние действия не разрешены |
 | VOICE | Контракты STT/TTS, capability endpoint, локальная запись с явным действием, SpeechKit v1 TTS/STT mock/HTTP (строгий canonical PCM WAV), PWA локальный decode/PCM, явный STT-черновик и ручное TTS, выключен по умолчанию; speaker routing contract (synthetic only) | Реальное распознавание/озвучивание, выбранный провайдер, русский голос, speaker enrollment/model, Siri |
@@ -66,7 +72,7 @@
 | [#28 CORE Yandex](https://github.com/ser121/ksusha-jarvis-/pull/28) | [6cfa7bc](https://github.com/ser121/ksusha-jarvis-/commit/6cfa7bcc52e0a5fcec6d36b8fd903bd9e10dd037) | [CI #124 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731566713), 186 Python +21 JS |
 | [#29 TTS](https://github.com/ser121/ksusha-jarvis-/pull/29) | [876e24b](https://github.com/ser121/ksusha-jarvis-/commit/876e24bbd3501914540a9412641235e290acff6d) | [CI #125 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51734508171), 192 Python +21 JS |
 
-Последний проверенный контейнер: #27, commit [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48), 180 Python + 21 JS;
+Исторический проверенный контейнер: #27, commit [4bf5204](https://github.com/ser121/ksusha-jarvis-/commit/4bf52040be12dd69550ea4e35e65b7f7bd3cdc48), 180 Python + 21 JS;
 [CI #123](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731225215) и [Docker candidate #8](https://github.com/ser121/ksusha-jarvis-/actions/runs/51731224911) success. Обе фазы smoke и архив/reload SHA-256 прошли; артефакт 17827351137, SHA-256 ZIP 451f09e6e8dc51a138ad94c20a6eb9f5b447743c583fd8f43d0eb7604e4f3349.
 Он не разрешён к установке и хранится ограниченный срок. Проверки разных
 PR не суммируются; число тестов — покрытие всего соответствующего коммита.
@@ -80,8 +86,8 @@ PR не суммируются; число тестов — покрытие в�
 
 [Аудит 11 модулей](READINESS_AUDIT.md) разделяет готовность кода,
 точной интеграционной сборки и установленной системы. Новый Docker
-кандидат должен подтвердить свой head SHA; старый #27 не подтверждает
-последующие PR.
+кандидат должен подтвердить свой head SHA; #53 не подтверждает
+последующий v4 код.
 
 ## Приоритеты дальнейшего безопасного развития
 

@@ -26,9 +26,11 @@ afa2a86cfd4c23bf74be7c8959c8707ec6f63d2b:
 265 Python +90 JS; v3 links + synthetic backup/restore. [PR #52](https://github.com/ser121/ksusha-jarvis-/pull/52),
 5a485885f02ed9e24dd32599ca53f90749684ac8: [exact CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51765774954)
 265 Python +99 JS = 364, 18 assets, реальный Chromium в трёх мобильных
-размерах. Новый integration candidate наследует #52, дополняет
-v3 before/after/restored smoke и manifest 3; Docker gate только
-после фактического exact runner. Процент установленной системы неизвестен.
+размерах. [PR #53](https://github.com/ser121/ksusha-jarvis-/pull/53),
+2f90606c9a1bc7647501d43904a6469a80672f7e: [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311311) и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51769311364) success,
+267 Python +99 JS = 366, 18 assets, v3 synthetic before/recreate/restored
+fixture digest match и archive verifier. Интеграция **4/5 = 80%** для #53.
+Новый v4 код — staged storage, без HTTP/UI и нового Docker. Процент установленной системы неизвестен.
 
 ## Как читать проценты
 
@@ -47,7 +49,7 @@ v3 before/after/restored smoke и manifest 3; Docker gate только
 offline verification, (5) реальный e2e выбранной модели, голоса,
 клиента/3D на iPhone. Каждый пройденный gate — 20%.
 Не суммировать пройденные тесты разных коммитов. Последний реально
-проверенный Docker #48 не включает #49 и последующие изменения.
+проверенный Docker #53 включает #49–52, но не новый v4 storage.
 До нового exact candidate CI/Docker новые ворота не считаются пройденными.
 
 Установленная система: **не измерена**. Из старой истории известны
@@ -64,13 +66,13 @@ real provider/voice, real phone e2e. Это не означает, что ста
 | Модуль | Готовность кода | Критерии (1 / ½ / 0) |
 |---|---:|---|
 | CORE | **80%** | 1 сменяемый адаптер и named провайдеры; 1 mock/loopback HTTP contract, timeout/limits; 1 отбор подтверждённого контекста MEMORY; ½ долговременная личность и контекст в длинном диалоге; ½ выбранная реально доступная модель/локальное inference и перенос личности между провайдерами |
-| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, но нет attachments |
+| MEMORY | **80%** | 1 owner-scoped SQLite и версии/архив; 1 ранжированный Unicode/FTS поиск с byte/concurrency ограничениями; 1 suggestions/review/edit CAS; ½ переносимый snapshot и миграция, но ChatGPT export/import целиком не проверен; ½ реальные v2 папки/placement и UI на staging, и staged v3 links backend/PWA, и staged v4 attachment storage, но нет attachment HTTP/UI |
 | AGENT | **80%** | 1 persistent очередь, транзакционный claim and run; 1 recovery interrupted/CAS и переносимый snapshot; 1 результаты безопасных задач; ½ ручная отмена/разрешение interrupted, но нет полного pause/resume/report; ½ opt-in bounded local runner + local reminders, нет постоянного планировщика, priority/dependency planner |
 | TOOLS | **60%** | 1 закрытый registry/schema; 1 explicit owner/read-only ограничения и отказ неизвестному tool; ½ три реально исполняемых read-only инструмента вместо полного рабочего каталога; ½ базовые разрешения и типизация, но нет per-tool grant/confirm/audit; 0 разрешённые внешние документы/GitHub/проектные интеграции |
 | VOICE | **70%** | 1 сменяемые STT/TTS и capabilities; 1 локальная запись/PCM bounds и consent; 1 русские SpeechKit mock/HTTP contracts и explicit paid opt-in; ½ черновик/ручное play/stop, нет полного barge-in/stream; 0 Siri/continuous dialog/viseme clock; speaker route contract без модели |
 | SECURITY | **80%** | 1 owner token/cookie и revoke; 1 auth/owner scope и no-store; 1 rate/byte limits и no redirects/private cleanup; ½ secure-by-default config, но live HTTPS/proxy/secret store не проверены; ½ pinning и safe rollback, passkeys/Face ID/dependency audit и fine-grained permissions не готовы |
 | INTERFACE | **80%** | 1 owner PWA и пять разделов, nav fix; 1 real MEMORY search/review/exact edit; 1 чат, очередь, explicit voice UI; ½ 3 graphics modes, neutral avatar and memory WebGL, нет финальных 3D assets; ½ mobile Chromium layouts/fallback, iPhone/Safari/VoiceOver не проверены |
-| SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #48, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
+| SERVER | **80%** | 1 pinned dependencies/base image and CI automation; 1 isolated build/smoke/archive на #53, новый точный запуск отдельно; 1 offline verifier и synthetic recovery rehearsal; ½ MEMORY/AGENT backups staged restore, не все реальные stores; ½ health/rollback plan, нет VPS monitoring/TLS/approved rollout |
 | AVATAR | **40%** | 1 утверждённые эталон/архитектура/ТЗ; ½ narrow offline GLB preflight, нет полного Khronos intake; ½ neutral CSS/GLB WebGL orbit/immersive/state, нет rigged realistic renderer; 0 rigged model, emotions/body/animation; 0 Russian viseme timing и iPhone asset runtime |
 | NEURAL | **70%** | 1 actual categories/counts/ranked highlight/list fallback; 1 actual local procedural 3D mesh, orbit/pinch/pulses; ½ area focus → scoped реальный путь и editor, нет визуальных 3D узлов вложенных папок/files; ½ bounded growth from counts, подтверждённые links/CRUD есть в v3 API/PWA, нет фактической 3D graph integration; ½ reduced motion/visibility budget/WebGL context fallback/Chromium, нет финальной анатомии и mobile battery/Safari measurements |
 | VIRTUAL ENVIRONMENT | **40%** | 1 архитектура scene/lighting/fallback; ½ тестовый CSS room toggle; ½ home→immersive chat переход, не общий AVATAR/MEMORY/WORK shell; 0 утверждённое объёмное окружение; 0 user-editable scene/real mobile performance |
@@ -82,21 +84,21 @@ real provider/voice, real phone e2e. Это не означает, что ста
 
 ## Интеграция по модулям: проверенная основа и открытые задачи
 
-| Модуль | Проверенная база #48 (плюс #49, где указано) | Что требуется дальше |
+| Модуль | Проверенная база #53 | Что требуется дальше |
 |---|---|---|
 | CORE | Mock HTTP/loopback, отключённый без ключа | Реальная модель/регион и независимость |
-| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | Проверка нового exact Docker SHA с category projection/v3 links; вложения, полная пользовательская память |
+| MEMORY | Full suite SQLite/auth/поиск/версии/backup, bounded preview, v2 stage + folders HTTP/UI | v4 HTTP/UI + exact Docker, полная пользовательская память |
 | AGENT | Synthetic queue/atomic claim/backup/auth, local reminder due/cancel/runner | Длительный worker, pause/resume, dependencies |
 | TOOLS | Три read-only tool и отказ неподдерживаемым | Расширение инструментов, granular policy |
 | VOICE | Mock STT/TTS, speaker routing policy и UI, disabled by default | Реальный русский голос/микрофон |
 | SECURITY | Auth/owner scope, revoke/no-store, mock | Реальный HTTPS/Face ID |
-| INTERFACE | Node mock/real Chromium 3 viewport sizes, folder CRUD + reminders | Docker exact bytes 18 runtime assets нового SHA; Safari iPhone |
-| SERVER | #48 Docker, #49 unit suite, v2 staged synthetic recovery | Новый точный образ, smoke/reload/manifest, согласованный rollout |
-| AVATAR | Neutral CSS и #49 bundled GLB WebGL, Chromium | Docker нового SHA, полноценный rigged GLB/render/lipsync |
-| NEURAL | Real Chromium software WebGL synthetic, pulse/touch/fallback | Docker exact assets; физическое устройство/визуальный граф links/files |
-| VIRTUAL ENVIRONMENT | Neutral CSS room и immersive | Docker exact assets; итоговая сцена и переходы |
+| INTERFACE | Node mock/real Chromium 3 viewport sizes, folder CRUD + reminders | #53 Docker: 18 exact assets; Safari iPhone |
+| SERVER | #53 Docker, v1/v2/v3 staged synthetic recovery | Новый точный образ, smoke/reload/manifest, согласованный rollout |
+| AVATAR | Neutral CSS и #49 bundled GLB WebGL, Chromium | Полноценный rigged GLB/render/lipsync |
+| NEURAL | Real Chromium software WebGL synthetic, pulse/touch/fallback | Физическое устройство/визуальный граф links/files |
+| VIRTUAL ENVIRONMENT | Neutral CSS room и immersive | Итоговая сцена и переходы |
 
-Последний Docker #48 (ссылки выше) использовал синтетический isolated runner.
+Последний Docker #53 (ссылки выше) использовал синтетический isolated runner.
 Новый интеграционный PR будет проверять точный head без обращения к VPS.
 
 ## Что требует участия владельца

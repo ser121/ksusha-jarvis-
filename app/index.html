@@ -87,6 +87,20 @@
         <div class="control-row"><button id="voiceStart" type="button">Записать</button><button id="voiceStop" type="button" disabled>Стоп</button><button id="voiceDiscard" type="button" disabled>Удалить</button></div>
         <audio id="voicePreview" controls preload="none" hidden></audio>
         <p id="voiceStatus" class="muted" role="status"></p><small class="muted">До 30 секунд. Без отдельного подтверждения запись остаётся на устройстве. При выходе из раздела локальная запись очищается.</small>
+        <div class="control-row"><button id="voiceTurnInspect" type="button" aria-controls="voiceTurnPanel" aria-expanded="false" disabled>Локальная карта активности</button></div>
+        <section id="voiceTurnPanel" class="voice-turn-panel" aria-labelledby="voiceTurnTitle" hidden>
+          <div class="avatar-stage-head"><h3 id="voiceTurnTitle">Проверка амплитуды записи</h3><button id="voiceTurnClose" type="button" class="folder-close">Закрыть</button></div>
+          <p class="muted">Фиксированные тестовые пороги PCM, не распознавание речи или личности. Шум тоже может создавать активность. Нет отправки аудио, автоматического ответа или постоянного прослушивания.</p>
+          <p id="voiceTurnStatus" role="status" aria-live="polite"></p>
+          <div id="voiceTurnResult" hidden>
+            <p id="voiceTurnSummary" class="muted"></p><div id="voiceTurnTimeline" class="voice-turn-timeline" role="group" aria-label="Последовательные интервалы до 0,5 секунды"></div>
+            <p class="muted">Голубой — повышенная, серый — низкая, жёлтый — неопределённая или смешанная амплитуда.</p>
+            <p id="voiceTurnCandidate" class="muted"></p>
+            <details><summary>Участки, шаг 20 мс (до 24)</summary><div id="voiceTurnRuns"></div></details>
+          </div>
+          <div class="control-row"><button id="voiceTurnStopPlayback" type="button">Остановить локальное воспроизведение</button></div>
+          <p id="voiceTurnPlaybackStatus" class="muted" role="status"></p>
+        </section>
         <p class="muted">Распознавание передаёт запись внешнему сервису и может расходовать средства. Закрытие раздела не отменяет уже переданный запрос.</p>
         <div class="control-row"><button id="voiceTranscribe" type="button" disabled>Согласен отправить запись на распознавание</button></div>
         <p id="voiceTranscribeStatus" class="muted" role="status" aria-live="polite"></p>
@@ -361,6 +375,7 @@
   <script src="./ui-state.js" defer></script>
   <script src="./voice-recorder.js" defer></script>
   <script src="./voice-pcm.js" defer></script>
+  <script src="./voice-turn-preview.js" defer></script>
   <script src="./voice-output.js" defer></script>
   <script src="./memory-edit.js" defer></script>
   <script src="./memory-links.js" defer></script>

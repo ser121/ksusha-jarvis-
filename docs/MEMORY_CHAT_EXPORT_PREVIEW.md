@@ -149,3 +149,52 @@ path/overwrite/confirmation/digest refusal and injected mid-write failure
 without partial publication. It is designed for nonroot, network-none,
 read-only containers with writable `/tmp`. It neither reads actual history
 nor verifies origin, live merge, activation, real recovery or provider access.
+
+## Read-only reconciliation of two isolated staged copies
+
+`memory.chat_export_reconcile` is a narrow **count-only preflight**, not a
+merge tool. It supports two already existing separate v1 SQLite staged chat
+copies in distinct regular 0600 files (single hardlink, owner-controlled 0700
+parents, canonical absolute paths outside the repository), both reviewed by
+SHA-256 and explicitly confirmed to be offline. It refuses configured ordinary
+MEMORY/legacy/SESSION/AGENT/budget/staged-runtime stores and companions, aliases,
+missing files or sidecars, and never opens ordinary configured storage.
+
+```sh
+python -m memory.chat_export_reconcile --source /tmp/PRIVATE/source.db \
+  --target /tmp/PRIVATE/target.db --source-sha256 REVIEWED_SOURCE_SHA256 \
+  --target-sha256 REVIEWED_TARGET_SHA256 --confirm-offline-copies
+```
+
+The supported target is deliberately another isolated `chat_export_staged`
+copy, **not ordinary owner MEMORY**. Any ordinary item, unexpected profile,
+missing/duplicate source UUID, invalid or ambiguous record, inconsistent
+provenance, unsupported schema, noncanonical/oversized content, or failed
+fingerprint causes a generic whole-operation refusal without partial counts.
+Older mixed/merged copies and drafts whose selection included empty
+conversations cannot reconstruct the exact draft; they are unsupported.
+
+Each copy is opened via SQLite `mode=ro&immutable=1`, query-only, with
+trusted-schema disabled, file/row/field/SQLite progress bounds and pre/post
+SHA-256+inode/metadata checks. The module reconstructs the canonical private
+text draft internally from its exact staged records and verifies the stored
+input/selection/draft provenance binding. It compares unique source message
+UUIDs, source conversation UUIDs and the exact canonical content/provenance
+digest. `new` means the source message UUID is absent from the valid target
+staged provenance; `identical` requires the same conversation and digest;
+`conflicting` means the UUID exists with changed conversation, content **or
+reviewed provenance**. The same text from a different reviewed draft may
+therefore conservatively conflict. Valid output includes only aggregate
+`new`, `identical`, `conflicting`, `malformed` (zero on a valid comparison),
+source/target counts and false flags for origin verification, writes and live
+merge. Invalid inputs return no counts, text, paths, or digests. No semantic
+matching or collision resolution is attempted.
+
+The operator must keep both private copies quiescent; immutable SQLite does
+not lock out an unauthorized concurrent writer. Fingerprints detect changes
+observed across the operation, not a guarantee against a malicious same-user
+race. This protocol verifies internal consistency with reviewed byte digests,
+not the actual ChatGPT export origin or legal consent. No real history has been
+used, and no existing database is written, imported, merged, or activated.
+Any future live merge would need separately approved provenance uniqueness,
+conflict review, retention/privacy, backup/rollback and migration policy.

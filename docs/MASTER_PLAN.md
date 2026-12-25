@@ -267,7 +267,9 @@ K-01 помогает Серджо развивать собственное д�
   По-прежнему не медицинская модель и не вычисления нейросети.
 - [x] [Реальные вложенные папки](MEMORY_FOLDERS.md): backend v2,
   owner/revision/parent/depth/placement/empty-only archive, staged migration, backup.
-- [ ] UI навигация из областей в реальные папки; файлы и подтверждённые связи, bounded graph,
+- [x] PWA-проводник реальных папок (v2 capability, breadcrumb, страницы,
+  create/rename/move/empty archive, placement и точный editor с confirmation).
+- [ ] Единая визуальная иерархия категорий/папок; файлы и подтверждённые связи, bounded graph,
   brain → area → category → folder → record/file.
 - [ ] Интерактивная полупрозрачная 3D-модель, rotate/zoom, подсветка
   реальных поисковых совпадений, анимация новых подтверждённых связей.

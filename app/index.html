@@ -143,7 +143,7 @@
         <button class="branch" data-folder="knowledge"><span class="branch-icon">⌘</span><span><b>Предпочтения</b><small>Привычки и настройки</small></span><span class="chevron">›</span></button>
         <button class="branch" data-folder="notes"><span class="branch-icon">▤</span><span><b>Разговоры и события</b><small>Эпизоды и заметки</small></span><span class="chevron">›</span></button>
       </div>
-      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div><div id="memoryPager" class="control-row" role="group" aria-label="Страницы памяти" hidden><button type="button" id="memoryPrev" disabled>‹ Назад</button><button type="button" id="memoryNext" disabled>Далее ›</button></div></div>
+      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><div class="control-row"><button type="button" id="realFoldersFromType" aria-controls="realFoldersPanel">Перейти к папкам</button></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div><div id="memoryPager" class="control-row" role="group" aria-label="Страницы памяти" hidden><button type="button" id="memoryPrev" disabled>‹ Назад</button><button type="button" id="memoryNext" disabled>Далее ›</button></div></div>
       <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
       <section id="editPanel" class="control-panel" aria-labelledby="editTitle" hidden>
         <h2 id="editTitle">Редактирование записи</h2>
@@ -161,6 +161,24 @@
           <div class="control-row"><button id="editConfirm" type="button" disabled>Подтвердить сохранение</button><button id="editCancelConfirm" type="button">Не сохранять</button></div>
         </div>
         <div class="control-row"><button id="editReload" type="button" disabled>Загрузить заново (сбросить черновик)</button><button id="editClose" type="button">Закрыть</button></div>
+      </section>
+      <div class="control-row"><button id="realFoldersOpen" type="button" aria-controls="realFoldersPanel">Настоящие папки</button></div>
+      <section id="realFoldersPanel" class="control-panel" aria-labelledby="realFoldersTitle" hidden>
+        <div class="avatar-stage-head"><h2 id="realFoldersTitle">Мои папки</h2><button id="realFoldersClose" class="folder-close" type="button">Закрыть</button></div>
+        <p class="muted">Реальная иерархия папок и записей, отдельная от карты типов. Изменения требуют подтверждения.</p>
+        <p id="realFoldersStatus" class="muted" role="status" aria-live="polite"></p>
+        <div id="realFoldersControls" hidden>
+          <div class="control-row"><button id="realFoldersBack" type="button">‹ Уровень выше</button><button id="realFoldersRefresh" type="button">Обновить</button></div>
+          <p id="realFoldersTrail" class="folder-trail" aria-label="Путь папки"></p>
+          <label for="realFolderName">Название папки</label><input id="realFolderName" type="text" maxlength="80" autocomplete="off" placeholder="Например, Проекты">
+          <div class="control-row"><button id="realFolderCreate" type="button">Создать</button><button id="realFolderRenamePrepare" type="button" hidden>Переименовать</button><button id="realFolderCancelRename" type="button" hidden>Отмена</button></div>
+          <p id="realFolderMoveStatus" class="muted" role="status"></p><div class="control-row"><button id="realFolderMoveHere" type="button" hidden>Переместить сюда</button><button id="realFolderCancelMove" type="button" hidden>Отмена перемещения</button></div>
+          <div id="realFolderConfirmPanel" class="folder-confirm" hidden><p id="realFolderConfirmText"></p><div class="control-row"><button id="realFolderConfirm" type="button" disabled>Подтвердить</button><button id="realFolderCancelConfirm" type="button">Отмена</button></div></div>
+          <h3>Вложенные папки</h3><div id="realFoldersList"></div>
+          <div id="realFoldersPager" class="control-row" role="group" aria-label="Страницы папок" hidden><button id="realFoldersPrev" type="button">‹ Назад</button><button id="realFoldersNext" type="button">Далее ›</button></div>
+          <h3>Записи в этой папке</h3><div id="realEntriesList"></div>
+          <div id="realEntriesPager" class="control-row" role="group" aria-label="Страницы записей" hidden><button id="realEntriesPrev" type="button">‹ Назад</button><button id="realEntriesNext" type="button">Далее ›</button></div>
+        </div>
       </section>
       <div class="control-row"><button id="reviewOpen" type="button" aria-controls="reviewPanel" aria-expanded="false">Проверить предложения памяти</button></div>
       <section id="reviewPanel" class="control-panel" aria-labelledby="reviewTitle" hidden>
@@ -219,6 +237,7 @@
   <script src="./avatar-stage.js" defer></script>
   <script src="./neural-map.js" defer></script>
   <script src="./neural-volume.js" defer></script>
+  <script src="./folder-browser.js" defer></script>
   <script src="./app.js" defer></script>
 </body>
 </html>

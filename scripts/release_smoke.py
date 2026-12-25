@@ -93,7 +93,7 @@ APP_ROOT = Path(__file__).resolve().parents[1] / "app"
 RUNTIME_ASSETS = (
     "index.html", "styles.css", "manifest.webmanifest", "sw.js", "app.js",
     "ui-state.js", "voice-recorder.js", "voice-pcm.js", "voice-output.js",
-    "memory-edit.js", "avatar-stage.js", "neural-map.js", "neural-volume.js",
+    "memory-edit.js", "avatar-stage.js", "neural-map.js", "neural-volume.js", "folder-browser.js",
 )
 
 
@@ -182,6 +182,11 @@ def smoke(port, phase):
             "bounded preview reflects exact saved record across recreate")
     require(0 < int(preview_headers.get("Content-Length", "0")) <= 96*1024,
             "preview page wire byte limit")
+    expect_json(port, "/v2/memory/folders/capabilities", 401)
+    _, folder_caps = expect_json(port, "/v2/memory/folders/capabilities", 200, cookie=cookie)
+    require(folder_caps == {"enabled": False, "migration_required": True},
+            "fresh v1 container does not auto-migrate folder schema")
+
 
     voice_headers, voice = expect_json(port, "/voice/capabilities", 200, cookie=cookie)
     require(voice.get("transcription") is False and voice.get("synthesis") is False, "voice provider deliberately disabled")

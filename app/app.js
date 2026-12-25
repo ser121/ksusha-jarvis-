@@ -186,7 +186,7 @@ document.addEventListener("visibilitychange", () => {
   if(document.hidden){
     resetNeuralCamera();closeAvatarMode();voice.reset();if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
-      cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
+      realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
   }else{
     syncAvatarStage();renderNeuralMap();
@@ -196,6 +196,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 function resetPrivate() {
+  realFolderBrowser.close();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -296,7 +297,7 @@ function showView(name) {
   avatarCamera.clearPointers();
   if (name !== "chat") voice.reset();
   if (currentView === "memory" && name !== "memory") {
-    cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
+    realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
   currentView = name; syncAvatarStage(); renderNeuralMap();
@@ -551,7 +552,7 @@ const editPanel=$("#editPanel"),editFields=$("#editFields"),editName=$("#editNam
   editConfirmPanel=$("#editConfirmPanel"),editConfirmText=$("#editConfirmText"),editReload=$("#editReload");
 let editSelection=null, editRefreshOnVisible=false;
 function refreshMemoryAfterEdit() {
-  if(gate.active&&currentView==="memory"&&!document.hidden){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
+  if(gate.active&&currentView==="memory"&&!document.hidden){void loadMemory();if(search.value.trim())scheduleMemorySearch();realFolderBrowser.refresh();}
 }
 function clearEditConfirmation() {
   if(editSelection)editSelection.prepared=null;
@@ -1058,6 +1059,11 @@ for(const [mode,config] of Object.entries(graphicsModes))
   $(config.button).addEventListener("click",()=>{if(gate.active&&currentView==="more")setGraphicsMode(mode);});
 setGraphicsMode("economy");
 
+const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,
+  active:()=>gate.active&&currentView==="memory"&&!document.hidden,
+  openEdit:id=>void openMemoryEdit(id)
+});
 const installButton=$("#installButton"); let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstall=event;installButton.hidden=false;});
 installButton.addEventListener("click",async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;installButton.hidden=true;});

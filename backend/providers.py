@@ -8,6 +8,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import core_limits
+
 
 MAX_PROVIDER_RESPONSE_BYTES = 2 * 1024 * 1024
 MAX_PROVIDER_ANSWER_BYTES = 40 * 1024
@@ -30,6 +32,10 @@ class ProviderTimeout(ProviderError):
 
 class ProviderInputError(ProviderError):
     status_code = 422
+
+
+class ProviderRateLimit(ProviderError):
+    status_code = 429
 
 
 class ChatProvider(Protocol):
@@ -89,6 +95,9 @@ class OpenAICompatibleProvider:
         self.endpoint = chat_endpoint(base_url)
         if not is_literal_loopback(self.endpoint) and (allow_remote is not True or allow_remote_charges is not True):
             raise ProviderConfigurationError("Remote CORE requires explicit data and billing consent")
+        self._remote = not is_literal_loopback(self.endpoint)
+        if self._remote and core_limits.REMOTE_LIMITER is None:
+            raise ProviderConfigurationError("Invalid remote CORE limit configuration")
         self.model = model
         self._api_key = api_key
         self.timeout = timeout
@@ -116,6 +125,18 @@ class OpenAICompatibleProvider:
             headers=self._headers(),
             method="POST",
         )
+        if not self._remote:
+            return self._send(req)
+        limiter = core_limits.REMOTE_LIMITER
+        if limiter is None:
+            raise ProviderConfigurationError("Invalid remote CORE limit configuration")
+        try:
+            with limiter.lease():
+                return self._send(req)
+        except core_limits.RemoteLimitReached as error:
+            raise ProviderRateLimit(str(error)) from None
+
+    def _send(self, req: urllib.request.Request) -> str:
         try:
             with self._opener.open(req, timeout=self.timeout) as response:
                 raw = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)

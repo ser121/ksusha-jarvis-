@@ -1121,7 +1121,7 @@ const avatarStage=$("#avatarStage"),avatarTouch=$("#avatarTouch"),avatarCube=$("
 const avatarHomeMount=$("#avatarHomeMount"),avatarChatMount=$("#avatarChatMount");
 let avatarImmersive=false, avatarRoom=false;
 const avatarCanvas=$("#avatarGlbCanvas"),avatarCubePanel=$("#avatarCubePanel");
-let avatarModel="cube",avatarInView=true,avatarMorphPose=[0,0];
+let avatarModel="cube",avatarInView=true,avatarMorphPose=[0,0],avatarSkinPose=[0,0];
 const avatarRenderer=window.K01AvatarGLB&&window.K01AvatarFixture?
   new window.K01AvatarGLB.Renderer(avatarCanvas,window.K01AvatarFixture.bytes):null;
 const morphMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
@@ -1132,6 +1132,22 @@ const morphClock=window.K01AvatarMorph?new window.K01AvatarMorph.MorphClock({
   active:morphVisible,reduced:morphReduced,onPose:state=>{avatarMorphPose=state.pose;renderAvatarGLB();},
   onStatus:message=>{$("#avatarTimelineStatus").textContent=message;refreshMorphButtons();}
 }):null;
+const skinVisible=()=>avatarVisible()&&avatarInView&&avatarModel==="skin";
+const skinClock=window.K01AvatarSkin?new window.K01AvatarSkin.SkinClock({
+  raf:window.requestAnimationFrame?.bind(window),caf:window.cancelAnimationFrame?.bind(window),
+  active:()=>skinVisible()&&avatarStage.dataset.state==="idle",reduced:morphReduced,
+  onPose:progress=>{avatarSkinPose=[progress,0];renderAvatarGLB();},
+  onStatus:message=>{$("#avatarSkinStatus").textContent=message;refreshSkinButtons();}
+}):null;
+function refreshSkinButtons(){
+  const ready=skinVisible(),running=!!skinClock?.running;
+  for(const id of ["avatarSkinNeutral","avatarSkinPose"])$("#"+id).disabled=!ready;
+  $("#avatarSkinStart").disabled=!ready||running||avatarStage.dataset.state!=="idle"||!skinClock||typeof window.requestAnimationFrame!=="function"||morphReduced();
+  $("#avatarSkinStop").disabled=!ready||!running;
+}
+function resetAvatarSkin(message="Нейтральная поза."){
+  skinClock?.stop(message,false);avatarSkinPose=[0,0];$("#avatarSkinStatus").textContent=message;refreshSkinButtons();
+}
 function refreshMorphButtons(){
   const ready=morphVisible(),running=!!morphClock?.running;
   for(const id of ["avatarPoseNeutral","avatarPoseArm","avatarPoseJaw"])$("#"+id).disabled=!ready;
@@ -1147,34 +1163,40 @@ function syncAvatarRoom(){
   $("#avatarRoomStatus").textContent=avatarRoom?(avatarModel==="cube"?"Экономичная CSS-декорация · без WebGL":"Локальная 3D-комната · тестовая геометрия; экраны декоративные"):"Нейтральное окружение";
 }
 function setAvatarModel(mode,message){
-  resetAvatarMorph();
-  avatarModel=mode==="fixture"?"fixture":mode==="morph"&&window.K01AvatarMorphFixture?"morph":"cube";avatarStage.dataset.model=avatarModel;
+  resetAvatarMorph();resetAvatarSkin();
+  avatarModel=mode==="fixture"?"fixture":mode==="morph"&&window.K01AvatarMorphFixture?"morph":mode==="skin"&&window.K01AvatarSkinFixture&&window.K01AvatarSkin?"skin":"cube";avatarStage.dataset.model=avatarModel;
   avatarCubePanel.hidden=avatarModel!=="cube";avatarCanvas.hidden=avatarModel==="cube";
-  for(const [id,value] of [["avatarGlbMode","fixture"],["avatarMorphMode","morph"],["avatarCubeMode","cube"]])$("#"+id).setAttribute("aria-pressed",String(avatarModel===value));
-  $("#avatarMorphControls").hidden=avatarModel!=="morph";
+  for(const [id,value] of [["avatarGlbMode","fixture"],["avatarMorphMode","morph"],["avatarSkinMode","skin"],["avatarCubeMode","cube"]])$("#"+id).setAttribute("aria-pressed",String(avatarModel===value));
+  $("#avatarMorphControls").hidden=avatarModel!=="morph";$("#avatarSkinControls").hidden=avatarModel!=="skin";
   if(morphReduced()&&avatarModel==="morph")$("#avatarTimelineStatus").textContent="Анимация отключена настройкой уменьшения движения.";
-  $("#avatarModelStatus").textContent=message||(avatarModel==="fixture"?"Локальный GLB · нейтральный манекен":avatarModel==="morph"?"Локальный GLB · два тестовых морфа":"Нейтральный CSS-куб · без WebGL");
+  if(morphReduced()&&avatarModel==="skin")$("#avatarSkinStatus").textContent="Анимация отключена настройкой уменьшения движения.";
+  $("#avatarModelStatus").textContent=message||(avatarModel==="fixture"?"Локальный GLB · нейтральный манекен":avatarModel==="morph"?"Локальный GLB · два тестовых морфа":avatarModel==="skin"?"Локальный GLB · 2 тестовых сустава и 1 клип":"Нейтральный CSS-куб · без WebGL");
   avatarTouch.setAttribute("aria-label",avatarModel!=="cube"?"Нейтральный GLB-манекен; вращение пальцем и масштабирование двумя пальцами":"Нейтральный тестовый куб; вращение пальцем и масштабирование двумя пальцами");
   if(avatarModel==="cube")avatarRenderer?.stop();else {
-    avatarRenderer?.setFixture(avatarModel==="morph"?window.K01AvatarMorphFixture.bytes:window.K01AvatarFixture.bytes,avatarModel==="morph");renderAvatarGLB();
+    avatarRenderer?.setFixture(avatarModel==="morph"?window.K01AvatarMorphFixture.bytes:avatarModel==="skin"?window.K01AvatarSkinFixture.bytes:window.K01AvatarFixture.bytes,avatarModel==="morph",avatarModel==="skin");renderAvatarGLB();
   }
-  syncAvatarRoom();refreshMorphButtons();
+  syncAvatarRoom();refreshMorphButtons();refreshSkinButtons();
 }
 function renderAvatarGLB(){
-  if(avatarModel==="cube"||!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph("Тест вне видимой сцены. Нейтральная поза.");avatarRenderer?.stop();return;}
+  if(avatarModel==="cube"||!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph("Тест вне видимой сцены. Нейтральная поза.");if(avatarModel==="skin")resetAvatarSkin("Тест вне видимой сцены. Нейтральная поза.");avatarRenderer?.stop();return;}
   if(!avatarRenderer){setAvatarModel("cube","GLB недоступен. Использую экономичный куб.");return;}
-  try{avatarRenderer.draw(avatarCamera.snapshot(),avatarModel==="morph"?avatarMorphPose:[0,0],avatarRoom);}catch(_){setAvatarModel("cube","WebGL недоступен. Использую экономичный куб.");}
-  refreshMorphButtons();
+  try{avatarRenderer.draw(avatarCamera.snapshot(),avatarModel==="morph"?avatarMorphPose:avatarModel==="skin"?avatarSkinPose:[0,0],avatarRoom);}catch(_){setAvatarModel("cube","WebGL недоступен. Использую экономичный куб.");}
+  refreshMorphButtons();refreshSkinButtons();
 }
 $("#avatarGlbMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("fixture");});
 $("#avatarMorphMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("morph");});
+$("#avatarSkinMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("skin");});
 $("#avatarCubeMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("cube");});
 for(const [id,pose] of [["avatarPoseNeutral",[0,0]],["avatarPoseArm",[1,0]],["avatarPoseJaw",[0,1]]])$("#"+id).addEventListener("click",()=>{
   if(morphVisible()){resetAvatarMorph();avatarMorphPose=pose;renderAvatarGLB();$("#avatarTimelineStatus").textContent=pose[0]?"Ручная поза: рука.":pose[1]?"Ручная поза: челюсть.":"Нейтральная поза.";}
 });
 $("#avatarTimelineStart").addEventListener("click",()=>{if(morphVisible()&&!morphReduced()&&avatarStage.dataset.state==="idle"){resetAvatarMorph();renderAvatarGLB();void morphClock?.start();}});
 $("#avatarTimelineStop").addEventListener("click",()=>{resetAvatarMorph("Тест остановлен. Нейтральная поза.");renderAvatarGLB();});
-morphMotion?.addEventListener?.("change",()=>{if(morphReduced()){resetAvatarMorph("Анимация отключена настройкой уменьшения движения.");renderAvatarGLB();}refreshMorphButtons();});
+$("#avatarSkinNeutral").addEventListener("click",()=>{if(skinVisible()){resetAvatarSkin();renderAvatarGLB();}});
+$("#avatarSkinPose").addEventListener("click",()=>{if(skinVisible()){resetAvatarSkin();avatarSkinPose=[.5,0];renderAvatarGLB();$("#avatarSkinStatus").textContent="Ручная поза сустава из клипа GLB.";}});
+$("#avatarSkinStart").addEventListener("click",()=>{if(skinVisible()&&!morphReduced()&&avatarStage.dataset.state==="idle"){resetAvatarSkin();renderAvatarGLB();skinClock?.start();}});
+$("#avatarSkinStop").addEventListener("click",()=>{resetAvatarSkin("Тест остановлен. Нейтральная поза.");renderAvatarGLB();});
+morphMotion?.addEventListener?.("change",()=>{if(morphReduced()){resetAvatarMorph("Анимация отключена настройкой уменьшения движения.");resetAvatarSkin("Анимация отключена настройкой уменьшения движения.");renderAvatarGLB();}refreshMorphButtons();refreshSkinButtons();});
 avatarCanvas.addEventListener("webglcontextlost",event=>{event.preventDefault();setAvatarModel("cube","WebGL недоступен. Использую экономичный куб.");});
 if(typeof window.IntersectionObserver==="function"){
   const observer=new window.IntersectionObserver(entries=>{avatarInView=!!entries[0]?.isIntersecting;renderAvatarGLB();},{threshold:.01});observer.observe(avatarCanvas);
@@ -1189,9 +1211,9 @@ function syncAvatarStage(){
     pending:chatBusy||!!sttController||!!ttsController});
   avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarStateLabels[mode];
   $("#avatarStopSpeech").disabled=!(avatarImmersive&&!!speechUrl&&!speechPreview.hidden);
-  if(!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph();avatarRenderer?.stop();}
-  else if(avatarModel!=="cube"){if(avatarModel==="morph"&&morphClock?.running&&mode!=="idle"){resetAvatarMorph("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(!avatarRenderer?.gpu)renderAvatarGLB();}
-  refreshMorphButtons();
+  if(!avatarVisible()||!avatarInView){if(avatarModel==="morph")resetAvatarMorph();if(avatarModel==="skin")resetAvatarSkin();avatarRenderer?.stop();}
+  else if(avatarModel!=="cube"){if(avatarModel==="morph"&&morphClock?.running&&mode!=="idle"){resetAvatarMorph("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(avatarModel==="skin"&&skinClock?.running&&mode!=="idle"){resetAvatarSkin("Остановлено реальным голосовым состоянием.");renderAvatarGLB();}else if(!avatarRenderer?.gpu)renderAvatarGLB();}
+  refreshMorphButtons();refreshSkinButtons();
 }
 function drawAvatarCamera(){
   const {yaw,pitch,zoom}=avatarCamera.snapshot();

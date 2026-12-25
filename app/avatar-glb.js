@@ -153,19 +153,20 @@ void main(){vec3 n=normalize(vNormal);float l=max(0.,dot(n,normalize(vec3(-.6,.8
 float rim=pow(1.-abs(n.z),2.);vec3 c=mix(uTint*(0.55+.95*l)+vec3(.04,.40,.65)*rim*uRim,uTint,uGlow);
 gl_FragColor=vec4(c,1.);}`;
   class Renderer{
-    constructor(canvas,fixture,morph=false){this.canvas=canvas;this.fixture=fixture;this.morph=morph;this.gpu=null;}
-    setFixture(fixture,morph=false){this.stop();this.fixture=fixture;this.morph=morph;}
+    constructor(canvas,fixture,morph=false,skin=false){this.canvas=canvas;this.fixture=fixture;this.morph=morph;this.skin=skin;this.gpu=null;}
+    setFixture(fixture,morph=false,skin=false){this.stop();this.fixture=fixture;this.morph=morph;this.skin=skin;}
     init(){
       if(this.gpu)return;
       const gl=this.canvas.getContext?.("webgl",{alpha:true,antialias:false,powerPreference:"low-power"});
       if(!gl||gl.isContextLost?.())throw Error("WebGL unavailable");
-      const data=geometry(this.fixture(),this.morph);
+      require(typeof this.skin==="boolean"&&typeof this.morph==="boolean"&&!(this.skin&&this.morph));
+      const data=this.skin?root.K01AvatarSkin.geometry(this.fixture()):geometry(this.fixture(),this.morph);
       const compile=(kind,src)=>{const s=gl.createShader(kind);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){gl.deleteShader(s);throw Error("shader");}return s;};
       let vs,fs,program,buffer;
       try{
         vs=compile(gl.VERTEX_SHADER,VS);fs=compile(gl.FRAGMENT_SHADER,FS);program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.linkProgram(program);
         if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error("program");
-        buffer=gl.createBuffer();if(!buffer)throw Error("buffer");gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data.mesh,this.morph?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
+        buffer=gl.createBuffer();if(!buffer)throw Error("buffer");gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,data.mesh,this.morph||this.skin?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);
         const loc={};for(const n of ["aPos","aNormal"])loc[n]=gl.getAttribLocation(program,n);
         for(const n of ["uAngle","uAspect","uZoom","uTint","uGlow","uRim"])loc[n]=gl.getUniformLocation(program,n);
         this.gpu={gl,program,buffer,loc,count:data.mesh.length/6,data,lastPose:[0,0],room:null};
@@ -204,8 +205,8 @@ gl_FragColor=vec4(c,1.);}`;
         for(const group of studio.groups)if(roomGroupVisible(group,camera)){material(group.tint,group.glow,.12);gl.drawArrays(gl.TRIANGLES,group.first,group.count);}
       }else this.dropRoom();
       bind(buffer);
-      if(this.morph){
-        require(Array.isArray(pose)&&pose.length===2&&pose.every(w=>typeof w==="number"&&Number.isFinite(w)&&w>=0&&w<=1));
+      if(this.morph||this.skin){
+        require(Array.isArray(pose)&&pose.length===2&&pose.every(w=>typeof w==="number"&&Number.isFinite(w)&&w>=0&&w<=1)&&(!this.skin||pose[1]===0));
         if(pose[0]!==lastPose[0]||pose[1]!==lastPose[1]){
           gl.bufferSubData(gl.ARRAY_BUFFER,0,data.pose(...pose));this.gpu.lastPose=pose.slice();
         }

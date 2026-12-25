@@ -1,5 +1,6 @@
 """STT uses canonical synthetic PCM fixtures and mock transport only."""
 import json
+import http.client
 from pathlib import Path
 import struct
 import tempfile
@@ -104,7 +105,21 @@ class YandexSTTTests(unittest.TestCase):
             setup="from backend import main\nfrom voice.service import VoiceService, AudioSample\nclass Stub:\n def transcribe(self,audio,*,locale):\n  return 'fixture transcript'\n def synthesize(self,text,*,locale):\n  return AudioSample(b'ID3-synthetic-not-a-playable-recording','audio/mpeg')\nstub=Stub()\nmain.get_voice_service=lambda: VoiceService(stt=stub,tts=stub,max_synthesis_chars=500)"
             with local_api(env_for(root),setup_code=setup) as port:
                 self.assertEqual(raw_request(port,wav(channels=2))[0],422)
-                self.assertEqual(raw_request(port,b"x"*(MAX_WAV_BYTES+1))[0],413)
+                # With pre-body declared-length refusal, do not attempt to
+                # transmit the oversized payload while server closes it.
+                conn=http.client.HTTPConnection("127.0.0.1",port,timeout=5)
+                try:
+                    conn.putrequest("POST","/voice/transcribe")
+                    conn.putheader("Content-Type","audio/wav")
+                    conn.putheader("X-Voice-Confirm","true")
+                    conn.putheader("X-API-Key",TOKEN)
+                    conn.putheader("Content-Length",str(MAX_WAV_BYTES+1))
+                    conn.endheaders()
+                    oversized=conn.getresponse()
+                    self.assertEqual((oversized.status,oversized.headers["Cache-Control"]),(413,"no-store"))
+                    oversized.read()
+                finally:
+                    conn.close()
                 for _ in range(5):
                     code, headers, result=raw_request(port,wav())
                     self.assertEqual(code,200)

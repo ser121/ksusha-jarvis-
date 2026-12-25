@@ -39,7 +39,7 @@ from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHA
 from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
 from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES, is_literal_loopback
 from .sessions import open_session_store
-from .chat_capacity import CHAT_CAPACITY, ChatCapacityUnavailable
+from .chat_capacity import CHAT_CAPACITY, ChatCapacity, ChatCapacityUnavailable
 from .core_budget import require_budget_separation, BudgetStorageConflict
 from .plan_runtime_api import (runtime_capabilities, runtime_action, require_mode,
     RuntimeAPIUnavailable, RuntimeAPIForbidden, RuntimeAPIConflict, RuntimeAPIBusy)
@@ -1631,6 +1631,11 @@ def resolve_interrupted_agent_task(task_id: str, request: AgentInterruptionReque
 
 # ---------- VOICE: explicit one-shot synthesis, disabled unless configured ----------
 VOICE_REQUEST_BYTES = 8 * 1024
+VOICE_JSON_BODY_TIMEOUT_SECONDS = 15
+VOICE_AUDIO_BODY_TIMEOUT_SECONDS = 30
+# One shared admission across both body readers and provider workers.
+# Separate from CORE capacity; reuse its cancellation-safe future ownership.
+VOICE_CAPACITY = ChatCapacity(1)
 _voice_lock = threading.Lock()
 _voice_attempts: deque[float] = deque()
 _voice_busy = False
@@ -1710,20 +1715,86 @@ def synthesize_voice(data: VoiceSynthesisRequest):
             raise HTTPException(status_code=502, detail="Speech synthesis unavailable") from None
 
 
+def validate_voice_headers(request: Request, media_type: str, limit: int):
+    types = request.headers.getlist("content-type")
+    if len(types) != 1:
+        raise HTTPException(status_code=415, detail="Invalid voice content type")
+    parts = [part.strip().lower() for part in types[0].split(";")]
+    if parts[0] != media_type:
+        raise HTTPException(status_code=415, detail="Invalid voice content type")
+    if len(parts) != 1:
+        # JSON may explicitly declare UTF-8; canonical WAV has no parameters.
+        name, sep, value = parts[1].partition("=")
+        if (media_type != "application/json" or len(parts) != 2 or not sep
+                or name.strip() != "charset" or value.strip() not in ("utf-8", '"utf-8"')):
+            raise HTTPException(status_code=415, detail="Invalid voice content type")
+    encodings = request.headers.getlist("content-encoding")
+    if len(encodings) > 1 or (encodings and encodings[0].strip().lower() != "identity"):
+        raise HTTPException(status_code=415, detail="Unsupported voice content encoding")
+    lengths = request.headers.getlist("content-length")
+    transfers = request.headers.getlist("transfer-encoding")
+    if len(transfers) > 1 or (transfers and (lengths or transfers[0].strip().lower() != "chunked")):
+        raise HTTPException(status_code=400, detail="Invalid voice transfer framing")
+    if not lengths:
+        return None
+    if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdecimal() or len(lengths[0]) > 10:
+        raise HTTPException(status_code=400, detail="Invalid voice content length")
+    declared = int(lengths[0])
+    if declared > limit:
+        raise HTTPException(status_code=413, detail="Voice request too large")
+    return declared
+
+
+async def read_voice_body(request: Request, limit: int, declared, timeout: float):
+    body = bytearray()
+    try:
+        async with asyncio.timeout(timeout):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > limit:
+                    raise HTTPException(status_code=413, detail="Voice request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408, detail="Voice request timed out") from None
+    if declared is not None and declared != len(body):
+        raise HTTPException(status_code=400, detail="Invalid voice content length")
+    return bytes(body)
+
+
+def acquire_voice_capacity():
+    try:
+        lease = VOICE_CAPACITY.try_acquire()
+    except ChatCapacityUnavailable:
+        raise HTTPException(status_code=503, detail="Voice unavailable") from None
+    if lease is None:
+        raise HTTPException(status_code=429, detail="Voice temporarily busy",
+                            headers={"Retry-After": "60"})
+    return lease
+
+
+async def run_voice_worker(lease, function, data):
+    try:
+        future = lease.submit(function, data)
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Voice unavailable") from None
+    # Cancellation of the HTTP await does not release a running worker.
+    return await asyncio.wrap_future(future)
+
+
 @app.post("/voice/synthesize", dependencies=[Depends(require_api_token)])
 async def synthesize_voice_http(request: Request):
-    if request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-        raise HTTPException(status_code=415, detail="Expected application/json")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > VOICE_REQUEST_BYTES:
-            raise HTTPException(status_code=413, detail="Synthesis request too large")
-        body.extend(chunk)
+    declared = validate_voice_headers(request, "application/json", VOICE_REQUEST_BYTES)
+    if not get_voice_service().capabilities()["synthesis"]:
+        raise HTTPException(status_code=503, detail="Speech synthesis not configured")
+    lease = acquire_voice_capacity()
     try:
-        data = VoiceSynthesisRequest.model_validate(strict_json_loads(bytes(body)))
-    except (ValueError, TypeError, RecursionError):
-        raise HTTPException(status_code=422, detail="Invalid synthesis request") from None
-    return await run_in_threadpool(synthesize_voice, data)
+        body = await read_voice_body(request, VOICE_REQUEST_BYTES, declared, VOICE_JSON_BODY_TIMEOUT_SECONDS)
+        try:
+            data = VoiceSynthesisRequest.model_validate(strict_json_loads(body.decode("utf-8", errors="strict")))
+        except (ValueError, TypeError, RecursionError):
+            raise HTTPException(status_code=422, detail="Invalid synthesis request") from None
+        return await run_voice_worker(lease, synthesize_voice, data)
+    finally:
+        lease.close()
 
 
 def transcribe_voice(audio: AudioSample):
@@ -1743,19 +1814,18 @@ def transcribe_voice(audio: AudioSample):
 
 @app.post("/voice/transcribe", dependencies=[Depends(require_api_token)])
 async def transcribe_voice_http(request: Request):
-    if request.headers.get("x-voice-confirm", "") != "true":
+    if request.headers.getlist("x-voice-confirm") != ["true"]:
         raise HTTPException(status_code=422, detail="Explicit audio transfer confirmation required")
-    if request.headers.get("content-type", "").strip().lower() != "audio/wav":
-        raise HTTPException(status_code=415, detail="Expected audio/wav")
+    declared = validate_voice_headers(request, "audio/wav", MAX_WAV_BYTES)
     # Reject disabled mode before receiving potentially personal audio bytes.
     if not get_voice_service().capabilities()["transcription"]:
         raise HTTPException(status_code=503, detail="Speech recognition not configured")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > MAX_WAV_BYTES:
-            raise HTTPException(status_code=413, detail="Audio request too large")
-        body.extend(chunk)
-    return await run_in_threadpool(transcribe_voice, AudioSample(bytes(body), "audio/wav"))
+    lease = acquire_voice_capacity()
+    try:
+        body = await read_voice_body(request, MAX_WAV_BYTES, declared, VOICE_AUDIO_BODY_TIMEOUT_SECONDS)
+        return await run_voice_worker(lease, transcribe_voice, AudioSample(body, "audio/wav"))
+    finally:
+        lease.close()
 
 
 # Serve the mobile PWA from the same origin so its HttpOnly session cookie

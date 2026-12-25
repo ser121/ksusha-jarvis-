@@ -10,6 +10,8 @@ class VoiceServiceTests(unittest.TestCase):
         service = VoiceService()
         self.assertFalse(service.capabilities()["transcription"])
         self.assertFalse(service.capabilities()["synthesis"])
+        self.assertFalse(service.capabilities()["speaker_verification"])
+        self.assertFalse(service.capabilities()["continuous_listening"])
         with self.assertRaises(VoiceUnavailable):
             service.transcribe(AudioSample(b"", "audio/webm"))
         with self.assertRaises(VoiceUnavailable):

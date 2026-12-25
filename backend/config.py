@@ -8,6 +8,10 @@ AI_API_KEY = os.getenv("AI_API_KEY", "")
 AI_BASE_URL = os.getenv("AI_BASE_URL", "")
 AI_MODEL = os.getenv("AI_MODEL", "")
 AI_PROVIDER = os.getenv("AI_PROVIDER", "openai_compatible")
+# Generic external CORE requires two independent approvals, and a third for memory.
+AI_OPENAI_ALLOW_REMOTE = os.getenv("AI_OPENAI_ALLOW_REMOTE", "") == "true"
+AI_OPENAI_ALLOW_PAYG = os.getenv("AI_OPENAI_ALLOW_PAYG", "") == "true"
+AI_OPENAI_FORWARD_MEMORY = os.getenv("AI_OPENAI_FORWARD_MEMORY", "") == "true"
 AI_YANDEX_FOLDER_ID = os.getenv("AI_YANDEX_FOLDER_ID", "")
 AI_YANDEX_IAM_TOKEN = os.getenv("AI_YANDEX_IAM_TOKEN", "")
 AI_YANDEX_ALLOW_PAYG = os.getenv("AI_YANDEX_ALLOW_PAYG", "") == "true"
@@ -21,7 +25,9 @@ def ai_is_configured():
         create_chat_provider(AI_PROVIDER, AI_BASE_URL, AI_API_KEY, AI_MODEL,
                              yandex_folder=AI_YANDEX_FOLDER_ID,
                              yandex_iam_token=AI_YANDEX_IAM_TOKEN,
-                             allow_yandex_payg=AI_YANDEX_ALLOW_PAYG)
+                             allow_yandex_payg=AI_YANDEX_ALLOW_PAYG,
+                             allow_generic_remote=AI_OPENAI_ALLOW_REMOTE,
+                             allow_generic_charges=AI_OPENAI_ALLOW_PAYG)
     except ProviderError:
         return False
     return True

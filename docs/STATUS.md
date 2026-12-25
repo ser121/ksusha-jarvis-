@@ -3,13 +3,14 @@
 Обновлено: 25.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
-Последний подтверждённый exact Docker — [PR #57](https://github.com/ser121/ksusha-jarvis-/pull/57),
-c0a984ecd9e1a5047777098c2577068a43f9235f,
-[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055134) +
-[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51784055139):
-286 Python +107 JS = 393, 19 exact assets; staged v4 attachments,
-v1–v3 source unchanged, recreated и restored v4 boot. Новые AGENT v2/v3
-после этого Docker не проверены.
+Последний подтверждённый exact Docker — [PR #63](https://github.com/ser121/ksusha-jarvis-/pull/63),
+f3d86e851adaea71054ef9228ffe24ba2b7cf0b2,
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114557) +
+[Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462):
+318 Python +116 JS = 434, 20 exact assets, MEMORY v4 и AGENT v0/v2/v3,
+recreate, independent restored boot и exact fingerprints/digests.
+[Artifact](https://github.com/ser121/ksusha-jarvis-/actions/runs/51801114462/artifacts/17855135548)
+verified same-run archive reload/checksums; not deployment.
 [PR #60](https://github.com/ser121/ksusha-jarvis-/pull/60)
 ad1a1d092fd55bfb3053556146b50daf63a39628,
 [CI success 423](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795100448):
@@ -19,8 +20,8 @@ owner-only HTTP controls. [PR #61](https://github.com/ser121/ksusha-jarvis-/pull
 исправлен native timer записи в Chromium; фактический synthetic browser smoke
 3 размеров. [PR #62](https://github.com/ser121/ksusha-jarvis-/pull/62), dcee7a9d8ccba99de90d007d6481877d267edf7e,
 [CI 432](https://github.com/ser121/ksusha-jarvis-/actions/runs/51798910676), 20 assets — [PWA controls](AGENT_CONTROLS_PWA.md).
-Новый integrated candidate добавляет staged AGENT v0/v2/v3 Docker/recovery;
-до exact CI результат не утверждается. [Аудит модулей](MODULE_AUDIT_2026-12-25.md): 68,2% строгая оценка кода.
+Integrated #63 staged AGENT v0/v2/v3 Docker/recovery проверен;
+последующий код отдельно. [Аудит модулей](MODULE_AUDIT_2026-12-25.md): 68,2% строгая оценка кода.
 Установленная система и физический iPhone не измерены.
 
 ## Модули
@@ -133,3 +134,9 @@ AGENT PWA: точное управление выбранной queued зада�
 bounded выбор предшественников с отдельной заменой и resume; actual
 Chromium v0/v2/v3, 3 mobile sizes, explicit run-one gate. Exact Docker
 новой ветки и физический iPhone не проведены.
+
+CORE P0: generic remote требует отдельных consent/possible charges,
+DB memory sharing — третий opt-in; no ambient proxy, bounded strict
+chat и provider request/output, bounded owner context. Реальный
+внешний провайдер не активирован; process-wide quotas/absolute deadline
+и полная оптимизация контекста ещё требуют отдельных задач.

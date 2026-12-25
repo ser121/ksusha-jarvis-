@@ -46,11 +46,11 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
-    ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["GET","https://k01.example/agent/task-controls/capabilities"],["GET","https://k01.example/agent/tasks/fixture/control"],["GET","https://k01.example/agent/tasks/fixture/dependency-candidates"],["POST","https://k01.example/agent/tasks/fixture/dependencies"],["POST","https://k01.example/agent/tasks/fixture/control"],["POST","https://k01.example/app/app.js"],
+    ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["GET","https://k01.example/chat"],["POST","https://k01.example/chat"],["GET","https://k01.example/agent/task-controls/capabilities"],["GET","https://k01.example/agent/tasks/fixture/control"],["GET","https://k01.example/agent/tasks/fixture/dependency-candidates"],["POST","https://k01.example/agent/tasks/fixture/dependencies"],["POST","https://k01.example/agent/tasks/fixture/control"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
     handlers.fetch({request:{method,url},respondWith:()=>{intercepted=true;}});
@@ -60,7 +60,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24"]);
 });
 
 class Element {
@@ -814,4 +814,17 @@ test("links are explicit to selected editor and scrubbed on background before st
   assert.equal(f.elements.get("#linksConfirmText").textContent,"");
   assert.equal(f.elements.get("#mainApp").hidden,false);
   f.elements.get("#linksConfirm").handlers.click();assert.equal(f.links.length,2);
+});
+
+test("CORE chat keeps recent complete turns within UTF-8 wire budget, no partial current message",()=>{
+  const past=[];
+  for(let i=0;i<20;i++)past.push({role:"user",content:"старый"+i+"я".repeat(1500)},{role:"assistant",content:"ответ"+i+"я".repeat(1500)});
+  const wire=ui.chatPayload("Привет 😀",past),body=JSON.parse(wire);
+  assert.equal(body.message,"Привет 😀");
+  assert.ok(new TextEncoder().encode(wire).length<=24*1024);
+  assert.equal(body.history.length%2,0);
+  assert.ok(body.history.length<20&&body.history.length>0);
+  assert.equal(body.history.at(-1).content,past.at(-1).content);
+  assert.deepEqual(JSON.parse(ui.chatPayload("Привет",[{role:"user",content:"before"},{role:"assistant",content:"x".repeat(10001)}])).history,[]);
+  assert.throws(()=>ui.chatPayload("я".repeat(10001),[]));
 });

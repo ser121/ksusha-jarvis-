@@ -93,3 +93,13 @@ persistent local worker/restart + отчетность → уведомлени�
 [блокеры владельца](SERGEY_ACTIONS.md) с причинами и расходами.
 До согласования не требуется предпринимать действия владельца;
 никаких реальных provider calls, main merge, SSH/VPS или оплат.
+
+### Последующее исправление (не меняет исторический #62)
+В следующей ветке CORE исправлены generic remote отдельные consent и
+billing flags, третий memory opt-in, no ambient proxy, owner-auth-first
+64KiB/15s chat parser, bounded history/text/outgoing request/token/answer,
+bounded owner-only context sample и positive relevance при remote memory.
+Проверено synthetic tests, не реальные внешние вызовы. Остались
+process-wide rate/concurrency and absolute transport deadline, оптимизация
+SQL выборки и full on-device/real model. Не повышать общий критерий до
+полного до проверки сквозных лимитов.

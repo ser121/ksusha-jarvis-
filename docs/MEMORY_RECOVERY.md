@@ -85,3 +85,7 @@ running/queued требуют ручной сверки; только отдел
 не восстанавливать; при восстановлении системы потребовать повторный вход. Полную независимость K-01 проверяем отдельно.
 
 Для отдельно staged AGENT schema v2 добавлен bundle format 3 с agent_schema_version и agent_controls. Legacy format 1/2 сохраняются; restore только в новую директорию, см. [AGENT_QUEUE_CONTROLS](AGENT_QUEUE_CONTROLS.md).
+
+Для staged AGENT schema v3 с графом используется bundle format 4 с
+agent_dependencies aggregate. Legacy 1–3 сохраняются; см.
+[AGENT_DEPENDENCIES](AGENT_DEPENDENCIES.md).

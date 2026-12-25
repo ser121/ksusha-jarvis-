@@ -79,3 +79,9 @@ Actual loopback v0/v2/v3, owner token/cookie, metadata scope and page,
 strict body/timeout/auth, CAS race, stale/cycle/blocked, separate resume,
 corrupt schema/graph/payload; synthetic source fingerprint check. See
 [API contract](AGENT_CONTROL_HTTP.md). No live queue or VPS operation.
+
+Voice browser regression: `node --test tests/voice-recorder.test.cjs`;
+optional `python scripts/voice_browser_smoke.py --chromium /path/to/chromium`.
+Actual loopback and fake microphone: local capture, decoded/played preview,
+discard/revoke and navigation stop, 3 mobile sizes, zero voice/chat POST.
+No microphone recording from a real person, provider calls or paid service.

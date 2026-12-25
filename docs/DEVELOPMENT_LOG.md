@@ -943,3 +943,19 @@ auth-before-body, timeout, no-store, sanitized errors. Никаких аргум
 и stale/no-op/cycle отклоняются; отдельное resume, без запуска worker.
 Исходные synthetic v0/v2 остаются byte-identical; loopback token/cookie,
 race и blocked/ready, rollback и bounds. PWA и Docker следующими.
+
+## VOICE — дефект реального браузера исправлен
+
+Базовая [PR #60](https://github.com/ser121/ksusha-jarvis-/pull/60)
+ad1a1d092fd55bfb3053556146b50daf63a39628:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51795100448),
+316 Python +107 JS=423, 19 exact assets. Закрытое управление AGENT прошло
+синтетический HTTP; PWA управления и новый Docker отдельно.
+
+В фактическом видео #59 найдена ошибка начала локальной записи на
+Chromium, хотя native getUserMedia/MediaRecorder работали. Причина:
+незавязанный Window.setTimeout с receiver экземпляра класса, Illegal
+invocation. Исправлены default timer wrappers, SW cache v23, strict
+receiver unit regression и genuine Chromium synthetic mic smoke на трёх
+размерах: запись, decode и playback, discard, release, выход из диалога,
+без отправки. Реальные STT/TTS/голос владельца/iPhone не проверены.

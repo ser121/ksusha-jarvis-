@@ -108,3 +108,9 @@ AGENT: staged v2/v3 priorities/pause/DAG and [strict owner HTTP](AGENT_CONTROL_H
 кандидат с metadata-only, CAS и bounded candidate page; PWA и актуальный
 Docker ещё отдельно. Последний проверенный Docker #57, последний
 точный CI до этой ветки #59 (414 тестов).
+
+После видео #59 воспроизведён и исправлен сбой native timer локальной
+голосовой записи в Chromium; реальный synthetic browser smoke на трёх
+мобильных размерах, запись/локальный preview/playback/cleanup, ноль
+внешних запросов. Реальный voice provider и физический iPhone ещё
+не проверены.

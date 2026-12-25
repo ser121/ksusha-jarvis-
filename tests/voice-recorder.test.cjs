@@ -81,3 +81,50 @@ test("denied or unsupported microphone never starts recording", async () => {
   await unavailable.start();
   assert.equal(unavailable.state, "unavailable");
 });
+
+test("default browser timers keep their Window receiver through start, stop and reset", async () => {
+  const vm=require("node:vm"), fs=require("node:fs"), path=require("node:path");
+  const context=vm.createContext({Blob});
+  vm.runInContext(`
+    let scheduled=0,cleared=0,stopped=0,revoked=0,current;
+    globalThis.setTimeout=function(callback, delay) {
+      "use strict";
+      if(this!==globalThis) throw new TypeError("Illegal invocation");
+      if(delay!==30000) throw new Error("invalid duration");
+      scheduled++;return scheduled;
+    };
+    globalThis.clearTimeout=function(handle) {
+      "use strict";
+      if(this!==globalThis) throw new TypeError("Illegal invocation");
+      cleared++;
+    };
+    class FixtureRecorder {
+      constructor(){current=this;this.state="inactive";this.mimeType="audio/webm";}
+      start(){this.state="recording";}
+      stop(){this.state="inactive";this.onstop?.();}
+    }
+  `,context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname,"../app/voice-recorder.js"),"utf8"),context);
+  const result=await vm.runInContext(`(async()=>{
+    const r=new K01VoiceRecorder.LocalVoiceRecorder({
+      mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop:()=>stopped++}]})},
+      Recorder:FixtureRecorder,
+      urls:{createObjectURL:()=>"blob:fixture",revokeObjectURL:()=>revoked++}
+    });
+    await r.start();
+    if(r.state!=="recording")throw new Error("recording did not start");
+    current.ondataavailable({data:new Blob(["synthetic"])});
+    r.stop();
+    if(r.state!=="ready"||!r.blob)throw new Error("preview unavailable");
+    r.reset();
+    await r.start();
+    r.reset();
+    return {scheduled,cleared,stopped,revoked,state:r.state,blob:r.blob};
+  })()`,context);
+  assert.equal(result.scheduled,2);
+  assert.equal(result.cleared,2);
+  assert.equal(result.stopped,2);
+  assert.equal(result.revoked,1);
+  assert.equal(result.state,"idle");
+  assert.equal(result.blob,null);
+});

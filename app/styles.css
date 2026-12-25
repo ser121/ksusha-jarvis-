@@ -191,3 +191,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 
 #agentWorkerDetails{white-space:pre-line;overflow-wrap:anywhere}
 #agentWorkerStatus{font-weight:600;color:#bcecff}
+
+#notificationFilter{width:100%;min-height:44px;background:#132638;color:#d9f6ff;border:1px solid #385c77;border-radius:9px;padding:8px;font-size:16px;margin:6px 0}
+.terminal-event[data-outcome="succeeded"]{border-left:3px solid #5ecdbb}
+.terminal-event[data-outcome="failed"]{border-left:3px solid #f1ce92}
+.terminal-event[data-outcome="cancelled"]{border-left:3px solid #8595aa}

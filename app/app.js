@@ -9,6 +9,7 @@ let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [],
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
+let notificationFeed=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -803,17 +804,19 @@ async function openAgentWork(){
   if(gate.valid(epoch)&&agentVisible()&&attempt===agentAttempt)await loadTasks();
 }
 function setAgentButtons(disabled) {
-  const locked=disabled||taskControls.opened||!!agentRead||!!workerRead;
+  const feedBusy=!!notificationFeed?.busy,locked=disabled||taskControls.opened||!!agentRead||!!workerRead||feedBusy;
   ["#agentAdd","#agentRun"].forEach(sel=>{$(sel).disabled=locked||!agentReady;});
-  $("#agentRefresh").disabled=disabled||!!workerRead;
-  $("#agentFilter").disabled=disabled||taskControls.opened||!!workerRead||(!agentPage?.available&&!agentRead);
+  $("#agentRefresh").disabled=disabled||!!workerRead||feedBusy;
+  $("#agentFilter").disabled=disabled||taskControls.opened||!!workerRead||feedBusy||(!agentPage?.available&&!agentRead);
   $("#agentPageFirst").disabled=locked||!agentPage?.available||agentPage.after===null;
   $("#agentPageNext").disabled=locked||!agentPage?.available||!agentPage.next_after;
   $("#agentLegacyOpen").disabled=locked||agentLegacySchema===null;
-  $("#agentWorkerRefresh").disabled=!!workerRead||!!agentRead||disabled||taskControls.opened;
+  $("#agentWorkerRefresh").disabled=!!workerRead||!!agentRead||disabled||taskControls.opened||feedBusy;
   for(const button of agentCancelButtons)button.disabled=locked||!agentReady;
+  notificationFeed?.syncAvailability();
 }
 function clearAgentObservation(){
+  notificationFeed?.close();
   agentRead?.abort();agentRead=null; workerRead?.abort();workerRead=null; agentAttempt++;
   agentPage=null;agentFilter="all";agentLegacySchema=null;agentLegacyAllowed=false;agentReady=false;agentCancelButtons=[];
   $("#agentTaskList").replaceChildren();$("#agentStatus").textContent="Не загружено";
@@ -823,7 +826,7 @@ function clearAgentObservation(){
 }
 function localAgentTime(stamp){return new Date(stamp).toLocaleString("ru-RU");}
 async function loadWorkerObservation(){
-  if(!agentVisible())return;
+  if(!agentVisible()||notificationFeed?.busy)return;
   workerRead?.abort();const controller=new AbortController();workerRead=controller;
   const {epoch}=gate.snapshot();const valid=()=>workerRead===controller&&!controller.signal.aborted&&gate.valid(epoch)&&agentVisible();
   $("#agentWorkerStatus").textContent="Проверка…";$("#agentWorkerDetails").textContent="";setAgentButtons(agentBusy);
@@ -866,7 +869,7 @@ function renderTasks(tasks) {
     if(task.status==="queued"){
       const rowActions=document.createElement("div");rowActions.className="control-row";
       const {epoch}=gate.snapshot(),attempt=agentAttempt;
-      const valid=()=>agentReady&&!agentRead&&!workerRead&&!agentBusy&&!taskControls.opened&&gate.valid(epoch)&&attempt===agentAttempt&&agentVisible();
+      const valid=()=>agentReady&&!agentRead&&!workerRead&&!notificationFeed?.busy&&!agentBusy&&!taskControls.opened&&gate.valid(epoch)&&attempt===agentAttempt&&agentVisible();
       if(window.K01AgentControls.uuid(task.id)&&window.K01AgentControls.tool(task.tool)){
         const control=document.createElement("button");control.type="button";control.textContent="Управлять";
         control.addEventListener("click",()=>{if(valid())void taskControls.open({id:task.id,tool:task.tool,epoch});});
@@ -893,7 +896,7 @@ function renderQueueTotals(totals){
   grid.hidden=false;
 }
 async function loadTasks(after=null){
-  if(!agentVisible()||workerRead)return;
+  if(!agentVisible()||workerRead||notificationFeed?.busy)return;
   taskControls.close();agentRead?.abort();
   const controller=new AbortController();agentRead=controller;
   const {epoch}=gate.snapshot(),attempt=++agentAttempt,scope=agentFilter;
@@ -934,7 +937,7 @@ async function loadTasks(after=null){
 }
 async function agentAction(path, options) {
   const {epoch}=gate.snapshot(),attempt=agentAttempt;
-  if(agentBusy||agentRead||workerRead||!agentReady||taskControls.opened||!gate.valid(epoch)||!agentVisible())return;
+  if(agentBusy||agentRead||workerRead||notificationFeed?.busy||!agentReady||taskControls.opened||!gate.valid(epoch)||!agentVisible())return;
   const valid=()=>gate.valid(epoch)&&agentVisible()&&attempt===agentAttempt;
   agentBusy=true;setAgentButtons(true);
   try {const result=await api(path,{...options,redirect:"error"},agentStatusAPI.MAX_LEGACY_BYTES);if(result&&valid()){await loadTasks();if(path==="/agent/tasks/run-one"||options.method==="DELETE")reminders.refresh();}}
@@ -943,15 +946,15 @@ async function agentAction(path, options) {
 }
 $("#agentAdd").addEventListener("click",()=>void agentAction("/agent/tasks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tool:"clock.now",arguments:{}})}));
 $("#agentRun").addEventListener("click",()=>void agentAction("/agent/tasks/run-one",{method:"POST"}));
-$("#agentRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!workerRead)void loadTasks();});
-$("#agentWorkerRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened)void loadWorkerObservation();});
+$("#agentRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!workerRead&&!notificationFeed?.busy)void loadTasks();});
+$("#agentWorkerRefresh").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!notificationFeed?.busy&&!taskControls.opened)void loadWorkerObservation();});
 $("#agentFilter").addEventListener("change",()=>{
-  if(agentVisible()&&!agentBusy&&!workerRead&&!taskControls.opened&&agentStatusAPI.FILTERS.includes($("#agentFilter").value)){agentFilter=$("#agentFilter").value;void loadTasks();}
+  if(agentVisible()&&!agentBusy&&!workerRead&&!notificationFeed?.busy&&!taskControls.opened&&agentStatusAPI.FILTERS.includes($("#agentFilter").value)){agentFilter=$("#agentFilter").value;void loadTasks();}
 });
-$("#agentPageFirst").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&agentPage?.available)void loadTasks();});
-$("#agentPageNext").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&agentPage?.available&&agentPage.next_after)void loadTasks(agentPage.next_after);});
+$("#agentPageFirst").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!notificationFeed?.busy&&!taskControls.opened&&agentPage?.available)void loadTasks();});
+$("#agentPageNext").addEventListener("click",()=>{if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!notificationFeed?.busy&&!taskControls.opened&&agentPage?.available&&agentPage.next_after)void loadTasks(agentPage.next_after);});
 $("#agentLegacyOpen").addEventListener("click",()=>{
-  if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened&&[0,2].includes(agentLegacySchema)){
+  if(agentVisible()&&!agentBusy&&!agentRead&&!workerRead&&!notificationFeed?.busy&&!taskControls.opened&&[0,2].includes(agentLegacySchema)){
     agentLegacyAllowed=true;agentFilter="all";$("#agentFilter").value="all";void loadTasks();
   }
 });
@@ -1263,6 +1266,11 @@ const taskControls=new window.K01AgentControls.TaskControlPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:selection=>gate.valid(selection.epoch)&&currentView==="work"&&!document.hidden,
   onLock:()=>setAgentButtons(agentBusy),onClose:()=>{if(gate.active&&currentView==="work"&&!document.hidden)void loadTasks();}
+});
+notificationFeed=new window.K01AgentNotifications.NotificationFeed({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,
+  active:agentVisible,canRequest:()=>!agentBusy&&!agentRead&&!workerRead&&!taskControls.opened,
+  onBusy:()=>setAgentButtons(agentBusy)
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

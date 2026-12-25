@@ -140,3 +140,10 @@ DB memory sharing — третий opt-in; no ambient proxy, bounded strict
 chat и provider request/output, bounded owner context. Реальный
 внешний провайдер не активирован; process-wide quotas/absolute deadline
 и полная оптимизация контекста ещё требуют отдельных задач.
+
+AGENT: [явно запускаемый local service](AGENT_LOCAL_SERVICE.md) в
+существующей staged v3 очереди, single automatic-worker POSIX lock,
+атомарный приватный heartbeat, отдельные counters, graceful stop
+и restart eligible queued; interrupted running/failed не повторяются.
+Синтетические реальные subprocess tests, не установлен/не запускался
+на VPS. Owner-only status UI, bounded queue/report и OS delivery отдельно.

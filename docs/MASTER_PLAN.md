@@ -406,3 +406,10 @@ success/failure/idle, queue metadata pagination и quota. OS notifications
 Параллельно нейтральный rig/morph/viseme, визуальный граф реальных записей,
 мобильные тесты. Реальные VPS, provider и final avatar — отдельно, без
 расширения доступа, оплаты или main merge.
+
+[AGENT local service](AGENT_LOCAL_SERVICE.md) code-stage: отдельный
+opt-in process на существующей staged v3 очереди, automatic worker
+lock/heartbeat, bounded tick, deliberate restart, no automatic retry
+running/failed. Не устанавливать service или переключать VPS. Далее
+owner-only status/report, bounded metadata list, in-app delivery
+dedup/cancel и отдельно согласованный iPhone HTTPS staging.

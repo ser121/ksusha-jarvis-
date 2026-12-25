@@ -65,7 +65,9 @@ def due_text(value: datetime | str | None) -> str:
 
 @contextmanager
 def _db(path: Path):
-    with closing(sqlite3.connect(path, timeout=5)) as connection:
+    # Queue creation is explicit in the constructor, never an incidental
+    # side effect of reconnecting to a missing database.
+    with closing(sqlite3.connect(path.absolute().as_uri() + "?mode=rw", uri=True, timeout=5)) as connection:
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys=ON")
         with connection:
@@ -75,24 +77,27 @@ def _db(path: Path):
 class TaskStore:
     """No scheduler starts on import; only explicit runner calls claim due tasks."""
 
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, *, require_version: int | None = None):
         self.path = Path(path)
-        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            pass
-        else:
-            os.close(fd)
+        if require_version is None:
+            self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                pass
+            else:
+                os.close(fd)
         if self.path.is_symlink() or not self.path.is_file():
             raise ValueError("AGENT queue must be a regular file")
         with _db(self.path) as connection:
             connection.execute("BEGIN IMMEDIATE")
             objects = connection.execute("SELECT count(*) FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").fetchone()[0]
-            if objects == 0 and connection.execute("PRAGMA user_version").fetchone()[0] == LEGACY_VERSION:
+            if require_version is None and objects == 0 and connection.execute("PRAGMA user_version").fetchone()[0] == LEGACY_VERSION:
                 connection.execute(CREATE_LEGACY)
                 connection.execute(CREATE_DUE_INDEX)
             self.version = schema_version(connection)
+            if require_version is not None and self.version != require_version:
+                raise ValueError("AGENT queue schema is not the required existing staged version")
             self.table = (DEPENDENCY_TASK_TABLE if self.version == DEPENDENCY_VERSION
                           else CONTROL_TABLE if self.version == CONTROL_VERSION else LEGACY_TABLE)
 

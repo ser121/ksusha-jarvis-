@@ -1030,3 +1030,15 @@ Bounded owner-only context <=256 projected candidates, skip if off-consent,
 remote positive relevance, local fallback; PWA complete recent suffix
 wire budget and no current clipping, SW v25. Synthetic/loopback tests;
 не вводились реальные ключи и не выполнялись внешние запросы.
+
+## AGENT — постоянный локальный opt-in worker
+[Local service](AGENT_LOCAL_SERVICE.md) для существующей v3 очереди
+(не создание/миграция), POSIX stable inode lock служебных auto worker,
+0600 atomic bounded heartbeat/status, separate success/fail/idle/ticks,
+bounded backoff and graceful stop, fail-closed DB/lock/status.
+Реальные синтетические subprocess: duplicate refusal, SIGTERM,
+SIGKILL/restart eligible queued, interrupted running untouched.
+Симметрично защищены SESSION/MEMORY/legacy и sidecar aliases, reconnect
+mode=rw не создаёт исчезнувшую базу. Manual run-one сохраняет SQLite
+atomic claim; отсутствие heartbeat не разрешает resolve/retry.
+Никакой установки, service startup, уведомления OS или VPS.

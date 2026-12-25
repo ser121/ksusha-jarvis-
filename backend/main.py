@@ -1232,7 +1232,7 @@ class AgentInterruptionRequest(BaseModel):
 
 def get_agent_store():
     try:
-        return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH)
+        return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH)
     except ValueError:
         raise HTTPException(status_code=503, detail="Invalid AGENT storage configuration") from None
 

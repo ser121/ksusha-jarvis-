@@ -5,6 +5,7 @@ Only the owner-controlled process may select the local file.
 """
 import argparse
 from contextlib import closing
+from datetime import datetime, timezone
 import os
 from pathlib import Path
 import sqlite3
@@ -241,6 +242,35 @@ def configured_budget():
     if BUDGET_PATH == "":
         return None
     return DurableAttemptBudget(BUDGET_PATH, configured_protected_paths())
+
+
+def observe_selected_budget(*, clock=_wall_clock):
+    """Owner-facing current UTC-day projection, never a reserve/reset.
+
+    Read-only standalone SQLite, same schema/alias guards as the actual
+    reservation. A new day is projected, not written to the stored row.
+    """
+    if BUDGET_PATH == "":
+        return {"selected":False, "available":False, "daily_limit":None,
+                "attempts_remaining":None, "utc_day":None}
+    try:
+        protected = configured_protected_paths()
+        path, identity = _path_guard(BUDGET_PATH, protected)
+        with closing(_connect(path)) as db:
+            db.execute("PRAGMA query_only=ON")
+            db.execute("BEGIN")
+            limit, day, attempts, last = _read_row(db)
+            now = _epoch(clock)
+            if now < last:
+                raise _unavailable()
+            remaining = limit - attempts if now // DAY_SECONDS == day else limit
+            current_day = datetime.fromtimestamp(now,timezone.utc).date().isoformat()
+            if _path_guard(path, protected)[1] != identity:
+                raise _unavailable()
+        return {"selected":True, "available":True, "daily_limit":limit,
+                "attempts_remaining":remaining, "utc_day":current_day}
+    except (OSError, sqlite3.Error, ValueError, RuntimeError, OverflowError):
+        raise _unavailable() from None
 
 
 def stage_new(path, daily_attempts, protected, *, clock=_wall_clock):

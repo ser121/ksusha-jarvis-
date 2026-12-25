@@ -57,6 +57,16 @@ class RemoteAttemptLimiter:
             concurrency=_integer(env, "AI_REMOTE_MAX_CONCURRENCY", DEFAULT_REMOTE_CONCURRENCY, 1, 4),
         )
 
+    def observation(self):
+        """Read a bounded process-local projection without pruning or reserving."""
+        with self._lock:
+            now = self._clock()
+            used = sum(1 for value in self._attempts if now - value < self.window_seconds)
+            return {"available":True,"max_attempts":self.attempts,
+                    "attempts_remaining":max(0,self.attempts-used),
+                    "window_seconds":self.window_seconds,
+                    "max_concurrency":self.concurrency,"in_flight":self._active}
+
     @contextmanager
     def lease(self):
         # No waiting for an available transport slot. Mutex protects only

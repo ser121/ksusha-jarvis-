@@ -12,7 +12,7 @@ from collections import defaultdict, deque
 from typing import Any, Literal
 from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 from memory.sqlite_store import MemoryStore
 from memory.context import select_chat_memory
@@ -597,6 +597,11 @@ class AgentTaskRequest(BaseModel):
     due_at: str | None = Field(default=None, max_length=64)
 
 
+class AgentInterruptionRequest(BaseModel):
+    expected_started_at: str = Field(min_length=1, max_length=64)
+    confirm_worker_stopped: StrictBool
+
+
 def get_agent_store():
     try:
         return open_task_store(AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH)
@@ -637,6 +642,20 @@ def run_one_agent_task():
 def cancel_agent_task(task_id: str):
     try:
         return get_agent_store().cancel(task_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Task not found") from None
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from None
+
+
+@app.post("/agent/tasks/{task_id}/resolve-interrupted", dependencies=[Depends(require_api_token)])
+def resolve_interrupted_agent_task(task_id: str, request: AgentInterruptionRequest):
+    if request.confirm_worker_stopped is not True:
+        raise HTTPException(status_code=422, detail="Confirm that the original worker has stopped")
+    try:
+        return get_agent_store().resolve_interrupted(
+            task_id, request.expected_started_at, confirm_worker_stopped=request.confirm_worker_stopped,
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail="Task not found") from None
     except ValueError as error:

@@ -148,6 +148,7 @@ class RealHttpTests(unittest.TestCase):
             ("POST","/chat",{"message":"fixture"}),
             ("POST","/agent/tasks",{"tool":"clock.now","arguments":{}}),
             ("POST","/agent/tasks/run-one",None), ("DELETE","/agent/tasks/missing",None),
+            ("POST","/agent/tasks/missing/resolve-interrupted",{"expected_started_at":"fixture","confirm_worker_stopped":True}),
         ]
         for method, route, body in cases:
             with self.subTest(method=method,route=route):
@@ -254,6 +255,32 @@ class RecoveryAndReleaseBoundaryTests(unittest.TestCase):
             with local_api(env) as port:
                 status,_,body = request(port,"/memory")
                 self.assertEqual((status,body),(200,{"legacy":"synthetic"}))
+
+    def test_interrupted_agent_http_requires_explicit_owner_and_preserves_terminal_state(self):
+        from agent.tasks import TaskStore
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = TaskStore(root / "agent.sqlite3")
+            before = datetime.now(timezone.utc) - timedelta(hours=2)
+            store.schedule("clock.now", {}, before)
+            claimed = store.claim_due(now=before)
+            path = f"/agent/tasks/{claimed['id']}/resolve-interrupted"
+            body = {"expected_started_at": claimed["started_at"], "confirm_worker_stopped": True}
+            with local_api(env_for(root)) as port:
+                self.assertEqual(request(port,path,method="POST",body=body,auth=False)[0],401)
+                self.assertEqual(request(port,path,method="POST",body={**body,"confirm_worker_stopped":False})[0],422)
+                self.assertEqual(request(port,path,method="POST",body={**body,"confirm_worker_stopped":"true"})[0],422)
+                self.assertEqual(request(port,path,method="POST",body={**body,"expected_started_at":"invalid"})[0],409)
+                self.assertEqual(store.get(claimed["id"])["status"],"running")
+                status, headers, result = request(port,path,method="POST",body=body)
+                self.assertEqual(status,200)
+                self.assertEqual(headers.get("Cache-Control"),"no-store")
+                self.assertEqual(result["status"],"failed")
+                self.assertEqual(result["error_code"],"owner_marked_interrupted")
+                self.assertEqual(request(port,path,method="POST",body=body)[0],409)
+                self.assertEqual(request(port,"/agent/tasks/missing/resolve-interrupted",method="POST",body=body)[0],404)
+                self.assertEqual(request(port,"/agent/tasks/run-one",method="POST")[2],{"status":"idle"})
+                self.assertEqual(store.finish(claimed["id"],result={"utc":"fixture"}),result)
 
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":

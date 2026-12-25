@@ -1,6 +1,6 @@
 """Durable, single-owner scheduled jobs for explicitly allowed read-only tools."""
 from contextlib import contextmanager, closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -8,6 +8,10 @@ import sqlite3
 import uuid
 
 from agent.tools import ToolRegistry
+
+
+INTERRUPTED_MIN_AGE = timedelta(minutes=15)
+INTERRUPTED_CODE = "owner_marked_interrupted"
 
 
 def utc_now() -> datetime:
@@ -131,6 +135,37 @@ class TaskStore:
             task = connection.execute("SELECT * FROM agent_tasks WHERE id=?", (row["id"],)).fetchone()
             return self._row(task)
 
+    def resolve_interrupted(
+        self, task_id: str, expected_started_at: str, *, confirm_worker_stopped: bool,
+        now: datetime | None = None,
+    ) -> dict:
+        """Record an owner-confirmed interruption, not cancellation of a live worker.
+
+        Age is a safety gate, not evidence that a worker stopped. No requeue,
+        tool invocation, or changes to the task identity are performed.
+        """
+        if confirm_worker_stopped is not True:
+            raise ValueError("Confirm that the original worker has stopped")
+        expected = due_text(expected_started_at)
+        # Match the exact observed canonical claim; a stale selection must fail.
+        if expected != expected_started_at:
+            raise ValueError("Use the exact started_at from the task")
+        instant = datetime.fromisoformat(due_text(now))
+        cutoff = due_text(instant - INTERRUPTED_MIN_AGE)
+        with _db(self.path) as connection:
+            cursor = connection.execute(
+                """UPDATE agent_tasks
+                   SET status='failed', finished_at=?, result_json=NULL, error_code=?
+                   WHERE id=? AND status='running' AND started_at=? AND started_at<=?""",
+                (due_text(instant), INTERRUPTED_CODE, task_id, expected, cutoff),
+            )
+            row = connection.execute("SELECT * FROM agent_tasks WHERE id=?", (task_id,)).fetchone()
+            if row is None:
+                raise KeyError("Task not found")
+            if cursor.rowcount != 1:
+                raise ValueError("Task is not the selected running claim or is less than 15 minutes old")
+            return self._row(row)
+
     def finish(self, task_id: str, *, result: dict | None = None, failed: bool = False) -> dict:
         if not failed and not isinstance(result, dict):
             raise ValueError("Successful tool result must be an object")
@@ -145,8 +180,12 @@ class TaskStore:
                  "tool_failed" if failed else None, task_id),
             )
             if cursor.rowcount != 1:
+                row = connection.execute("SELECT * FROM agent_tasks WHERE id=?", (task_id,)).fetchone()
+                # A late worker completion must never overwrite an owner decision.
+                if row is not None and row["status"] == "failed" and row["error_code"] == INTERRUPTED_CODE:
+                    return self._row(row)
                 raise ValueError("Task is not running")
-        return self.get(task_id)
+            return self._row(connection.execute("SELECT * FROM agent_tasks WHERE id=?", (task_id,)).fetchone())
 
     def run_one(self, registry: ToolRegistry, *, now: datetime | None = None) -> dict | None:
         task = self.claim_due(now=now)

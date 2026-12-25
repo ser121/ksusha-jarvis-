@@ -39,10 +39,10 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
-  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
+  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
     ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
@@ -53,7 +53,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15"]);
 });
 
 class Element {
@@ -97,10 +97,17 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     if (url.startsWith("/v2/memory/items/") && url.endsWith("/edit")) return new Promise((resolve,reject)=>{
       edits.push({url,options,resolve:(data,status=200)=>resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),reject});
     });
-    if (url==="/v2/memory") {
-      if(memoryError) return response({detail:"unavailable"},500);
-      return response([{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"},...extraMemory]);
+    if (url.startsWith("/v2/memory/page?")) {
+      if(memoryError)return new Response(JSON.stringify({detail:"unavailable"}),{status:500,headers:{"Content-Type":"application/json"}});
+      const p=new URL(url,"https://fixture.invalid").searchParams,folder=p.get("folder"),offset=Number(p.get("offset")),limit=Number(p.get("limit"));
+      const all=[{id:"1",status:"active",item_type:"project",title:"Синтетический проект",content:"fixture"},...extraMemory].filter(x=>x.status==="active");
+      const counts=Object.fromEntries(Object.values(ui.FOLDERS).flatMap(f=>f.types).map(t=>[t,all.filter(x=>x.item_type===t).length]));
+      const rows=folder==="all"?all:all.filter(x=>ui.FOLDERS[folder].types.includes(x.item_type));
+      const items=rows.slice(offset,offset+limit).map(x=>({id:x.id,item_type:x.item_type,status:x.status,title:x.title,content:typeof x.content==="string"?x.content:JSON.stringify(x.content),item_key:x.item_key??null,valid_until:x.valid_until??null,preview_truncated:false}));
+      return new Response(JSON.stringify({folder,offset,limit,total_active:all.length,counts,page_total:rows.length,scanned:items.length,omitted:0,
+        next_offset:offset+items.length<rows.length?offset+items.length:null,pagination_limited:false,items}),{headers:{"Content-Type":"application/json"}});
     }
+    if(url==="/v2/memory")throw new Error("unbounded legacy route forbidden");
     if (url==="/v2/memory/search/ranked" && options.method==="POST") return new Promise((resolve,reject)=>{
       searches.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
@@ -205,7 +212,7 @@ test("search fallback is explicitly labelled and uses loaded rows only", async()
   const f=browserFixture(); await openMemory(f);
   typeSearch(f,"синтетический"); f.flushTimers(); await tick();
   f.searches[0].resolve({detail:"not found"},404); await tick(); await tick();
-  assert.match(searchStatus(f),/Локальный поиск только по загруженным/);
+  assert.match(searchStatus(f),/Локальный поиск только по коротким предпросмотрам текущей страницы/);
   assert.equal(resultRows(f)[0].children[0].textContent,"Синтетический проект");
   assert.equal(f.requests.filter(r=>r.url.includes("/search/ranked")).length,1);
   assert.ok(f.requests.every(r=>!r.url.includes("синтетический")&&!r.url.includes("?q=")));
@@ -330,7 +337,7 @@ test("pending review shows full provenance/content, requires exact explicit conf
   assert.equal(reviewRows(f).length,0);
   f.decisions[0].resolve({status:"approved",memory_item_id:"created"}); await tick(); await tick();
   assert.equal(f.reviews.length,2);
-  assert.equal(f.requests.filter(x=>x.url==="/v2/memory").length,2);
+  assert.equal(f.requests.filter(x=>x.url.startsWith("/v2/memory/page?")).length,2);
   await resolveReview(f,reviewPayload());
   assert.match(reviewStatus(f),/Одобрено сервером/);
   assert.equal(reviewRows(f)[0].textContent,"Нет ожидающих предложений.");
@@ -716,4 +723,56 @@ test("volume mode falls back on unavailable WebGL, preserving economy map and re
   assert.equal(f.elements.get("#neuralCluster-projects").querySelector("span").textContent,"1");
   await f.elements.get("#logoutButton").handlers.click();
   assert.equal(f.elements.get("#neuralCluster-projects").querySelector("span").textContent,"—");
+});
+
+test("bounded page metadata rejects forged totals, duplicated or wrong category rows, unsafe size",()=>{
+  const counts={fact:0,project:24,task:0,decision:0,preference:0,event:0,conversation_note:0};
+  const items=Array.from({length:20},(_,i)=>({id:String(i),status:"active",item_type:"project",title:"Фикстура",item_key:null,content:"предпросмотр",valid_until:null,preview_truncated:true}));
+  const good={folder:"projects",offset:0,limit:20,total_active:24,counts,page_total:24,scanned:20,omitted:0,next_offset:20,pagination_limited:false,items};
+  assert.equal(ui.validateMemoryPage(good,"projects",0),good);
+  for(const bad of [
+    {...good,total_active:25},{...good,counts:{...counts,fact:1}},
+    {...good,next_offset:40},{...good,items:[items[0],items[0],...items.slice(2)]},
+    {...good,items:[{...items[0],item_type:"fact"},...items.slice(1)]},
+    {...good,items:[{...items[0],content:"x".repeat(321)},...items.slice(1)]},
+    {...good,items:[{...items[0],id:"../private"},...items.slice(1)]},
+    {...good,items:[{...items[0],metadata:{hidden:"private"}},...items.slice(1)]},
+  ])assert.throws(()=>ui.validateMemoryPage(bad,"projects",0),/Некорректная страница/);
+});
+test("bounded UTF-8 JSON stream checks actual bytes and cancels overflow or abort",async()=>{
+  const raw=new TextEncoder().encode(JSON.stringify({text:"Ксюша 😀"}));
+  const ok=new Response(new ReadableStream({start(c){c.enqueue(raw.slice(0,7));c.enqueue(raw.slice(7));c.close();}}));
+  assert.deepEqual(await ui.boundedJson(ok,100),{text:"Ксюша 😀"});
+  let canceled=false;
+  const oversized=new Response(new ReadableStream({start(c){c.enqueue(new Uint8Array(100));},cancel(){canceled=true;}}));
+  await assert.rejects(ui.boundedJson(oversized,50),/объём/);assert.equal(canceled,true);
+  await assert.rejects(ui.boundedJson(new Response(new Uint8Array([0xff])),50),/Некорректный ответ/);
+  const controller=new AbortController();let aborted=false;
+  const blocked=new Response(new ReadableStream({cancel(){aborted=true;}}));
+  const pending=ui.boundedJson(blocked,50,controller.signal);controller.abort();
+  await assert.rejects(pending,/отменена/);assert.equal(aborted,true);
+});
+test("memory page controls browse real category, preserve actual counts and never fetch legacy full list",async()=>{
+  const extraMemory=Array.from({length:25},(_,i)=>({id:String(i+2),status:"active",item_type:"project",title:"Фикстура "+i,content:"synthetic"}));
+  const f=browserFixture({extraMemory});await openMemory(f);
+  assert.equal(f.elements.get("#memoryCount").textContent,"26 активных записей");
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"26");
+  assert.match(f.elements.get("#neuralSummary").textContent,/получено предпросмотров 20/);
+  f.elements.get("#neuralNode-projects").handlers.click();await tick();await tick();
+  assert.equal(f.elements.get("#folderItems").children.length,20);
+  assert.equal(f.elements.get("#memoryPager").hidden,false);
+  assert.equal(f.elements.get("#memoryPrev").disabled,true);
+  f.elements.get("#memoryNext").handlers.click();await tick();await tick();
+  assert.equal(f.elements.get("#folderItems").children.length,6);
+  assert.equal(f.elements.get("#memoryNext").disabled,true);
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"26");
+  assert.match(f.elements.get("#memorySearchStatus").textContent,/21–26 из 26/);
+  f.elements.get("#memoryPrev").handlers.click();await tick();await tick();
+  assert.equal(f.elements.get("#folderItems").children.length,20);
+  const calls=f.requests.filter(r=>r.url.startsWith("/v2/memory/page?"));
+  assert.equal(calls.length,4);assert.match(calls[2].url,/folder=projects&offset=20/);
+  assert.ok(calls.every(r=>r.options.redirect==="error"&&r.options.cache==="no-store"));
+  assert.ok(!f.requests.some(r=>r.url==="/v2/memory"));
+  f.document.hidden=true;f.documentEvents.visibilitychange();
+  assert.equal(f.elements.get("#neuralCoreCount").textContent,"—");assert.equal(f.elements.get("#folderItems").children.length,0);
 });

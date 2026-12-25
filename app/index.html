@@ -143,7 +143,7 @@
         <button class="branch" data-folder="knowledge"><span class="branch-icon">⌘</span><span><b>Предпочтения</b><small>Привычки и настройки</small></span><span class="chevron">›</span></button>
         <button class="branch" data-folder="notes"><span class="branch-icon">▤</span><span><b>Разговоры и события</b><small>Эпизоды и заметки</small></span><span class="chevron">›</span></button>
       </div>
-      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div></div>
+      <div class="folder-panel" id="folderPanel" hidden><div class="folder-top"><button id="folderBack" type="button">‹ Все ветви</button><span id="folderCount"></span></div><h2 id="folderTitle"></h2><p id="memorySearchStatus" class="muted" role="status" aria-live="polite"></p><div id="folderItems"></div><div id="memoryPager" class="control-row" role="group" aria-label="Страницы памяти" hidden><button type="button" id="memoryPrev" disabled>‹ Назад</button><button type="button" id="memoryNext" disabled>Далее ›</button></div></div>
       <div class="control-row"><button id="memoryRefresh" type="button">Обновить память</button><span id="memoryStatus" class="muted" role="status"></span></div>
       <section id="editPanel" class="control-panel" aria-labelledby="editTitle" hidden>
         <h2 id="editTitle">Редактирование записи</h2>
@@ -170,7 +170,7 @@
         <p id="reviewStatus" class="muted" role="status" aria-live="polite"></p>
         <div id="reviewItems" class="task-list"></div>
       </section>
-      <p class="notice compact"><b>Важно</b><br>Показываются активные записи авторизованного профиля. Карта группирует их по типам, а не представляет искусственно созданные папки.</p>
+      <p class="notice compact"><b>Важно</b><br>Счётчики относятся к активным записям авторизованного профиля. На телефон загружаются только короткие предпросмотры страниц; полная запись доступна отдельно при редактировании. Карта группирует записи по типам, а не представляет искусственно созданные папки.</p>
     </section>
 
     <section class="view" id="workView" aria-labelledby="workTitle" hidden>

@@ -172,6 +172,17 @@ def smoke(port, phase):
     _, edited = expect_json(port, edit_path, 200, cookie=cookie)
     require(edited["revision"] == 1 and edited["content_json"] == EDIT_JSON,
             "exact versioned edit survives recreate")
+    expect_json(port, "/v2/memory/page?folder=people", 401)
+    preview_headers, page = expect_json(port, "/v2/memory/page?folder=people&limit=20", 200, cookie=cookie)
+    require(preview_headers.get("Cache-Control") == "no-store", "preview page not cacheable")
+    require(page["counts"]["fact"] >= 1 and page["page_total"] == page["counts"]["fact"],
+            "owner category count from bounded page")
+    require(any(x["id"] == matches[0]["id"] and x["title"] == EDIT_TITLE and
+                x["content"] == EDIT_JSON and not x["preview_truncated"] for x in page["items"]),
+            "bounded preview reflects exact saved record across recreate")
+    require(0 < int(preview_headers.get("Content-Length", "0")) <= 96*1024,
+            "preview page wire byte limit")
+
     voice_headers, voice = expect_json(port, "/voice/capabilities", 200, cookie=cookie)
     require(voice.get("transcription") is False and voice.get("synthesis") is False, "voice provider deliberately disabled")
     require(voice_headers.get("Cache-Control") == "no-store", "voice capabilities not cacheable")

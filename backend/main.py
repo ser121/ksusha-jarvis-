@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads
+from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads, MAX_MEMORY_PAGE_BYTES
 from memory.context import select_chat_memory
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
@@ -551,6 +551,20 @@ def list_memory_v2(include_archived: bool = False):
         MEMORY_PROFILE_ID, include_shared=False,
         status="archived" if include_archived else "active",
     )
+
+
+@app.get("/v2/memory/page", dependencies=[Depends(require_api_token)])
+def memory_preview_page(folder: str = "all", offset: int = 0, limit: int = 20):
+    """Bounded response for PWA, with no supplied owner/profile ID."""
+    try:
+        payload = ranked_json_bytes(get_memory_store().list_preview_page(
+            MEMORY_PROFILE_ID, folder=folder, offset=offset, limit=limit,
+        ))
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid or unavailable memory page") from None
+    if len(payload) > MAX_MEMORY_PAGE_BYTES:
+        raise HTTPException(status_code=503, detail="Memory page unavailable")
+    return Response(content=payload, media_type="application/json")
 
 
 MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024

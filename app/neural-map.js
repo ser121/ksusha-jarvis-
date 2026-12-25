@@ -23,9 +23,18 @@
     }
     return {counts,included,skipped:omitted,truncated:length>limit,received:length};
   }
-  function model({status,records,searchMode,searchItems,selected,savedId}){
+  function model({status,records,aggregate,searchMode,searchItems,selected,savedId}){
     const ready=status==="loaded"&&Array.isArray(records);
-    const count=ready?tally(records,LIMIT):null;
+    let count=ready?tally(records,LIMIT):null;
+    let source="page_records";
+    if(ready&&aggregate&&Number.isSafeInteger(aggregate.total_active)&&aggregate.total_active>=0&&aggregate.counts&&
+       AREAS.flatMap(a=>a.types).every(t=>Number.isSafeInteger(aggregate.counts[t])&&aggregate.counts[t]>=0)){
+      const counts=Object.fromEntries(AREAS.map(a=>[a.key,a.types.reduce((sum,t)=>sum+aggregate.counts[t],0)]));
+      if(Object.values(counts).reduce((a,b)=>a+b,0)===aggregate.total_active&&aggregate.total_active>=count.included){
+        count={...count,counts,included:aggregate.total_active,skipped:aggregate.omitted||0,truncated:aggregate.total_active>count.received};
+        source="server_counts";
+      }
+    }
     const matches=searchMode==="ranked"&&Array.isArray(searchItems)?tally(searchItems,MATCH_LIMIT):null;
     // Resolve only the exact confirmed ID from current returned records. Do not retain ID in UI model.
     let saved=null;
@@ -34,7 +43,7 @@
       if(rows.length===1)saved=category(rows[0].item_type);
     }
     return {status:ready?"loaded":status==="error"?"error":status==="loading"?"loading":"unloaded",
-      counted:count?.included??null,received:count?.received??null,
+      counted:count?.included??null,received:count?.received??null,source,
       skipped:count?.skipped??0,truncated:count?.truncated??false,
       matched:matches?.included??null,matchReceived:matches?.received??null,
       nodes:AREAS.map(a=>({key:a.key,label:a.label,count:count?count.counts[a.key]:null,

@@ -9,7 +9,7 @@ This directory contains the mobile-first PWA client for K-01.
 - On page load, the client checks the session using `GET /auth/session`.
 - Logout calls `DELETE /auth/session`.
 - Chat sends messages to the protected `POST /chat` endpoint and keeps a bounded conversation history in memory for the current page session.
-- Memory folders display authorized active SQLite records. Debounced ranked API search preserves relevance order, indicates corpus truncation, cancels stale requests and labels local snapshot fallback explicitly.
+- Memory folders display authorized active SQLite records. Debounced ranked API search sends private text in a POST JSON body (never in a GET fallback URL), preserves relevance order, indicates corpus truncation, cancels stale requests and labels local snapshot fallback explicitly.
 - No provider API key, application API token, login password, or session signing secret is stored in browser code.
 
 ## Deployment requirements

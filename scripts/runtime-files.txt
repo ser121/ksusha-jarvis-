@@ -35,6 +35,7 @@ app/manifest.webmanifest
 app/memory-attachments.js
 app/memory-edit.js
 app/memory-links.js
+app/memory-manual-draft.js
 app/neural-map.js
 app/neural-volume.js
 app/plan-preview.js

@@ -106,6 +106,28 @@
     }
     return wire;
   }
+  const CHAT_RESPONSE_BYTES=96*1024;
+  function chatFailureText(reason){
+    const uncertain=" Запрос мог быть обработан, а попытка или квота — использована. Автоматического повтора нет.";
+    switch(reason){
+      case "local":return "Проверь формат и длину сообщения. Оно не отправлено. Автоматического повтора нет.";
+      case 422:return "Сервер не принял формат или объём запроса. Проверь сообщение."+uncertain;
+      case 429:return "Ядро занято или достигнут лимит попыток. Проверь состояние CORE и квоту."+uncertain;
+      case 503:return "Ядро временно недоступно или не настроено. Проверь состояние CORE."+uncertain;
+      case 502:return "Модель не вернула подтверждённый ответ."+uncertain;
+      case 504:return "Время ожидания ответа модели истекло."+uncertain;
+      case "interrupted":return "Ожидание прервано на устройстве. Серверное выполнение не подтверждено."+uncertain;
+      case "response":return "Сервер не подтвердил корректный ответ."+uncertain;
+      default:return "Не удалось получить подтверждённый ответ. Проверь связь."+uncertain;
+    }
+  }
+  function validateChatAnswer(data){
+    const answer=data?.answer;
+    if(!data||typeof data!=="object"||Array.isArray(data)||data.status!=="success"||
+       typeof answer!=="string"||!answer.trim()||[...answer].length>10000||
+       /[\uD800-\uDFFF]/u.test(answer)||new TextEncoder().encode(answer).length>40*1024)return null;
+    return answer;
+  }
   class SessionGate {
     constructor() { this.epoch = 0; this.active = false; this.controller = null; }
     start() { this.end(); this.active = true; this.controller = new AbortController(); return this.epoch; }
@@ -114,7 +136,7 @@
     valid(epoch) { return this.active && this.epoch === epoch; }
   }
   const taskLabels = {queued: "В очереди", running: "Выполняется", succeeded: "Завершено", failed: "Ошибка", cancelled: "Отменено"};
-  const moduleApi = {FOLDERS, textValue, memoryItems, russianCount, SessionGate, taskLabels, MEMORY_PAGE_LIMIT,MEMORY_PAGE_BYTES,MEMORY_PAGE_MAX_OFFSET,validateMemoryPage,boundedJson,folderCount,chatPayload};
+  const moduleApi = {FOLDERS, textValue, memoryItems, russianCount, SessionGate, taskLabels, MEMORY_PAGE_LIMIT,MEMORY_PAGE_BYTES,MEMORY_PAGE_MAX_OFFSET,validateMemoryPage,boundedJson,folderCount,chatPayload,CHAT_RESPONSE_BYTES,chatFailureText,validateChatAnswer};
   if (typeof module !== "undefined" && module.exports) module.exports = moduleApi;
   else root.K01UI = moduleApi;
 })(globalThis);

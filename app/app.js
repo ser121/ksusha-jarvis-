@@ -27,10 +27,12 @@ function clearOwnerLoginRequired() {
   try {window.sessionStorage.removeItem(OWNER_LOGIN_REQUIRED_KEY);} catch (_) {}
 }
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
+let chatRequest=null,chatRestorable=null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
 let agentCancelButtons=[],agentRead=null,workerRead=null,agentPage=null,agentFilter="all",agentLegacySchema=null,agentLegacyAllowed=false,agentReady=false;
 const agentStatusAPI=window.K01AgentStatus;
 let notificationFeed=null,planPreview=null,planRuntimePanel=null,coreReadinessPanel=null,platformAuthPanel=null,textStatsPanel=null,projectDraftPanel=null;
+let manualMemoryDraft=null;
 let memoryLoaded = false, memoryLoadStatus="unloaded", searchTimer = null, searchController = null, rankedState = null;
 let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
@@ -244,7 +246,7 @@ $("#voiceUseDraft").addEventListener("click", () => {
     voiceTranscribeStatus.textContent = "В поле сообщения недостаточно места; черновик сохранён.";
     return;
   }
-  input.value = combined;
+  input.value = combined; refreshChatRestore();
   voiceDraft.value = ""; voiceDraftPanel.hidden = true;
   voiceTranscribeStatus.textContent = "Добавлено в поле сообщения. Отправка только вручную.";
 });
@@ -252,11 +254,12 @@ window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
+    if(currentView==="chat")closeChatInteraction(true);
     clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
     coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
-      realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
+      manualMemoryDraft?.close();realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
   }else{
     syncAvatarStage();renderNeuralMap();coreReadinessPanel?.refresh();platformAuthPanel?.refresh();
@@ -268,12 +271,13 @@ document.addEventListener("visibilitychange", () => {
 
 function resetPrivate() {
   taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
+  closeChatInteraction(false);
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
   cancelMemoryPage(); memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; activeFolder = null; cancelMemorySearch(); clearNeuralSaved(); resetNeuralCamera(); renderNeuralMap(); memoryAttempt++; agentAttempt++; agentBusy = false;
-  setAgentButtons(false); clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
+  setAgentButtons(false); manualMemoryDraft?.close();clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
   $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = ""; $("#memorySearchStatus").textContent = "";
@@ -326,6 +330,7 @@ async function api(path, options = {}, maxBytes=null) {
   return payload;
 }
 window.addEventListener("storage",event=>{
+  manualMemoryDraft?.storageChanged(event);
   if(event.key===OWNER_LOGIN_REQUIRED_KEY&&event.newValue!==null){
     try {window.sessionStorage.setItem(OWNER_LOGIN_REQUIRED_KEY,"1");} catch (_) {}
     ++authAttempt;showLogin(OWNER_LOGIN_REQUIRED_NOTICE);
@@ -379,9 +384,9 @@ function showView(name) {
   if (!views.includes(name)) return;
   if(name!=="chat"&&avatarImmersive)closeAvatarMode();
   avatarCamera.clearPointers();
-  if (name !== "chat") {clearSynthesis();voice.reset();}
+  if (name !== "chat") {if(currentView==="chat")closeChatInteraction(true);clearSynthesis();voice.reset();}
   if (currentView === "memory" && name !== "memory") {
-    realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
+    manualMemoryDraft?.close();realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
   if(currentView==="work"&&name!=="work"){taskControls.close();reminders.close();clearAgentObservation();textStatsPanel?.close();projectDraftPanel?.close();}
@@ -442,24 +447,61 @@ function addMessage(text, kind, scroll = true, speakable = false) {
   }
   if (scroll) article.scrollIntoView({behavior:"smooth",block:"nearest"});
 }
+const chatRequestState=$("#chatRequestState"),chatRequestStatus=$("#chatRequestStatus"),chatRestoreDraft=$("#chatRestoreDraft");
+function refreshChatRestore(){
+  chatRestoreDraft.hidden=!chatRestorable;
+  chatRestoreDraft.disabled=!(chatRestorable&&!input.value&&gate.active&&currentView==="chat"&&!document.hidden&&!chatBusy);
+}
+function showChatNotice(text,restorable=null){
+  chatRestorable=restorable;chatRequestStatus.textContent=text;chatRequestState.hidden=!text;refreshChatRestore();
+}
+function closeChatInteraction(interrupted){
+  const pending=chatRequest;chatRequest=null;
+  pending?.controller.abort();chatBusy=false;form.querySelector("button").disabled=false;
+  showChatNotice(interrupted&&pending?window.K01UI.chatFailureText("interrupted"):"");
+  syncAvatarStage();
+}
+chatRestoreDraft.addEventListener("click",()=>{
+  if(!chatRestorable||input.value||!gate.active||currentView!=="chat"||document.hidden||chatBusy)return;
+  input.value=chatRestorable;chatRestorable=null;refreshChatRestore();resizeChatInput();
+  chatRequestStatus.textContent+=" Текст возвращён в поле. Отправка только вручную.";
+  input.focus({preventScroll:true});
+});
+function resizeChatInput(){input.style.height="auto";input.style.height=Math.min(input.scrollHeight,120)+"px";}
+function discardChatResponse(response){try{void Promise.resolve(response.body?.cancel?.()).catch(()=>{});}catch(_) {}}
 form.addEventListener("submit", async event => {
   event.preventDefault();
   const value = input.value.trim(), {epoch} = gate.snapshot();
-  if (!value || chatBusy || !gate.valid(epoch)) return;
-  chatBusy = true; syncAvatarStage(); addMessage(value,"user"); input.value = "";
-  const send = form.querySelector("button"); send.disabled = true;
+  if (!value || chatBusy || !gate.valid(epoch)||currentView!=="chat"||document.hidden) return;
+  showChatNotice("");
+  let body;try{body=window.K01UI.chatPayload(value,chatHistory);}catch(_){showChatNotice(window.K01UI.chatFailureText("local"));return;}
+  const controller=new AbortController(),active={controller};chatRequest=active;
+  const valid=()=>chatRequest===active&&gate.valid(epoch)&&currentView==="chat"&&!document.hidden&&!controller.signal.aborted;
+  chatBusy=true;syncAvatarStage();addMessage(value,"user");input.value="";resizeChatInput();
+  const send=form.querySelector("button");send.disabled=true;
+  showChatNotice("Ожидаю подтверждённый ответ сервера…");
   try {
-    const data = await api("/chat", {method:"POST", headers:{"Content-Type":"application/json"},
-      body:window.K01UI.chatPayload(value,chatHistory)});
-    if (!data || !gate.valid(epoch)) return;
-    const answer = typeof data.answer === "string" ? data.answer : "Сервер вернул пустой ответ.";
+    const response=await fetch("/chat",{method:"POST",credentials:"same-origin",cache:"no-store",redirect:"error",
+      signal:controller.signal,headers:{Accept:"application/json","Content-Type":"application/json"},body});
+    // A real 401 still ends the same owner epoch even if this screen was left.
+    // Never let an old request end a newer authenticated session.
+    if(response.status===401){discardChatResponse(response);if(gate.valid(epoch))showLogin("Сессия истекла. Войди снова.");return;}
+    if(!valid()){discardChatResponse(response);return;}
+    if(!response.ok){discardChatResponse(response);showChatNotice(window.K01UI.chatFailureText(response.status),value);return;}
+    let answer=null;
+    try{
+      if(!/^application\/json(?:\s*;|$)/i.test(response.headers?.get?.("content-type")||"")){discardChatResponse(response);throw Error();}
+      answer=window.K01UI.validateChatAnswer(await boundedJson(response,window.K01UI.CHAT_RESPONSE_BYTES,controller.signal));
+    }catch(_){}
+    if(!valid())return;
+    if(answer===null){showChatNotice(window.K01UI.chatFailureText("response"),value);return;}
     chatHistory.push({role:"user",content:value},{role:"assistant",content:answer});
-    while (chatHistory.length > 20) chatHistory.shift();
-    addMessage(answer,"assistant",true,typeof data.answer === "string" && !!data.answer.trim());
-  } catch (error) { if (gate.valid(epoch)) addMessage("Не удалось получить ответ: " + error.message,"assistant"); }
-  finally { if (gate.valid(epoch)) { chatBusy = false; send.disabled = false; syncAvatarStage(); } }
+    while(chatHistory.length>20)chatHistory.shift();
+    addMessage(answer,"assistant",true,true);showChatNotice("");
+  }catch(_){if(valid())showChatNotice(window.K01UI.chatFailureText("network"),value);}
+  finally{if(chatRequest===active){chatRequest=null;chatBusy=false;send.disabled=false;refreshChatRestore();syncAvatarStage();}}
 });
-input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight,120)+"px"; });
+input.addEventListener("input",()=>{resizeChatInput();refreshChatRestore();});
 
 const panel = $("#folderPanel"), branches = $("#memoryBranches"), search = $("#memorySearch");
 function cancelMemoryPage(){memoryPageController?.abort();memoryPageController=null;}
@@ -753,7 +795,7 @@ function clearSuggestionReview() {
   $("#reviewPanel").hidden = true; $("#reviewOpen").hidden = false;
   $("#reviewOpen").setAttribute("aria-expanded", "false");
   $("#reviewRefresh").disabled = false; $("#reviewStatus").textContent = "";
-  $("#reviewItems").replaceChildren();
+  $("#reviewItems").replaceChildren(); manualMemoryDraft?.refresh();
 }
 function reviewIsActive() { return gate.active && currentView === "memory" && reviewOpen; }
 function beginReviewRequest(message) {
@@ -761,7 +803,7 @@ function beginReviewRequest(message) {
   reviewController = controller; reviewSnapshot = null; reviewChoice = null;
   reviewRenderVersion++; reviewBusy = true;
   $("#reviewRefresh").disabled = true; $("#reviewItems").replaceChildren();
-  $("#reviewStatus").textContent = message;
+  $("#reviewStatus").textContent = message;manualMemoryDraft?.refresh();
   const {epoch} = gate.snapshot();
   return {controller, valid:() => reviewIsActive() && gate.valid(epoch) &&
     reviewController === controller && !controller.signal.aborted};
@@ -844,7 +886,7 @@ async function loadReview(message = "") {
   } catch (_) {
     if (valid()) renderReview((message ? message + " " : "") + "Не удалось получить предложения. Обнови список.");
   } finally {
-    if (valid()) { reviewBusy=false; $("#reviewRefresh").disabled=false; }
+    if (valid()) { reviewBusy=false; $("#reviewRefresh").disabled=false;manualMemoryDraft?.refresh(); }
   }
 }
 async function submitReviewDecision(choice) {
@@ -877,13 +919,20 @@ async function submitReviewDecision(choice) {
     }
   }
 }
-$("#reviewOpen").addEventListener("click", () => {
-  if (!gate.active || currentView !== "memory" || reviewOpen) return;
+function openSuggestionReview(){
+  if(!gate.active||currentView!=="memory"||document.hidden||reviewBusy)return false;
+  if(reviewOpen){void loadReview();return true;}
   reviewOpen=true; $("#reviewPanel").hidden=false; $("#reviewOpen").hidden=true;
-  $("#reviewOpen").setAttribute("aria-expanded","true"); void loadReview();
-});
+  $("#reviewOpen").setAttribute("aria-expanded","true"); void loadReview();return true;
+}
+$("#reviewOpen").addEventListener("click", openSuggestionReview);
 $("#reviewRefresh").addEventListener("click", () => { if (reviewIsActive() && !reviewBusy) void loadReview(); });
 $("#reviewClose").addEventListener("click", clearSuggestionReview);
+manualMemoryDraft=new window.K01ManualMemoryDraft.ManualMemoryDraft({
+  get:id=>$("#"+id),api,active:()=>gate.active&&currentView==="memory"&&!document.hidden,
+  openReview:()=>{const started=openSuggestionReview();$("#reviewPanel").scrollIntoView({block:"start",behavior:"auto"});return started;},
+  reviewReady:()=>reviewIsActive()&&!reviewBusy&&reviewSnapshot!==null,storage:()=>window.localStorage
+});
 
 function agentVisible(){return gate.active&&currentView==="work"&&!document.hidden;}
 async function openAgentWork(){

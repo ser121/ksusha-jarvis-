@@ -10,6 +10,7 @@ const turnPreview = require("../app/voice-turn-preview.js");
 const output = require("../app/voice-output.js");
 const localSpeech = require("../app/voice-local-speech.js");
 const edit = require("../app/memory-edit.js");
+const manualMemory=require("../app/memory-manual-draft.js");
 const avatarStage = require("../app/avatar-stage.js");
 const avatarGLB=require("../app/avatar-glb.js");
 const avatarFixture=require("../app/avatar-fixture.js");
@@ -59,7 +60,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47","k01-shell-v48","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -74,12 +75,14 @@ test("service worker never handles private APIs and preserves other app caches",
   assert.equal(await response,"static");
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/platform-auth-ui.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
+  handlers.fetch({request:{method:"GET",url:"https://k01.example/app/memory-manual-draft.js"},respondWith:p=>response=p});
+  assert.equal(await response,"static");
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/project-draft-ui.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/text-stats.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47"]);
 });
 
 class Element {
@@ -100,7 +103,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
   const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
   const brand=elements.get("#brandHome");brand.dataset.view="home";
-  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], edits=[], links=[], revoked=[], timers=new Map();
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], manualCreates=[], transcriptions=[], syntheses=[], edits=[], links=[], revoked=[], timers=new Map();
   let timerId=0;
   const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
   const fakeClearTimeout=id=>timers.delete(id);
@@ -145,6 +148,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     if (url==="/v2/memory/search/ranked" && options.method==="POST") return new Promise((resolve,reject)=>{
       searches.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
+    if(url==="/v2/memory/suggestions"&&options.method==="POST")return new Promise((resolve,reject)=>{manualCreates.push({url,options,resolve:(data,status=200)=>resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),reject});});
     if (url==="/v2/memory/suggestions/review?limit=20") return new Promise((resolve,reject)=>{
       reviews.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
@@ -164,7 +168,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     }
     if(url==="/agent/tasks"&&options.method==="POST"){queued=true;return jsonData({id:"00000000-0000-0000-0000-000000000001",status:"queued"});}
     if(url==="/agent/tasks")throw new Error("legacy queue forbidden for v3");
-    if (url==="/chat") return new Promise(resolve=>{pendingChat=()=>resolve(response({answer}));});
+    if (url==="/chat") return new Promise((resolve,reject)=>{pendingChat={resolve,reject};});
     throw new Error("unexpected "+url);
   };
   class FakeRecorder {
@@ -172,13 +176,14 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={localStorage:{getItem:key=>{if(storageUnavailable)throw Error("blocked");return storage.get(key)??null;},setItem:(key,value)=>{if(storageUnavailable||storageWriteDenied)throw Error("blocked");storage.set(key,value);},removeItem:key=>{if(storageUnavailable)throw Error("blocked");storage.delete(key);}},sessionStorage:{getItem:key=>tabStorage.get(key)??null,setItem:(key,value)=>tabStorage.set(key,value),removeItem:key=>tabStorage.delete(key)},K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,K01PlatformAuthUI:platformAuthUI,K01TextStats:textStatsUI,K01ProjectDraftUI:projectDraftUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={localStorage:{getItem:key=>{if(storageUnavailable)throw Error("blocked");return storage.get(key)??null;},setItem:(key,value)=>{if(storageUnavailable||storageWriteDenied)throw Error("blocked");storage.set(key,value);},removeItem:key=>{if(storageUnavailable)throw Error("blocked");storage.delete(key);}},sessionStorage:{getItem:key=>tabStorage.get(key)??null,setItem:(key,value)=>tabStorage.set(key,value),removeItem:key=>tabStorage.delete(key)},K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceTurnPreview:turnPreview,K01VoiceOutput:output,K01LocalSpeech:localSpeech,K01MemoryEdit:edit,K01ManualMemoryDraft:manualMemory,K01MemoryLinks:linksUI,K01MemoryAttachments:attachmentsUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01AvatarSkin:avatarSkin,K01AvatarSkinFixture:avatarSkinFixture,K01AvatarMorph:avatarMorph,K01AvatarMorphFixture:avatarMorphFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01FolderGraph:folderGraph,K01ReminderUI:reminderUI,K01AgentControls:agentControls,K01AgentStatus:agentStatus,K01AgentNotifications:agentNotifications,K01PlanPreview:planPreview,K01PlanRuntimeUI:planRuntimeUI,K01CoreReadinessUI:coreReadinessUI,K01PlatformAuthUI:platformAuthUI,K01TextStats:textStatsUI,K01ProjectDraftUI:projectDraftUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,PublicKeyCredential:platformCredential,speechSynthesis,SpeechSynthesisUtterance:Utterance,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
-  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,edits,links,revoked,
+  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,manualCreates,transcriptions,syntheses,edits,links,revoked,
     flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
-    resolveChat:()=>pendingChat()};
+    resolveChat:(data={status:"success",answer},status=200)=>pendingChat.resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),
+    resolveChatRaw:response=>pendingChat.resolve(response),rejectChat:error=>pendingChat.reject(error)};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 
@@ -204,6 +209,85 @@ test("authenticated PWA loads actual memory and task queue; ignores late private
   f.resolveChat(); await send;
   assert.equal(f.elements.get("#messages").children.length,1);
   assert.ok(f.requests.every(request=>request.options.cache==="no-store"));
+});
+
+
+async function openChat(f){await f.windowEvents.load();await tick();f.nav[1].handlers.click();}
+function sendChat(f,text){f.elements.get("#messageInput").value=text;return f.elements.get("#chatForm").handlers.submit({preventDefault(){}});}
+const chatNotice=f=>f.elements.get("#chatRequestStatus").textContent;
+const chatRows=f=>f.elements.get("#messages").children;
+const chatCalls=f=>f.requests.filter(r=>r.url==="/chat");
+const privateChatMarker="synthetic-provider-private-marker-not-for-display";
+test("CORE status failures are fixed service notices, never assistant/history/speech; restore is manual and non-overwriting",async()=>{
+  const cases=[[429,/лимит попыток/],[503,/временно недоступно/],[502,/Модель не вернула/],[504,/Время ожидания/],[422,/не принял формат/],[null,/Проверь связь/]];
+  for(const [status,label] of cases){
+    const f=browserFixture();await openChat(f);const initialRows=chatRows(f).length;
+    const send=sendChat(f,"Синтетический неудачный запрос");await tick();
+    const call=chatCalls(f)[0];assert.equal(call.options.redirect,"error");assert.equal(call.options.cache,"no-store");assert.equal(call.options.credentials,"same-origin");
+    f.elements.get("#messageInput").value="Новый несвязанный черновик";f.elements.get("#messageInput").handlers.input();
+    if(status===null)f.rejectChat(Error(privateChatMarker));else f.resolveChat({detail:privateChatMarker},status);
+    await send;
+    assert.match(chatNotice(f),label);assert.match(chatNotice(f),/Автоматического повтора нет/);assert.match(chatNotice(f),/квота — использована/);
+    assert.ok(!chatNotice(f).includes(privateChatMarker));assert.equal(chatRows(f).length,initialRows+1);
+    assert.equal(chatRows(f).at(-1).className,"message user");assert.equal(chatRows(f).at(-1).children.length,2);
+    assert.equal(chatCalls(f).length,1);assert.equal(f.elements.get("#speechPanel").hidden,true);
+    const restore=f.elements.get("#chatRestoreDraft"),input=f.elements.get("#messageInput");
+    assert.equal(restore.hidden,false);assert.equal(restore.disabled,true);restore.handlers.click();
+    assert.equal(input.value,"Новый несвязанный черновик");assert.equal(chatCalls(f).length,1);
+    input.value="";input.handlers.input();assert.equal(restore.disabled,false);restore.handlers.click();
+    assert.equal(input.value,"Синтетический неудачный запрос");assert.equal(restore.hidden,true);assert.match(chatNotice(f),/Отправка только вручную/);assert.equal(chatCalls(f).length,1);
+    const next=sendChat(f,"Следующий отдельный запрос");await tick();assert.deepEqual(JSON.parse(chatCalls(f)[1].options.body).history,[]);
+    f.resolveChat({status:"success",answer:"Подтверждённый ответ"});await next;
+    assert.equal(chatRows(f).at(-1).children[1].textContent,"Подтверждённый ответ");assert.equal(chatRows(f).at(-1).children.length,3);
+    assert.equal(f.elements.get("#chatRequestState").hidden,true);
+  }
+});
+test("CORE rejects malformed/oversized success without fake assistant and never parses error body",async()=>{
+  const f=browserFixture();await openChat(f);const initialRows=chatRows(f).length;
+  let parsed=0,cancelled=0;
+  const denied=sendChat(f,"Первый");await tick();
+  f.resolveChatRaw({ok:false,status:502,json:async()=>{parsed++;return {detail:privateChatMarker};},body:{cancel:()=>{cancelled++;return Promise.resolve();}}});
+  await denied;assert.equal(parsed,0);assert.equal(cancelled,1);assert.equal(chatRows(f).length,initialRows+1);
+  for(const response of [{answer:privateChatMarker},{status:"success",answer:" "},{status:"success",answer:"x".repeat(10001)},
+      {status:"success",answer:"x".repeat(100000)}]){
+    const before=chatRows(f).length,p=sendChat(f,"Проверка формы");await tick();f.resolveChat(response);await p;
+    assert.match(chatNotice(f),/не подтвердил корректный ответ/);assert.ok(!chatNotice(f).includes(privateChatMarker));
+    assert.equal(chatRows(f).length,before+1);assert.equal(chatRows(f).at(-1).className,"message user");
+  }
+  const before=chatCalls(f).length,rows=chatRows(f).length;
+  await sendChat(f,"я".repeat(10001));assert.equal(chatCalls(f).length,before);assert.equal(chatRows(f).length,rows);
+  assert.match(chatNotice(f),/Оно не отправлено/);assert.equal(f.elements.get("#messageInput").value.length,10001);
+});
+test("CORE navigation/hide discard temporary restore and suppress late result; 401 returns to login",async()=>{
+  for(const how of ["navigate","hide"]){
+    const f=browserFixture();await openChat(f);const pending=sendChat(f,"Закрываем экран");await tick();
+    if(how==="navigate")f.nav[0].handlers.click();else{f.document.hidden=true;f.documentEvents.visibilitychange();}
+    assert.equal(chatCalls(f)[0].options.signal.aborted,true);
+    assert.match(chatNotice(f),/Ожидание прервано/);assert.equal(f.elements.get("#chatRestoreDraft").hidden,true);
+    f.resolveChat({status:"success",answer:privateChatMarker});await pending;
+    assert.equal(chatRows(f).at(-1).className,"message user");assert.ok(!chatNotice(f).includes(privateChatMarker));
+    if(how==="navigate")f.nav[1].handlers.click();else{f.document.hidden=false;f.documentEvents.visibilitychange();}
+    const denied=sendChat(f,"Новое сообщение");await tick();f.resolveChat({detail:privateChatMarker},401);await denied;
+    assert.equal(f.elements.get("#mainApp").hidden,true);assert.equal(f.elements.get("#loginScreen").hidden,false);
+    assert.equal(f.elements.get("#chatRequestState").hidden,true);assert.equal(f.elements.get("#chatRestoreDraft").hidden,true);assert.equal(chatRows(f).length,1);
+  }
+  const f=browserFixture();await openChat(f);const pending=sendChat(f,"Неподтверждённый запрос");await tick();f.resolveChat({detail:privateChatMarker},503);await pending;
+  assert.equal(f.elements.get("#chatRestoreDraft").hidden,false);f.nav[0].handlers.click();f.nav[1].handlers.click();
+  assert.equal(f.elements.get("#chatRestoreDraft").hidden,true);assert.equal(f.elements.get("#messageInput").value,"");
+});
+
+
+test("same owner epoch still handles late 401; an older session cannot end a newer login",async()=>{
+  const f=browserFixture();await openChat(f);const pending=sendChat(f,"Старый запрос");await tick();f.nav[0].handlers.click();
+  f.resolveChat({detail:privateChatMarker},401);await pending;
+  assert.equal(f.elements.get("#mainApp").hidden,true);assert.equal(f.elements.get("#chatRequestState").hidden,true);
+  const g=browserFixture();await openChat(g);const old=sendChat(g,"Прерванный старый запрос");await tick();
+  await g.elements.get("#logoutButton").handlers.click();
+  g.elements.get("#loginPassword").value="synthetic";
+  await g.elements.get("#loginForm").handlers.submit({preventDefault(){}});await tick();
+  assert.equal(g.elements.get("#mainApp").hidden,false);
+  g.resolveChat({detail:privateChatMarker},401);await old;
+  assert.equal(g.elements.get("#mainApp").hidden,false);assert.equal(g.elements.get("#chatRequestState").hidden,true);
 });
 
 
@@ -1044,4 +1128,13 @@ test("WORK project draft is manual, no HTTP or persistence, stale edits and all 
   fill();f.document.hidden=true;f.documentEvents.visibilitychange();cleared();f.document.hidden=false;f.documentEvents.visibilitychange();await tick();await tick();open();fill();f.nav[0].handlers.click();cleared();
   f.nav[3].handlers.click();await tick();await tick();open();fill();f.windowEvents.pagehide();cleared();
   await f.windowEvents.load();await tick();f.nav[3].handlers.click();await tick();await tick();open();fill();await e("logoutButton").handlers.click();cleared();
+});
+
+
+test("MEMORY manual suggestion sends only pending after confirmation, explicit review; hidden cancellation keeps safety marker",async()=>{
+  const storage=new Map(),f=browserFixture({storage});const e=id=>f.elements.get("#"+id);await f.windowEvents.load();await tick();f.nav[2].handlers.click();await tick();
+  const openFill=()=>{e("manualMemoryOpen").handlers.click();e("manualMemoryType").value="project";e("manualMemoryTitleInput").value=" Тест ";e("manualMemoryContentInput").value="Описание";e("manualMemoryPreview").handlers.click();};
+  openFill();assert.equal(f.manualCreates.length,0);e("manualMemoryConfirm").handlers.click();await tick();assert.equal(f.manualCreates.length,1);assert.equal(storage.get("k01-manual-memory-pending"),"1");f.manualCreates[0].resolve({status:"pending_approval",id:"12345678-1234-4abc-8abc-123456789abc"});await tick();await tick();assert.equal(storage.has("k01-manual-memory-pending"),false);assert.equal(f.reviews.length,0);assert.match(e("manualMemoryStatus").textContent,/ещё не добавлено/);
+  e("manualMemoryReviewLink").handlers.click();assert.equal(f.reviews.length,1);f.reviews[0].resolve({items:[],total_pending:0,omitted_oversized:0,omitted_invalid:0,truncated:false});await tick();
+  openFill();e("manualMemoryConfirm").handlers.click();await tick();assert.equal(f.manualCreates.length,2);f.document.hidden=true;f.documentEvents.visibilitychange();assert.equal(f.manualCreates[1].options.signal.aborted,true);assert.equal(storage.get("k01-manual-memory-pending"),"1");assert.equal(e("manualMemoryContentInput").value,"");f.manualCreates[1].resolve({status:"pending_approval",id:"12345678-1234-4abc-8abc-123456789abc"});await tick();assert.equal(storage.get("k01-manual-memory-pending"),"1");assert.equal(e("manualMemoryPanel").hidden,true);assert.equal(f.requests.filter(x=>x.url==="/v2/memory").length,0);
 });

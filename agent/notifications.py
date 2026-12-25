@@ -53,45 +53,50 @@ def parse_notification_parameters(pairs):
     return scope, after
 
 
+def _notification_page_in_snapshot(db, version, scope, after, observed):
+    """Same bounded metadata page inside an existing validated read snapshot."""
+    result = {"available":version==DEPENDENCY_VERSION,
+              "migration_required":version!=DEPENDENCY_VERSION,
+              "schema_version":version, "filter":scope, "after":after,
+              "next_after":None, "items":[], "observed_at":observed}
+    if version != DEPENDENCY_VERSION:
+        return result
+    read_graph(db)
+    # A corrupt NULL/noncanonical timestamp must not disappear behind
+    # keyset predicates. Validate terminal metadata across all terminal rows
+    # using only bounded fields, under the shared SQLite progress budget.
+    # This is deliberately not a full verification of private payloads.
+    db.create_function("valid_terminal_metadata",4,_valid_event,deterministic=True)
+    if db.execute(f"""SELECT 1 FROM {TABLE}
+        WHERE ({TERMINAL}) AND valid_terminal_metadata({SAFE_FIELDS})<>1 LIMIT 1""").fetchone():
+        raise ServiceUnavailable("Invalid AGENT terminal metadata")
+    params = {"limit":PAGE_SIZE+1}
+    predicate = TERMINAL
+    if scope!="all":
+        predicate += " AND status=:scope"
+        params["scope"] = scope
+    if after is not None:
+        _, timestamp, task_id = after.split("|")
+        predicate += " AND (finished_at<:timestamp OR (finished_at=:timestamp AND id<:id))"
+        params.update(timestamp=timestamp,id=task_id)
+    rows = db.execute(f"""SELECT {SAFE_FIELDS} FROM {TABLE}
+        WHERE {predicate} ORDER BY finished_at DESC,id DESC LIMIT :limit""", params).fetchall()
+    items=[]
+    for task_id, tool, state, finished_at in rows:
+        if not _valid_event(task_id,tool,state,finished_at):
+            raise ServiceUnavailable("Invalid AGENT terminal metadata")
+        items.append({"event_key":f"{task_id}:{state}", "task_id":task_id,
+                      "tool":tool, "status":state, "finished_at":finished_at})
+    result["items"] = items[:PAGE_SIZE]
+    if len(items)>PAGE_SIZE:
+        last=result["items"][-1]
+        result["next_after"]=f'{scope}|{last["finished_at"]}|{last["task_id"]}'
+    return result
+
+
 def notifications_page(path, protected=(), *, scope="all", after=None, now=None):
     scope, after = parse_notification_parameters([("filter",scope)] +
         ([("after",after)] if after is not None else []))
     observed = due_text(now)
     with _snapshot(path, protected) as (_, db, version):
-        result = {"available":version==DEPENDENCY_VERSION,
-                  "migration_required":version!=DEPENDENCY_VERSION,
-                  "schema_version":version, "filter":scope, "after":after,
-                  "next_after":None, "items":[], "observed_at":observed}
-        if version != DEPENDENCY_VERSION:
-            return result
-        read_graph(db)
-        # A corrupt NULL/noncanonical timestamp must not disappear behind
-        # keyset predicates. Validate terminal metadata across all terminal rows
-        # using only bounded fields, under the shared SQLite progress budget.
-        # This is deliberately not a full verification of private payloads.
-        db.create_function("valid_terminal_metadata",4,_valid_event,deterministic=True)
-        if db.execute(f"""SELECT 1 FROM {TABLE}
-            WHERE ({TERMINAL}) AND valid_terminal_metadata({SAFE_FIELDS})<>1 LIMIT 1""").fetchone():
-            raise ServiceUnavailable("Invalid AGENT terminal metadata")
-        params = {"limit":PAGE_SIZE+1}
-        predicate = TERMINAL
-        if scope!="all":
-            predicate += " AND status=:scope"
-            params["scope"] = scope
-        if after is not None:
-            _, timestamp, task_id = after.split("|")
-            predicate += " AND (finished_at<:timestamp OR (finished_at=:timestamp AND id<:id))"
-            params.update(timestamp=timestamp,id=task_id)
-        rows = db.execute(f"""SELECT {SAFE_FIELDS} FROM {TABLE}
-            WHERE {predicate} ORDER BY finished_at DESC,id DESC LIMIT :limit""", params).fetchall()
-        items=[]
-        for task_id, tool, state, finished_at in rows:
-            if not _valid_event(task_id,tool,state,finished_at):
-                raise ServiceUnavailable("Invalid AGENT terminal metadata")
-            items.append({"event_key":f"{task_id}:{state}", "task_id":task_id,
-                          "tool":tool, "status":state, "finished_at":finished_at})
-        result["items"] = items[:PAGE_SIZE]
-        if len(items)>PAGE_SIZE:
-            last=result["items"][-1]
-            result["next_after"]=f'{scope}|{last["finished_at"]}|{last["task_id"]}'
-        return result
+        return _notification_page_in_snapshot(db, version, scope, after, observed)

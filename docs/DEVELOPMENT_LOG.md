@@ -1092,3 +1092,12 @@ and network-none staging template. Exact independent integration
 verification pending. Code rubric remains 70%; installed/independent
 unknown. No publication, real user-data transfer, paid requests, main
 merge, or VPS modification.
+
+## 26.12.2026 01:10 МСК
+
+[New work after verified #126](CHECKPOINT_2026-12-26_0110.md): CORE
+failure UX and manual restore; explicit pending memory creation with
+fresh-review recovery of uncertain response; real isolated offline
+terminal acknowledgement persisted across subprocesses. No retry,
+delivery, overwrite of any real data, API expansion or deployment.
+Current separate candidate tests pending. Stable #125 unchanged.

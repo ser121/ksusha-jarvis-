@@ -85,6 +85,10 @@
       <div id="avatarChatMount" hidden></div>
       <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
       <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
+      <section id="chatRequestState" class="control-panel chat-request-state" aria-label="Состояние запроса" hidden>
+        <p id="chatRequestStatus" role="status" aria-live="polite"></p>
+        <div class="control-row"><button id="chatRestoreDraft" type="button" hidden disabled>Вернуть текст в поле</button></div>
+      </section>
       <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
       <div id="avatarBackStageRow" class="control-row" hidden><button id="avatarBackStage" type="button">Вернуться к сцене</button></div>
       <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
@@ -173,6 +177,27 @@
         <p class="muted">Декоративная карта категорий, не вычисления нейросети. Узел открывает список по типу и очищает поиск. Папки доступны после согласованной миграции базы v2; вложения доступны внутри редактора записи после согласованной миграции v4.</p>
       </section>
       <label class="search-box"><span>⌕</span><input id="memorySearch" type="search" maxlength="256" placeholder="Найти запись в памяти..." autocomplete="off"></label>
+      <section class="control-panel" aria-labelledby="manualMemorySectionTitle">
+        <h2 id="manualMemorySectionTitle">Новая запись памяти</h2>
+        <p class="muted">Сначала предложение, затем отдельное одобрение владельцем. Ни модель, ни история диалога здесь не используются.</p>
+        <div class="control-row"><button id="manualMemoryOpen" type="button" aria-controls="manualMemoryPanel" aria-expanded="false">Подготовить предложение</button></div>
+        <section id="manualMemoryPanel" aria-labelledby="manualMemoryHeading" hidden>
+          <div class="avatar-stage-head"><h3 id="manualMemoryHeading" tabindex="-1">Ручной черновик записи</h3><button id="manualMemoryClose" type="button" class="folder-close">Закрыть</button></div>
+          <label for="manualMemoryType">Категория</label><select id="manualMemoryType"><option value="">Выбрать категорию</option><option value="fact">Сведения и люди · факт</option><option value="project">Проекты</option><option value="task">Задачи и планы</option><option value="decision">Решения</option><option value="preference">Предпочтения</option><option value="conversation_note">Разговоры · заметка</option><option value="event">События</option></select>
+          <label for="manualMemoryTitleInput">Название (1–160 символов Unicode)</label><textarea id="manualMemoryTitleInput" rows="2" maxlength="320" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="manualMemoryHelp"></textarea>
+          <label for="manualMemoryContentInput">Текст (1–4000 символов Unicode)</label><textarea id="manualMemoryContentInput" rows="5" maxlength="8000" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" aria-describedby="manualMemoryHelp"></textarea>
+          <p id="manualMemoryHelp" class="muted">Название — одна строка, пробелы по краям удаляются. Текст может быть многострочным; браузер может нормализовать переносы. Не вводи пароли или ключи. Поля очищаются при закрытии, смене раздела, сворачивании и выходе.</p>
+          <div class="control-row"><button id="manualMemoryPreview" type="button">Проверить черновик</button><button id="manualMemoryClear" type="button">Очистить</button></div>
+          <p id="manualMemoryStatus" role="status" aria-live="polite"></p>
+          <section id="manualMemoryResult" class="manual-memory-preview" hidden aria-label="Точное предложение памяти">
+            <p id="manualMemoryPreviewType" class="muted"></p><h4 id="manualMemoryPreviewTitle"></h4><pre id="manualMemoryPreviewContent" class="review-content" tabindex="0" aria-label="Полный текст предложения"></pre>
+            <p class="muted">После подтверждения сервер создаст только ожидающее предложение с источником «вручную». Закрытие не отменяет уже переданный запрос; автоматического повтора нет.</p>
+            <div class="control-row"><button id="manualMemoryConfirm" type="button" disabled>Отправить предложение</button></div>
+          </section>
+          <div class="control-row"><button id="manualMemoryReviewLink" type="button">Перейти к отдельной проверке предложений</button></div>
+          <div class="control-row"><button id="manualMemoryUnlock" type="button" disabled hidden>Проверил очередь, разрешить новый черновик</button></div><small class="muted">При неопределённом результате список предложений может быть неполным. Не повторяй прежнюю запись.</small>
+        </section>
+      </section>
       <div class="section-heading"><span>ВЕТВИ ПАМЯТИ</span><span class="muted" id="memoryCount">Не загружено</span></div>
       <div class="memory-branches" id="memoryBranches">
         <button class="branch" data-folder="people"><span class="branch-icon">♙</span><span><b>Сведения и люди</b><small>Факты и личные сведения</small></span><span class="chevron">›</span></button>
@@ -478,6 +503,7 @@
   <script src="./voice-output.js" defer></script>
   <script src="./voice-local-speech.js" defer></script>
   <script src="./memory-edit.js" defer></script>
+  <script src="./memory-manual-draft.js" defer></script>
   <script src="./memory-links.js" defer></script>
   <script src="./memory-attachments.js" defer></script>
   <script src="./avatar-stage.js" defer></script>

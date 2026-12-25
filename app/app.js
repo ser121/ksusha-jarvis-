@@ -973,6 +973,32 @@ const avatarApi=window.K01AvatarStage, avatarCamera=new avatarApi.OrbitCamera();
 const avatarStage=$("#avatarStage"),avatarTouch=$("#avatarTouch"),avatarCube=$("#avatarCube");
 const avatarHomeMount=$("#avatarHomeMount"),avatarChatMount=$("#avatarChatMount");
 let avatarImmersive=false, avatarRoom=false;
+const avatarCanvas=$("#avatarGlbCanvas"),avatarCubePanel=$("#avatarCubePanel");
+let avatarModel="cube",avatarInView=true;
+const avatarRenderer=window.K01AvatarGLB&&window.K01AvatarFixture?
+  new window.K01AvatarGLB.Renderer(avatarCanvas,window.K01AvatarFixture.bytes):null;
+function setAvatarModel(mode,message){
+  avatarModel=mode==="fixture"?"fixture":"cube";avatarStage.dataset.model=avatarModel;
+  avatarCubePanel.hidden=avatarModel==="fixture";avatarCanvas.hidden=avatarModel!=="fixture";
+  $("#avatarGlbMode").setAttribute("aria-pressed",String(avatarModel==="fixture"));
+  $("#avatarCubeMode").setAttribute("aria-pressed",String(avatarModel==="cube"));
+  $("#avatarModelStatus").textContent=message||(avatarModel==="fixture"?"Локальный GLB · нейтральный манекен":"Нейтральный CSS-куб · без WebGL");
+  avatarTouch.setAttribute("aria-label",avatarModel==="fixture"?"Нейтральный GLB-манекен; вращение пальцем и масштабирование двумя пальцами":"Нейтральный тестовый куб; вращение пальцем и масштабирование двумя пальцами");
+  if(avatarModel==="cube")avatarRenderer?.stop();else renderAvatarGLB();
+}
+function renderAvatarGLB(){
+  if(avatarModel!=="fixture"||!avatarVisible()||!avatarInView){avatarRenderer?.stop();return;}
+  if(!avatarRenderer){setAvatarModel("cube","GLB недоступен. Использую экономичный куб.");return;}
+  try{avatarRenderer.draw(avatarCamera.snapshot());}catch(_){setAvatarModel("cube","WebGL недоступен. Использую экономичный куб.");}
+}
+$("#avatarGlbMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("fixture");});
+$("#avatarCubeMode").addEventListener("click",()=>{if(avatarVisible())setAvatarModel("cube");});
+avatarCanvas.addEventListener("webglcontextlost",event=>{event.preventDefault();setAvatarModel("cube","WebGL недоступен. Использую экономичный куб.");});
+if(typeof window.IntersectionObserver==="function"){
+  const observer=new window.IntersectionObserver(entries=>{avatarInView=!!entries[0]?.isIntersecting;renderAvatarGLB();},{threshold:.01});observer.observe(avatarCanvas);
+}
+window.addEventListener("resize",renderAvatarGLB);
+
 const avatarStateLabels={idle:"Ожидание",listening:"Локальная запись",thinking:"Обработка запроса",speaking:"Воспроизведение речи",paused:"Пауза"};
 function avatarVisible(){return gate.active&&!document.hidden&&(currentView==="home"||(currentView==="chat"&&avatarImmersive));}
 function syncAvatarStage(){
@@ -981,14 +1007,17 @@ function syncAvatarStage(){
     pending:chatBusy||!!sttController||!!ttsController});
   avatarStage.dataset.state=mode;$("#avatarStageStatus").textContent=avatarStateLabels[mode];
   $("#avatarStopSpeech").disabled=!(avatarImmersive&&!!speechUrl&&!speechPreview.hidden);
+  if(!avatarVisible()||!avatarInView)avatarRenderer?.stop();
+  else if(avatarModel==="fixture"&&!avatarRenderer?.gpu)renderAvatarGLB();
 }
 function drawAvatarCamera(){
   const {yaw,pitch,zoom}=avatarCamera.snapshot();
   avatarCube.style.transform="scale("+zoom+") rotateX("+pitch+"deg) rotateY("+yaw+"deg)";
+  if(avatarModel==="fixture")renderAvatarGLB();
   $("#avatarCameraStatus").textContent="Поворот "+Math.round(yaw)%360+"° · Масштаб "+Math.round(zoom*100)+"%";
 }
 function resetAvatarStage(){
-  avatarCamera.reset();drawAvatarCamera();avatarRoom=false;avatarStage.dataset.room="neutral";
+  setAvatarModel("cube");avatarCamera.reset();drawAvatarCamera();avatarRoom=false;avatarStage.dataset.room="neutral";
   $("#avatarRoom").setAttribute("aria-pressed","false");
 }
 function closeAvatarMode(){
@@ -1058,6 +1087,7 @@ function setGraphicsMode(mode) {
   Object.entries(graphicsModes).forEach(([key,value])=>$(value.button).setAttribute("aria-pressed",String(key===mode)));
   $("#graphicsStatus").textContent=graphicsModes[mode].label;
   setNeuralMode(mode==="economy"?"simple":"volume");
+  if(mode==="economy")setAvatarModel("cube");
 }
 for(const [mode,config] of Object.entries(graphicsModes))
   $(config.button).addEventListener("click",()=>{if(gate.active&&currentView==="more")setGraphicsMode(mode);});

@@ -152,3 +152,9 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 #reminderPanel label{display:block;color:#b1dfea;font-size:12px}
 #reminderPanel button{min-height:44px}
 #reminderPanel b,#reminderPanel p{overflow-wrap:anywhere}
+
+#avatarGlbCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.avatar-stage[data-model="fixture"] .avatar-touch{height:290px}
+.avatar-stage[data-model="fixture"] button[aria-pressed="true"]{border-color:#85daef;color:#b9f4ff;background:#183c50}
+.app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:clamp(190px,42dvh,360px)}
+@media(max-height:500px){.app[data-avatar-mode="immersive"] .avatar-stage[data-model="fixture"] .avatar-touch{height:160px}}

@@ -251,7 +251,8 @@ K-01 помогает Серджо развивать собственное д�
 - [ ] Полный Khronos validation и offline glTF/GLB intake, без лица.
 - [x] Нейтральная CSS 3D-геометрия, локальная camera orbit/pinch,
   immersive PWA диалог и actual activity state (test prototype).
-- [ ] WebGL2 adapter / validated GLB rendering, полный accessibility/fallback.
+- [x] Узкий WebGL 1 renderer встроенного нейтрального GLB; orbit/pinch, immersive, CSS fallback.
+- [ ] Полный validated GLB/glTF import, rig/animation adapter и accessibility.
 - [x] Утверждены визуальные референсы, [ТЗ модели 173 см](AVATAR_MODEL_SPEC.md).
 - [ ] Финальная rigged модель, skeleton, morph targets, emotions и motion;
   нейтральный технический тестовый аватар до готовности.

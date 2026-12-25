@@ -696,3 +696,23 @@ rehearse_release fixture всё ещё писала manifest format 1 вмест
 rollback блокировались раньше нужной проверки. Исправлен fixture
 на format 2, отдельный legacy format 1 test сохранён. Затем
 повторный полный тест (результат CI по точному SHA).
+
+Фактическая проверка exact SHA 3098bc68aff5c09855446be2e4df6c57c30607db:
+[PR #48](https://github.com/ser121/ksusha-jarvis-/pull/48),
+[CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51756476000)
+и [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51756475938)
+success, 251 Python + 82 JS = 333 теста; v1/v2 staging/recreate,
+worker idle, memory+AGENT backup/restore, archive verifier passed.
+Рабочий VPS и main не изменены.
+
+## AVATAR — нейтральный встроенный GLB
+
+Добавлены воспроизводимый fixture, bounded WebGL decoder/renderer,
+выбор режима, lifecycle, context-loss fallback и regression tests.
+Реальный GLB 11 392 bytes/880 triangles, один draw call; не внешний
+вид Ксюши, не rigged model. Локальный Chromium 131 software WebGL
+в трёх размерах, orbit/zoom, real CDP touch drag/pinch, immersive,
+fallback, отсутствие постоянного render loop и дополнительных запросов.
+Не проверено на физическом iPhone, батарея и реальная модель.
+Release smoke расширен до 17 точных static assets, Docker для этого
+коммита ещё предстоит проверить.

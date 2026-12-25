@@ -249,3 +249,25 @@ Mock camera/state/DOM tests покрывают wrap/clamp, pinch, cancellation,
 room toggle, no network/auto mic, immersive exit/hidden/logout и
 actual playing event. Полный renderer, rig, мимика и русский viseme
 timing остаются дальнейшей работой.
+
+## A2b — первый локальный GLB renderer (нейтральный манекен)
+
+Детерминированный синтетический GLB 2.0: 1,73 м, 11 392 байта,
+880 треугольников, один mesh/primitive, без изображения, рига и
+внешних зависимостей. Генератор `python -m avatar.fixture` воспроизводит
+локальный JS asset. Узкий WebGL 1 renderer принимает только ожидаемую
+структуру; ограничивает размер, проверяет offsets/index/finite geometry,
+отвергает расширения, внешние URI, анимации и morph targets.
+Это **не** универсальный импорт и не утверждённая внешность.
+
+По умолчанию остаётся CSS fallback; явный выбор «3D-манекен» включает
+одну сцену с orbit/pinch, zoom и immersive диалогом. При hidden,
+выходе из view или context loss GPU освобождается; экономичный режим
+остаётся доступен, DPR ≤1,5, framebuffer ≤720 px, отрисовка по
+событиям без непрерывного frame loop. Никаких внешних запросов.
+
+Фактически проверено в Chromium 131 software WebGL при 390×844,
+320×568, 844×390, включая CDP touch drag/pinch, immersive, потерю
+контекста и fallback. Это не Safari/iPhone, не измерение батареи.
+Полный Khronos validation, rig, мимика, анимация, viseme timing и
+приватная финальная модель остаются открытыми задачами.

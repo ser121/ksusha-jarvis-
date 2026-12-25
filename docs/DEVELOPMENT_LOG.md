@@ -356,3 +356,19 @@ auto-send. Abort/stale guards на смену записи, раздела, ск
 настоящего микрофона, провайдера и платежей нет, iPhone не проверен.
 TTS интерфейс следующий. Локально 197/197 Python и 28/28 JS (7 новых);
 compileall, JS syntax, docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #31](https://github.com/ser121/ksusha-jarvis-/pull/31), commit e698d67:
+[CI #127 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51738208915),
+197 Python +28 JS.
+
+## VOICE — явное PWA TTS
+
+Выбор фактического ответа, полный редактируемый текст, лимит 500
+code points без скрытого усечения; отдельное согласие, проверка
+capability, same-origin no-store redirect:error для STT/TTS.
+MP3 stream reader ограничивает фактические bytes до 2 MiB,
+проверяет MIME/length/signature; Blob URL с ручным воспроизведением,
+без autoplay, отмена/очистка и stale guards. SW v9 static only.
+Mock fixtures без реального аудио/провайдера/платежей; iPhone не проверен.
+Локально: 197/197 Python и 34/34 JS (6 новых); compileall, JS syntax,
+docs links и diff проверены. CI нового SHA отдельно.

@@ -6,6 +6,7 @@ const path = require("node:path");
 const ui = require("../app/ui-state.js");
 const recorder = require("../app/voice-recorder.js");
 const pcm = require("../app/voice-pcm.js");
+const output = require("../app/voice-output.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
 test("memory folders filter only active real items, including Cyrillic", () => {
@@ -34,11 +35,11 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
-    ["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
+    ["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
     handlers.fetch({request:{method,url},respondWith:()=>{intercepted=true;}});
@@ -48,7 +49,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8"]);
 });
 
 class Element {
@@ -62,12 +63,12 @@ class Element {
   removeAttribute(name){delete this[name];}
   pause(){}
 }
-function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null}={}){
+function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null,tts=false,answer="Старый приватный ответ"}={}){
   const elements = new Map([...source("index.html").matchAll(/id="([^"]+)"/g)].map(m=>["#"+m[1],new Element()]));
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
   const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
-  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], timers=new Map();
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], revoked=[], timers=new Map();
   let timerId=0;
   const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
   const fakeClearTimeout=id=>timers.delete(id);
@@ -80,9 +81,12 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     requests.push({url,options});
     if (url==="/auth/session") return response({status:"authenticated"});
     if (url==="/health") return response({status:"healthy",ai_configured:false});
-    if (url==="/voice/capabilities") return response(stt?{transcription:true,synthesis:false,
-      transcription_external:true,locale:"ru-RU",transcription_audio_type:"audio/wav",
-      transcription_sample_rate:16000,transcription_max_audio_bytes:960044}:{transcription:false,synthesis:false});
+    if (url==="/voice/capabilities") return response({transcription:stt,synthesis:tts,locale:"ru-RU",
+      transcription_external:stt,transcription_audio_type:"audio/wav",transcription_sample_rate:16000,
+      transcription_max_audio_bytes:960044,synthesis_external:tts,synthesis_audio_type:"audio/mpeg",max_synthesis_chars:500});
+    if (url==="/voice/synthesize") return new Promise((resolve,reject)=>{
+      syntheses.push({url,options,resolve,reject});
+    });
     if (url==="/voice/transcribe") return new Promise((resolve,reject)=>{
       transcriptions.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
     });
@@ -103,7 +107,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
       if(options.method==="POST"){queued=true;return response({id:"task",status:"queued"});}
       return response(queued?[{id:"task",tool:"clock.now",status:"queued",result:null}]:[]);
     }
-    if (url==="/chat") return new Promise(resolve=>{pendingChat=()=>resolve(response({answer:"Старый приватный ответ"}));});
+    if (url==="/chat") return new Promise(resolve=>{pendingChat=()=>resolve(response({answer}));});
     throw new Error("unexpected "+url);
   };
   class FakeRecorder {
@@ -111,11 +115,11 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,isSecureContext:true,URL,
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
-  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,
+  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,revoked,
     flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
     resolveChat:()=>pendingChat()};
 }
@@ -441,4 +445,63 @@ test("STT cancellation during local decode cannot send or expose a draft",async(
   await finish(); await pending;
   assert.equal(f.transcriptions.length,0);
   assert.equal(f.elements.get("#voiceDraftPanel").hidden,true);
+});
+
+
+async function answerForSpeech(f){
+  await f.windowEvents.load(); await tick(); f.nav[1].handlers.click();
+  f.elements.get("#messageInput").value="Синтетический запрос";
+  const send=f.elements.get("#chatForm").handlers.submit({preventDefault(){}});
+  await tick(); f.resolveChat(); await send;
+  return f.elements.get("#messages").children.at(-1).children.at(-1);
+}
+const speechResponse=()=>new Response(new Uint8Array([73,68,51,0,0,0,0,0,0,0,1,2]),
+  {headers:{"content-type":"audio/mpeg"}});
+test("TTS selects actual answer then explicit consent, manual playback only, cleanup revokes URL",async()=>{
+  const f=browserFixture({tts:true});
+  const select=await answerForSpeech(f);
+  assert.equal(f.syntheses.length,0); assert.equal(f.elements.get("#speechPanel").hidden,true);
+  select.handlers.click(); assert.equal(f.syntheses.length,0);
+  assert.equal(f.elements.get("#speechText").value,"Старый приватный ответ");
+  f.elements.get("#speechText").value="Выбранный текст"; f.elements.get("#speechText").handlers.input();
+  const pending=f.elements.get("#speechSend").handlers.click(); await tick();
+  assert.equal(f.syntheses.length,1); const r=f.syntheses[0].options;
+  assert.deepEqual(JSON.parse(r.body),{text:"Выбранный текст",confirm_external:true});
+  assert.equal(r.cache,"no-store"); assert.equal(r.redirect,"error");
+  await f.elements.get("#speechSend").handlers.click(); assert.equal(f.syntheses.length,1);
+  f.syntheses[0].resolve(speechResponse()); await pending;
+  const preview=f.elements.get("#speechPreview");
+  assert.equal(preview.hidden,false); assert.match(preview.src,/^blob:/);
+  assert.match(f.elements.get("#speechStatus").textContent,/нажми Play/);
+  const url=preview.src; f.elements.get("#speechClose").handlers.click();
+  assert.equal(preview.src,undefined); assert.equal(preview.hidden,true); assert.ok(f.revoked.includes(url));
+  assert.equal(f.elements.get("#speechText").value,"");
+});
+test("TTS disabled/overlength/invalid Unicode refuses requests without truncation",async()=>{
+  const long="я".repeat(501);
+  const f=browserFixture({tts:true,answer:long}), select=await answerForSpeech(f);
+  select.handlers.click(); assert.equal(f.elements.get("#speechText").value,long);
+  assert.equal(f.elements.get("#speechSend").disabled,true);
+  await f.elements.get("#speechSend").handlers.click(); assert.equal(f.syntheses.length,0);
+  f.elements.get("#speechText").value="\ud800"; f.elements.get("#speechText").handlers.input();
+  await f.elements.get("#speechSend").handlers.click(); assert.equal(f.syntheses.length,0);
+  const disabled=browserFixture({tts:false}); (await answerForSpeech(disabled)).handlers.click();
+  await disabled.elements.get("#speechSend").handlers.click(); assert.equal(disabled.syntheses.length,0);
+});
+test("TTS stale response after edit or logout is ignored; fresh error is not retried",async()=>{
+  const f=browserFixture({tts:true}); (await answerForSpeech(f)).handlers.click();
+  const p1=f.elements.get("#speechSend").handlers.click(); await tick();
+  f.elements.get("#speechText").value="Другой текст"; f.elements.get("#speechText").handlers.input();
+  assert.equal(f.syntheses[0].options.signal.aborted,true);
+  f.syntheses[0].resolve(new Response(null,{status:401})); await p1;
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+  const p2=f.elements.get("#speechSend").handlers.click(); await tick();
+  f.syntheses[1].resolve(new Response("html",{headers:{"Content-Type":"text/html"}})); await p2;
+  assert.equal(f.syntheses.length,2); assert.match(f.elements.get("#speechStatus").textContent,/Автоматического повтора нет/);
+  const p3=f.elements.get("#speechSend").handlers.click(); await tick();
+  await f.elements.get("#logoutButton").handlers.click();
+  assert.equal(f.syntheses[2].options.signal.aborted,true);
+  f.syntheses[2].resolve(speechResponse()); await p3;
+  assert.equal(f.elements.get("#speechPreview").hidden,true);
+  assert.equal(f.elements.get("#speechText").value,"");
 });

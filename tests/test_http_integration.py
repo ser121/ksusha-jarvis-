@@ -296,7 +296,7 @@ class RealHttpTests(unittest.TestCase):
         self.assertEqual(status,200)
         for marker in (b"voiceStart",b"agentTaskList",b"memoryRefresh",b"reviewOpen",b"reviewItems",b"ui-state.js"):
             self.assertIn(marker,html)
-        for name in ("app.js","ui-state.js","voice-recorder.js","voice-pcm.js","sw.js","styles.css"):
+        for name in ("app.js","ui-state.js","voice-recorder.js","voice-pcm.js","voice-output.js","sw.js","styles.css"):
             status,_,content = request(self.port,"/app/"+name,auth=False)
             self.assertEqual(status,200)
             self.assertGreater(len(content),0)

@@ -57,6 +57,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .review-item small{color:var(--muted);font-size:11px}
 .review-content{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:12px;line-height:1.55;padding:9px;border:1px solid #2b435c;border-radius:8px;max-height:300px;overflow:auto}
 .review-confirm{color:#f1ce92;font-size:12px}
-#voiceDraftPanel label{display:block;color:var(--text);font-size:12px;margin:6px 0}
-#voiceDraft{display:block;width:100%;min-height:84px;resize:vertical;padding:10px;border:1px solid #385c77;border-radius:9px;background:#132338;color:var(--text);font-size:16px}
-#voiceDraft:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
+#voiceDraftPanel label,#speechPanel label{display:block;color:var(--text);font-size:12px;margin:6px 0}
+#voiceDraft,#speechText{display:block;width:100%;min-height:84px;resize:vertical;padding:10px;border:1px solid #385c77;border-radius:9px;background:#132338;color:var(--text);font-size:16px}
+#voiceDraft:focus-visible,#speechText:focus-visible{outline:2px solid #8be5f5;outline-offset:2px}
+
+.message .speech-select{margin-top:8px;min-height:44px;padding:8px 11px;background:#172b3e;color:#bcecff;border:1px solid #385c77;border-radius:9px;font-size:12px}

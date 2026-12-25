@@ -39,6 +39,7 @@ from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHA
 from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
 from .providers import create_chat_provider, ProviderError, YANDEX_PROVIDER_MODES, is_literal_loopback
 from .sessions import open_session_store
+from .chat_capacity import CHAT_CAPACITY, ChatCapacityUnavailable
 
 from .config import (
     AGENT_DB_PATH,
@@ -480,8 +481,27 @@ async def read_chat_request(request: Request) -> ChatRequest:
 
 @app.post("/chat", dependencies=[Depends(require_api_token)])
 async def chat_http(request: Request):
-    data = await read_chat_request(request)
-    return await run_in_threadpool(chat,data)
+    # Auth dependency ran first. Reserve before reading even one body byte.
+    try:
+        lease = CHAT_CAPACITY.try_acquire()
+    except ChatCapacityUnavailable:
+        raise HTTPException(status_code=503, detail="Chat unavailable",
+                            headers={"Cache-Control": "no-store"}) from None
+    if lease is None:
+        raise HTTPException(status_code=429, detail="Chat temporarily busy",
+                            headers={"Cache-Control": "no-store"})
+    try:
+        data = await read_chat_request(request)
+        try:
+            future = lease.submit(chat, data)
+        except RuntimeError:
+            raise HTTPException(status_code=503, detail="Chat unavailable",
+                                headers={"Cache-Control": "no-store"}) from None
+        # The concurrent future retains the slot through actual synchronous
+        # work. A disconnected/cancelled await doesn't release a running call.
+        return await asyncio.wrap_future(future)
+    finally:
+        lease.close()
 
 
 def chat(request: ChatRequest):

@@ -33,7 +33,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],
@@ -47,7 +47,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5"]);
 });
 
 class Element {
@@ -242,4 +242,19 @@ test("fallback excludes expired and invalid dates; forbidden search displays no 
   typeSearch(f,"fixture "); f.flushTimers(); await tick();
   f.searches[1].resolve({detail:"forbidden"},403); await tick(); await tick();
   assert.match(searchStatus(f),/Нет доступа/); assert.equal(resultRows(f).length,0);
+});
+
+test("ranked PWA distinguishes response omission from corpus truncation and old format", async()=>{
+  const f=browserFixture(); await openMemory(f);
+  typeSearch(f,"fixture"); f.flushTimers(); await tick();
+  f.searches[0].resolve(ranked("result",{items:[],truncated:true,corpus_truncated:false,response_truncated:true}));
+  await tick(); await tick();
+  assert.match(searchStatus(f),/Объём ответа ограничен/);
+  assert.doesNotMatch(searchStatus(f),/Корпус поиска ограничен/);
+  assert.match(resultRows(f)[0].textContent,/ограничения ответа/);
+  typeSearch(f,"old"); f.flushTimers(); await tick();
+  f.searches[1].resolve(ranked("old server"));
+  await tick(); await tick();
+  assert.match(searchStatus(f),/Корпус поиска ограничен/);
+  assert.doesNotMatch(searchStatus(f),/Объём ответа ограничен/);
 });

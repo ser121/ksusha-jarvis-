@@ -10,7 +10,8 @@ from fastapi import HTTPException
 
 from backend import main
 from memory.sqlite_store import MemoryStore
-from memory.recovery import export_bundle, verify_bundle
+from memory.recovery import export_bundle, verify_bundle, restore_bundle
+from memory.ranked_search import MAX_RANKED_RESPONSE_BYTES, ranked_json_bytes
 
 
 class RankedMemoryTests(unittest.TestCase):
@@ -82,6 +83,63 @@ class RankedMemoryTests(unittest.TestCase):
         self.assertEqual(result["indexed_count"],2)
         self.assertTrue(result["truncated"])
         self.assertEqual(len(result["items"]),2)
+
+    def test_full_row_sql_budget_omits_large_metadata_and_keeps_rank(self):
+        big = self.store.add_item("sergio", "fact", "Проект", "fixture",
+                                  metadata={"large": "x" * (MAX_RANKED_RESPONSE_BYTES + 100)})
+        first = self.store.add_item("sergio", "fact", "Проект заметка", "fixture")
+        second = self.store.add_item("sergio", "fact", "Заметка", "проект")
+        with patch("memory.sqlite_store.MAX_RANKED_RESPONSE_BYTES", MAX_RANKED_RESPONSE_BYTES * 4):
+            unrestricted = self.store.ranked_search_items("sergio", "проект")
+        with patch.object(self.store, "_item_from_row", wraps=self.store._item_from_row) as decode:
+            result = self.store.ranked_search_items("sergio", "проект")
+            self.assertNotIn(big, [call.args[0]["id"] for call in decode.call_args_list])
+        self.assertEqual(result["items"], [x for x in unrestricted["items"] if x["id"] != big])
+        self.assertEqual({x["id"] for x in result["items"]},{first, second})
+        self.assertEqual(result["indexed_count"],3)
+        self.assertFalse(result["corpus_truncated"])
+        self.assertTrue(result["response_truncated"])
+        self.assertTrue(result["truncated"])
+        self.assertLessEqual(len(ranked_json_bytes(result)),MAX_RANKED_RESPONSE_BYTES)
+        # Snapshot restores the original large record, not a pruned copy.
+        bundle, restored = self.root/"bundle", self.root/"restored"
+        export_bundle(self.store.db_path,bundle,None)
+        restore_bundle(bundle,restored)
+        restored_store=MemoryStore(restored/"memory.sqlite3")
+        self.assertEqual(restored_store.ranked_search_items("sergio","проект"),result)
+        self.assertTrue(any(x["id"]==big and len(x["metadata"]["large"])>MAX_RANKED_RESPONSE_BYTES
+                            for x in restored_store.list_items("sergio")))
+
+    def test_aggregate_wire_budget_preserves_complete_unicode_json_objects(self):
+        for i in range(8):
+            self.store.add_item("sergio","fact",f"Проект {i}","fixture",
+                                metadata={"blob": ("🧪é\"\\\n" * 8000)})
+        with patch("memory.sqlite_store.MAX_RANKED_RESPONSE_BYTES", MAX_RANKED_RESPONSE_BYTES * 8):
+            full = self.store.ranked_search_items("sergio","проект")
+        result=self.store.ranked_search_items("sergio","проект")
+        self.assertTrue(result["response_truncated"])
+        self.assertFalse(result["corpus_truncated"])
+        self.assertGreater(len(result["items"]),0)
+        self.assertLess(len(result["items"]),8)
+        self.assertEqual(result["items"],full["items"][:len(result["items"])])
+        self.assertLessEqual(len(ranked_json_bytes(result)),MAX_RANKED_RESPONSE_BYTES)
+
+    def test_wire_escaping_can_exceed_raw_row_budget_without_partial_result(self):
+        item = self.store.add_item("sergio","fact","Проект "+('"'*300),"fixture")
+        base = self.store.ranked_search_items("sergio","проект")
+        with sqlite3.connect(self.store.db_path) as db:
+            row=db.execute("SELECT * FROM memory_items WHERE id=?",(item,)).fetchone()
+            raw_size=sum(len(value.encode("utf-8")) for value in row if isinstance(value,str))
+        budget=raw_size+50
+        self.assertGreater(len(ranked_json_bytes(base)),budget)
+        with patch("memory.sqlite_store.MAX_RANKED_RESPONSE_BYTES",budget):
+            with patch.object(self.store,"_item_from_row",wraps=self.store._item_from_row) as decode:
+                result=self.store.ranked_search_items("sergio","проект")
+                self.assertEqual(decode.call_count,1)
+        self.assertEqual(result["items"],[])
+        self.assertTrue(result["response_truncated"])
+        self.assertFalse(result["corpus_truncated"])
+        self.assertLessEqual(len(ranked_json_bytes(result)),budget)
 
     def test_no_fts_build_has_deterministic_local_fallback(self):
         item = self.store.add_item("sergio","fact","Проекты Ёлки","fixture")

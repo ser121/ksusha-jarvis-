@@ -5,6 +5,7 @@ Only caller-selected authorized records enter the ephemeral in-memory index.
 from contextlib import closing
 from datetime import datetime, timezone
 import re
+import json
 import sqlite3
 import unicodedata
 
@@ -19,6 +20,12 @@ MAX_TERM_CHARS = 64
 MAX_KEY_CHARS = 500
 MAX_TITLE_CHARS = 1000
 MAX_BODY_CHARS = 12000
+MAX_RANKED_RESPONSE_BYTES = 256 * 1024
+
+
+def ranked_json_bytes(value) -> bytes:
+    """Canonical wire serializer shared by budget accounting and HTTP output."""
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
 
 
 def normalized(value: str) -> str:

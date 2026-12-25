@@ -416,6 +416,38 @@ MemoryStore.ranked_search_items = hold
                         self.assertEqual(len(data["items"]),1)
                 self.assertEqual(request(port,path,method="POST",body={"q":"fixture"})[0],200)
 
+    def test_ranked_wire_response_size_is_bounded_for_get_and_post(self):
+        from memory.ranked_search import MAX_RANKED_RESPONSE_BYTES, ranked_json_bytes
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            memory=MemoryStore(root/"memory.sqlite3")
+            omitted=memory.add_item("sergio","fact","ответ","fixture",
+                                    metadata={"blob":"x"*(MAX_RANKED_RESPONSE_BYTES+100)})
+            for index in range(5):
+                memory.add_item("sergio","fact",f"ответ {index}","fixture",
+                                metadata={"blob":"🧪\"\\\n"*10000})
+            with local_api(env_for(root)) as port:
+                path="/v2/memory/search/ranked"
+                bodies=[]
+                for method, route, body in (("GET",path+"?"+urllib.parse.urlencode({"q":"ответ","limit":100}),None),
+                                              ("POST",path,{"q":"ответ","limit":100})):
+                    req=urllib.request.Request(f"http://127.0.0.1:{port}{route}", method=method,
+                        data=None if body is None else json.dumps(body).encode("utf-8"),
+                        headers={"X-API-Key":TOKEN,"Content-Type":"application/json"})
+                    with OPENER.open(req,timeout=5) as response:
+                        raw=response.read()
+                        self.assertEqual(len(raw),int(response.headers["Content-Length"]))
+                        self.assertLessEqual(len(raw),MAX_RANKED_RESPONSE_BYTES)
+                        self.assertEqual(response.headers.get("Cache-Control"),"no-store")
+                        result=json.loads(raw)
+                        self.assertEqual(raw,ranked_json_bytes(result))
+                        self.assertTrue(result["response_truncated"])
+                        self.assertFalse(result["corpus_truncated"])
+                        self.assertNotIn(omitted,[x["id"] for x in result["items"]])
+                        self.assertGreater(len(result["items"]),0)
+                        bodies.append(raw)
+                self.assertEqual(*bodies)
+
     def test_candidate_packager_refuses_non_runner_environment(self):
         if os.name != "posix":
             self.skipTest("Release shell is for Linux runner")

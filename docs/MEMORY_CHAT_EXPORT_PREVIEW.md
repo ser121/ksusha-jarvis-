@@ -265,3 +265,58 @@ stages and the ordinary-store sentinel are unchanged after comparison; no
 union materialization exists. This is designed for nonroot, network-none,
 read-only candidate containers with writable `/tmp`, and uses no real export,
 provider, production merge, or activation.
+
+## Candidate metadata-only multi-draft provenance ledger
+
+`memory.chat_export_provenance_ledger` is a separate **private metadata artifact**
+prototype, not a SQLite schema or an importer. It addresses the previous union
+manifest's deliberate absence of original-draft group mappings: two independently
+reviewed quiescent isolated v1 stage copies can be represented as separate
+original-draft groups, without creating an invalid mixed v1 copy or fabricating
+one source selection digest.
+
+```sh
+python -m memory.chat_export_provenance_ledger --left /tmp/PRIVATE/source.db \
+  --right /tmp/PRIVATE/target.db --left-sha256 REVIEWED_LEFT_SHA256 \
+  --right-sha256 REVIEWED_RIGHT_SHA256 --confirm-offline-copies --review
+# Only after independent review of artifact_sha256 and explicit private metadata approval:
+python -m memory.chat_export_provenance_ledger --left /tmp/PRIVATE/source.db \
+  --right /tmp/PRIVATE/target.db --left-sha256 REVIEWED_LEFT_SHA256 \
+  --right-sha256 REVIEWED_RIGHT_SHA256 --confirm-offline-copies \
+  --emit-private-ledger --expected-artifact-sha256 REVIEWED_ARTIFACT_SHA256 \
+  --confirm-private-identifiers
+```
+
+Both copies reuse strict reconciliation validation, exact reconstruction of
+each original private draft in process, immutable read-only SQLite checks,
+protected-path and alias/sidecar refusal and pre/post fingerprint checks. They
+must remain quiescent; no locking guarantee against another same-user process.
+The artifact is bounded to 1 MiB and up to 2,000 source records. Canonical
+encoding/sort order is identical under swapping the two inputs. The review
+prints only counts and artifact SHA-256, never per-source identifiers. Explicit
+emit requires the independently reviewed exact artifact SHA-256 and separate
+confirmation of the privately identifying metadata. It prints canonical UTF-8
+JSON bytes to stdout only, with no automatic file destination.
+
+Each original draft group retains original export input SHA-256, selection
+SHA-256, reviewed draft SHA-256, reviewed stage-copy SHA-256 list and exact
+source message/conversation UUID mapping with canonical content/provenance
+hash per record. Same-original-draft identical copies deduplicate exact rows,
+while retaining both reviewed copy hash entries (including repeated equal hash).
+Different original drafts retain separate groups. Shared message UUID or shared
+conversation whose exact record mapping disagrees refuses; no guessed merge or
+branch sequencing. Raw message text, titles, author names, attachments and
+source paths are not emitted. The output's UUIDs/digests are still **private**;
+do not print them in a shared/logged terminal or publish them. Internal record
+hashing does not prove actual export origin or consent.
+
+A future separately approved runtime v2 needs an immutable original-draft
+ledger table keyed by each reviewed draft SHA, copy observations and explicit
+record-to-draft membership, a unique source-message identity constraint and
+conflict/branch/retention policy, transactional migration with verified
+backup/rollback, and reconstruction/validation of each original draft
+independently. The metadata artifact provides a precise contract for those
+relationships, but contains no message text and is insufficient to reconstruct
+or import actual history by itself. This prototype creates no database/table,
+performs no migration/materialization/merge/activation, and has tested synthetic
+inputs only. All such future actions require separate owner approval.

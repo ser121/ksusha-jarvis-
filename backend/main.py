@@ -19,6 +19,7 @@ from starlette.concurrency import run_in_threadpool
 from memory.sqlite_store import MemoryStore, MemoryEditConflict, MAX_EDIT_REVISION, strict_json_loads, MAX_MEMORY_PAGE_BYTES
 from memory.context import select_chat_memory
 from memory.folders import FolderStore, FolderUnavailable, FolderConflict
+from memory.links import LinkStore, LinkUnavailable, LinkConflict
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from agent.tools import MAX_REMINDER_CHARS
@@ -683,6 +684,100 @@ def archive_real_folder(folder_id: str, request: FolderRevisionRequest):
 def assign_real_folder(request: FolderPlacementRequest):
     require_folder_confirmation(request.confirm)
     return folder_operation("assign", request.item_id, request.folder_id, request.expected_revision)
+
+
+# Related-record links exist only after separately approved staging migration.
+MAX_LINK_REQUEST_BYTES = 4096
+
+
+class MemoryLinkCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    item_a: str = Field(min_length=1,max_length=128)
+    item_b: str = Field(min_length=1,max_length=128)
+    confirm: StrictBool
+
+
+class MemoryLinkRevisionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    expected_revision: int = Field(ge=0,le=MAX_EDIT_REVISION)
+    confirm: StrictBool
+
+
+def get_link_store():
+    return LinkStore(get_memory_store().db_path)
+
+
+def link_operation(operation,*args):
+    try:
+        data=getattr(get_link_store(),operation)(MEMORY_PROFILE_ID,*args)
+        payload=ranked_json_bytes(data)
+        if len(payload)>MAX_MEMORY_PAGE_BYTES:
+            raise LinkUnavailable("Links unavailable")
+        return Response(content=payload,media_type="application/json")
+    except LinkUnavailable:
+        raise HTTPException(status_code=503,detail="Link schema unavailable") from None
+    except LinkConflict as error:
+        raise HTTPException(status_code=409,detail=str(error)) from None
+    except KeyError:
+        raise HTTPException(status_code=404,detail="Link or record not found") from None
+    except (ValueError,TypeError,RecursionError):
+        raise HTTPException(status_code=422,detail="Invalid link request") from None
+    except (OSError,sqlite3.DatabaseError):
+        raise HTTPException(status_code=503,detail="Link storage unavailable") from None
+
+
+async def read_link_json(request,model):
+    if request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json":
+        raise HTTPException(status_code=415,detail="Expected application/json")
+    body=bytearray()
+    async for chunk in request.stream():
+        if len(body)+len(chunk)>MAX_LINK_REQUEST_BYTES:
+            raise HTTPException(status_code=413,detail="Link request too large")
+        body.extend(chunk)
+    try:
+        data=model.model_validate(strict_json_loads(bytes(body)))
+    except (ValueError,TypeError,RecursionError):
+        raise HTTPException(status_code=422,detail="Invalid link request") from None
+    if data.confirm is not True:
+        raise HTTPException(status_code=422,detail="Explicit link confirmation required")
+    return data
+
+
+@app.get("/v2/memory/links/capabilities",dependencies=[Depends(require_api_token)])
+def memory_link_capabilities():
+    try:
+        get_link_store()
+    except LinkUnavailable:
+        return {"enabled":False,"migration_required":True}
+    except (OSError,sqlite3.DatabaseError):
+        raise HTTPException(status_code=503,detail="Link storage unavailable") from None
+    return {"enabled":True,"migration_required":False}
+
+
+@app.get("/v2/memory/links",dependencies=[Depends(require_api_token)])
+def list_memory_links(item_id:str,status:str="active",offset:int=0,limit:int=20):
+    return link_operation("list",item_id,status,offset,limit)
+
+
+@app.post("/v2/memory/links",dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":MemoryLinkCreateRequest.model_json_schema()}}}})
+async def create_memory_link(request:Request):
+    data=await read_link_json(request,MemoryLinkCreateRequest)
+    return await run_in_threadpool(link_operation,"create",data.item_a,data.item_b)
+
+
+@app.post("/v2/memory/links/{link_id}/archive",dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":MemoryLinkRevisionRequest.model_json_schema()}}}})
+async def archive_memory_link(link_id:str,request:Request):
+    data=await read_link_json(request,MemoryLinkRevisionRequest)
+    return await run_in_threadpool(link_operation,"set_status",link_id,data.expected_revision,"archived")
+
+
+@app.post("/v2/memory/links/{link_id}/restore",dependencies=[Depends(require_api_token)],
+          openapi_extra={"requestBody":{"required":True,"content":{"application/json":{"schema":MemoryLinkRevisionRequest.model_json_schema()}}}})
+async def restore_memory_link(link_id:str,request:Request):
+    data=await read_link_json(request,MemoryLinkRevisionRequest)
+    return await run_in_threadpool(link_operation,"set_status",link_id,data.expected_revision,"active")
 
 
 MAX_MEMORY_EDIT_REQUEST_BYTES = 64 * 1024

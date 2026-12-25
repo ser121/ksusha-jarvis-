@@ -740,3 +740,24 @@ smoke с category projection до/после recreate; CI/Docker по точно
 Первый полный JS regression обнаружил устаревшее ожидание SW cache v19
 после bump v20: v19 правильно удалялся, тест ещё считал его текущим.
 Обновлён fixture, проверены сохранение v20 и непрехват scoped GET private API.
+
+
+Exact [PR #50](https://github.com/ser121/ksusha-jarvis-/pull/50)
+e1a3056714050ba5b534df789e6331742136553a:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51757934317),
+255 Python +90 JS = 345; 17 assets; Docker нового SHA не подтверждён.
+
+## MEMORY — фактические подтверждённые межзаписные связи v3
+
+Отдельная new-only v2→v3 staging migration (source read-only);
+обычный startup не мигрирует, старые v1/v2 совместимы,
+папочный API сохраняется на v3. Симметричная owner-scoped relation
+с уникальной парой/composite FK, no inference, active/archived,
+CAS archive/restore, 2000 owner limit including archive, bounded
+20 rows/96 KiB, строгий 4 KiB HTTP JSON/confirm и no-store.
+Архив endpoint скрывает, но не удаляет relation; restore требует
+активные записи. Backup verifier v3 checks indexes, uniqueness, FK,
+canonical pair/revision parity, unchanged source; v3+AGENT synthetic
+export/restore. Mutation/backup/HTTP tests прошли локально, CI точного
+SHA отдельно. Записи/versions/placement не меняются. UI/3D links,
+attachments и Docker v3 остаются открытыми задачами.

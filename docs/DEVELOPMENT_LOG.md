@@ -224,3 +224,24 @@ legacy, backup/restore, реальный loopback HTTP. Не изменены с
 
 Локально: 178/178 Python (9 новых тестов) в hash-locked venv, 21/21 JS;
 синтаксис и ссылки документации проверены. CI отдельно.
+
+
+[PR #25](https://github.com/ser121/ksusha-jarvis-/pull/25), commit `fb99674`:
+178 Python + 21 JS локально; обнаружен [CI failure](https://github.com/ser121/ksusha-jarvis-/actions/runs/51730724735).
+
+## CI — диагностика и устранение YAML-сбоя
+
+25.12 в 08:18 МСК обнаружено: поиск только по event pull_request
+не показывал прерванные на этапе парсинга workflow; они зарегистрированы
+как push, jobs отсутствуют. Независимый публичный список CI и страница
+run 51730724735 показывают Invalid workflow file / YAML syntax line 29.
+Причина — команда pip с --only-binary=:all: в некавыченном YAML scalar;
+PyYAML воспроизвёл ScannerError mapping values are not allowed here.
+Сбой начался в #16, где был добавлен lock install; Docker candidate #16
+успешен, потому что его команда уже в block scalar. В исправлении CI
+используется block scalar, хеши и read-only permissions сохранены.
+Добавлен тест синтаксиса всех workflows, строк команд и pinned install.
+Старые неудачные runs не выдаются за зелёные; проверка нового SHA отдельно.
+
+Локально: 179/179 Python (новый regression YAML), 21/21 JS;
+синтаксис workflow и документация проверены. CI нового SHA отдельно.

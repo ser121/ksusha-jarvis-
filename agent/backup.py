@@ -6,7 +6,7 @@ import sqlite3
 
 from agent.dependency_graph import read_graph
 from agent.queue_schema import (schema_version, CONTROL_VERSION, CONTROL_VERSIONS, DEPENDENCY_VERSION, LEGACY_TABLE, CONTROL_TABLE, DEPENDENCY_TASK_TABLE,
-    CONTROL_TOOLS, PRIORITY_MAX, MAX_REVISION)
+    CONTROL_TOOLS, PRIORITY_MAX, MAX_REVISION, PLAN_VERSION, PLAN_TASK_TABLE)
 
 
 STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
@@ -18,14 +18,25 @@ def verify_agent_backup(path: Path | str) -> dict:
     if not file.is_file() or file.is_symlink():
         raise ValueError("AGENT snapshot file does not exist or is not regular")
     try:
+        with file.open("rb") as stream:
+            header=stream.read(100)
+        if len(header)==100 and int.from_bytes(header[60:64],"big")==PLAN_VERSION and header[18:20]!=b"\x01\x01":
+            raise ValueError("AGENT v4 snapshot requires standalone rollback-journal format")
         with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True)) as connection:
             connection.execute("BEGIN")
             if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise ValueError("AGENT SQLite integrity check failed")
-            version = schema_version(connection)
-            table = (DEPENDENCY_TASK_TABLE if version == DEPENDENCY_VERSION
+            version=connection.execute("PRAGMA user_version").fetchone()[0]
+            plans=None
+            if version==PLAN_VERSION:
+                from agent.plan_ledger import verify_plan_ledger
+                plans,dependencies=verify_plan_ledger(connection)
+            else:
+                version=schema_version(connection)
+                dependencies=read_graph(connection)[1] if version==DEPENDENCY_VERSION else None
+            table = (PLAN_TASK_TABLE if version==PLAN_VERSION else DEPENDENCY_TASK_TABLE if version == DEPENDENCY_VERSION
                      else CONTROL_TABLE if version == CONTROL_VERSION else LEGACY_TABLE)
-            if version in CONTROL_VERSIONS:
+            if version in (*CONTROL_VERSIONS,PLAN_VERSION):
                 if connection.execute(f"""SELECT 1 FROM {table}
                     WHERE typeof(priority)<>'integer' OR priority NOT BETWEEN 0 AND ?
                     OR typeof(paused)<>'integer' OR paused NOT IN (0,1)
@@ -46,12 +57,13 @@ def verify_agent_backup(path: Path | str) -> dict:
                     raise ValueError("Invalid AGENT task result format")
                 counts[status] += 1
             controls = None
-            if version in CONTROL_VERSIONS:
+            if version in (*CONTROL_VERSIONS,PLAN_VERSION):
                 priority_counts = {str(r[0]):r[1] for r in connection.execute(
                     f"SELECT priority,count(*) FROM {table} GROUP BY priority")}
                 controls = {"priority_counts": {str(n):priority_counts.get(str(n),0) for n in range(PRIORITY_MAX+1)},
                             "paused_count": connection.execute(f"SELECT count(*) FROM {table} WHERE paused=1").fetchone()[0]}
-            dependencies = read_graph(connection)[1] if version == DEPENDENCY_VERSION else None
     except (sqlite3.DatabaseError, json.JSONDecodeError, TypeError):
         raise ValueError("AGENT queue snapshot is not readable") from None
-    return {"ok": True, "status_counts": counts, "schema_version": version, "controls": controls, "dependencies": dependencies}
+    report={"ok": True, "status_counts": counts, "schema_version": version, "controls": controls, "dependencies": dependencies}
+    if version==PLAN_VERSION: report["plans"]=plans
+    return report

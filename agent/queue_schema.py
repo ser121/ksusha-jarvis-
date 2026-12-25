@@ -2,6 +2,10 @@
 LEGACY_VERSION = 0
 CONTROL_VERSION = 2
 DEPENDENCY_VERSION = 3
+# Offline-only successor; ordinary TaskStore intentionally refuses it.
+PLAN_VERSION = 4
+PLAN_TASK_TABLE = "agent_tasks_v4"
+PLAN_DEPENDENCY_TABLE = "agent_dependencies_v4"
 CONTROL_VERSIONS = (CONTROL_VERSION, DEPENDENCY_VERSION)
 LEGACY_TABLE = "agent_tasks"
 CONTROL_TABLE = "agent_tasks_v2"

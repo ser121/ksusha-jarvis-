@@ -4,12 +4,13 @@ from contextlib import closing
 import os
 from pathlib import Path
 import sqlite3
+import stat
 
 from agent.backup import verify_agent_backup
 from agent.queue_schema import install_controls, install_dependencies, LEGACY_VERSION, CONTROL_VERSION, DEPENDENCY_VERSION, schema_version
 
 
-def _stage_queue(source: Path | str, staging: Path | str, from_version, to_version, install) -> dict:
+def _stage_queue(source: Path | str, staging: Path | str, from_version, to_version, install, validator=schema_version) -> dict:
     source, staging = Path(source), Path(staging)
     if source.is_symlink() or not source.is_file() or source.resolve() == staging.resolve():
         raise ValueError("Use separate regular source and new staging paths")
@@ -30,7 +31,7 @@ def _stage_queue(source: Path | str, staging: Path | str, from_version, to_versi
                 with target:
                     target.execute("BEGIN IMMEDIATE")
                     install(target)
-                    if schema_version(target) != to_version:
+                    if validator(target) != to_version:
                         raise ValueError("AGENT staging version mismatch")
         return verify_agent_backup(staging)
     except BaseException:
@@ -48,14 +49,37 @@ def stage_queue_dependencies(source: Path | str, staging: Path | str) -> dict:
     return _stage_queue(source,staging,CONTROL_VERSION,DEPENDENCY_VERSION,install_dependencies)
 
 
+def stage_plan_ledger(source: Path | str, staging: Path | str) -> dict:
+    from agent.plan_ledger import install_plan_ledger, plan_schema_version, PLAN_VERSION
+    from agent.local_service import canonical_queue, require_separate_store
+    from backend.config import AGENT_DB_PATH, MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH, SESSION_DB_PATH
+    source,_=canonical_queue(source)
+    require_separate_store(source,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    # Exclusive creation is only safe if the destination directory itself
+    # is owner-controlled. Resolve the parent once, before the new file exists.
+    candidate=Path(staging)
+    parent=candidate.parent.resolve(strict=True)
+    info=parent.stat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid!=os.geteuid() or stat.S_IMODE(info.st_mode)&0o022:
+        raise ValueError("AGENT plan staging destination directory is not owner-controlled")
+    staging=parent/candidate.name
+    require_separate_store(staging,source,AGENT_DB_PATH,MEMORY_DB_PATH,MEMORY_LEGACY_JSON_PATH,SESSION_DB_PATH)
+    with source.open("rb") as stream:header=stream.read(100)
+    if len(header)!=100 or header[18:20]!=b"\x01\x01":
+        raise ValueError("Standalone staged AGENT v3 source required")
+    return _stage_queue(source,staging,DEPENDENCY_VERSION,PLAN_VERSION,install_plan_ledger,plan_schema_version)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--staging", type=Path, required=True)
-    parser.add_argument("--dependencies",action="store_true",help="Stage explicitly from v2 to v3")
+    modes=parser.add_mutually_exclusive_group()
+    modes.add_argument("--dependencies",action="store_true",help="Stage explicitly from v2 to v3")
+    modes.add_argument("--plans",action="store_true",help="Stage explicitly from v3 to offline-only v4 plan ledger")
     args = parser.parse_args()
     try:
-        report = (stage_queue_dependencies if args.dependencies else stage_queue_controls)(args.source,args.staging)
+        report = (stage_plan_ledger if args.plans else stage_queue_dependencies if args.dependencies else stage_queue_controls)(args.source,args.staging)
     except (OSError,ValueError,sqlite3.DatabaseError):
         parser.exit(1,"AGENT staging refused; original queue unchanged.\n")
     import json

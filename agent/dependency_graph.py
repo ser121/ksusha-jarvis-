@@ -2,7 +2,8 @@
 from collections import defaultdict, deque
 import uuid
 
-from agent.queue_schema import CONTROL_TOOLS, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE
+from agent.queue_schema import (CONTROL_TOOLS, DEPENDENCY_TASK_TABLE, DEPENDENCY_TABLE,
+                                PLAN_TASK_TABLE, PLAN_DEPENDENCY_TABLE)
 
 MAX_PREDECESSORS = 8
 MAX_EDGES = 1000
@@ -25,12 +26,14 @@ def dependency_state(predecessors):
     return "waiting" if statuses - {"succeeded"} else "ready"
 
 
-def read_graph(connection):
+def read_graph(connection, *, plan_ledger=False):
     """Validate all edges and endpoint states, then check DAG iteratively.
 
     Limit the materialized rows even on a malformed/corrupt database; no
     recursive SQL or unbounded graph traversal. Caller holds its transaction.
     """
+    task_table = PLAN_TASK_TABLE if plan_ledger else DEPENDENCY_TASK_TABLE
+    edge_table = PLAN_DEPENDENCY_TABLE if plan_ledger else DEPENDENCY_TABLE
     rows = connection.execute(f"""
         SELECT CASE WHEN length(CAST(d.task_id AS BLOB))=36 THEN d.task_id END,
                CASE WHEN length(CAST(d.predecessor_id AS BLOB))=36 THEN d.predecessor_id END,
@@ -38,9 +41,9 @@ def read_graph(connection):
                CASE WHEN t.status IN ('queued','running','succeeded','failed','cancelled') THEN t.status END,
                CASE WHEN p.tool IN ('clock.now','memory.search_count') THEN p.tool END,
                CASE WHEN p.status IN ('queued','running','succeeded','failed','cancelled') THEN p.status END
-        FROM {DEPENDENCY_TABLE} d
-        LEFT JOIN {DEPENDENCY_TASK_TABLE} t ON t.id=d.task_id
-        LEFT JOIN {DEPENDENCY_TASK_TABLE} p ON p.id=d.predecessor_id
+        FROM {edge_table} d
+        LEFT JOIN {task_table} t ON t.id=d.task_id
+        LEFT JOIN {task_table} p ON p.id=d.predecessor_id
         ORDER BY d.task_id,d.predecessor_id LIMIT ?
     """, (MAX_EDGES+1,)).fetchall()
     if len(rows) > MAX_EDGES:

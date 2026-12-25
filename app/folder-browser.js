@@ -50,17 +50,17 @@
     return result.revision===p.body.expected_revision+1;
   }
   class FolderBrowser{
-    constructor({get,element,api,active,openEdit,selectedCategory=()=>null}){
-      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;this.selectedCategory=selectedCategory;this.category=null;
+    constructor({get,element,api,active,openEdit,selectedCategory=()=>null,onNavigate=()=>{}}){
+      this.get=get;this.element=element;this.api=api;this.active=active;this.openEdit=openEdit;this.onNavigate=onNavigate;this.selectedCategory=selectedCategory;this.category=null;
       this.opened=false;this.enabled=false;this.generation=0;this.controller=null;this.mutating=false;
       this.trail=[];this.children=null;this.entries=null;this.pending=null;this.rename=null;this.move=null;
       const bind=(id,fn)=>get(id).addEventListener("click",fn);
       bind("realFoldersOpen",()=>void this.open());
       bind("realFoldersFromType",()=>void this.open(this.selectedCategory()));
       bind("realFoldersAll",()=>void this.open(null));
-      bind("realFoldersClose",()=>this.close());
-      bind("realFoldersRefresh",()=>this.refresh());
-      bind("realFoldersBack",()=>{if(this.canBrowse()&&this.trail.length){this.trail.pop();void this.load();}});
+      bind("realFoldersClose",()=>{this.onNavigate();this.close();});
+      bind("realFoldersRefresh",()=>{this.onNavigate();this.refresh();});
+      bind("realFoldersBack",()=>{if(this.canBrowse()&&this.trail.length){this.onNavigate();this.trail.pop();void this.load();}});
       bind("realFolderCreate",()=>this.prepareName("create"));
       bind("realFolderRenamePrepare",()=>this.prepareName("rename"));
       get("realFolderName").addEventListener("input",()=>{if(this.pending?.kind==="create"||this.pending?.kind==="rename")this.clearPending();});
@@ -91,7 +91,7 @@
     async open(category=null){
       if(!this.active()||!validCategory(category)||this.mutating)return;
       if(this.opened&&this.category===category){this.get("realFoldersPanel").scrollIntoView?.({block:"start"});return;}
-      this.close();this.opened=true;this.category=category;
+      this.onNavigate();this.close();this.opened=true;this.category=category;
       this.get("realFoldersScope").textContent=category===null
         ?"Все папки и записи. Изменения требуют подтверждения; закрытие не отменяет отправленный запрос."
         :"Область: "+CATEGORIES[category].title+". Только папки с подходящими активными записями или вложенными путями. Для управления папками открой все папки.";
@@ -135,7 +135,7 @@
     paginate(kind,dir){
       if(!this.ready())return;const p=kind==="folders"?this.children:this.entries;
       const offset=dir<0?(p.offset?Math.max(0,p.offset-LIMIT):null):p.next_offset;
-      if(offset!==null)void this.load(kind==="folders"?offset:this.children.offset,kind==="entries"?offset:this.entries.offset);
+      if(offset!==null){this.onNavigate();void this.load(kind==="folders"?offset:this.children.offset,kind==="entries"?offset:this.entries.offset);}
     }
     canMoveHere(){
       if(this.category!==null||!this.move||!this.ready()||this.move.oldParent===this.parent())return false;
@@ -163,7 +163,7 @@
         const title=this.element("b");title.textContent=row.name;
         const info=this.element("small");info.textContent=(scoped?"Подходящих папок: ":"Папок: ")+row.folder_count+(scoped?" · записей здесь: ":" · записей: ")+row.item_count;
         const actions=this.element("div");actions.className="control-row";
-        actions.append(button("Открыть",()=>{this.trail.push({id:row.id,name:row.name});void this.load();}));
+        actions.append(button("Открыть",()=>{this.onNavigate();this.trail.push({id:row.id,name:row.name});void this.load();}));
         if(!scoped)actions.append(button("Переименовать",()=>{this.move=null;this.rename=row;g("realFolderName").value=row.name;this.render();}),
           button("Переместить",()=>{this.rename=null;g("realFolderName").value="";this.move={kind:"move",id:row.id,revision:row.revision,name:row.name,oldParent:row.parent_id};this.render();}),
           button("Архивировать",()=>this.prepare({kind:"archive",id:row.id,path:"/v2/memory/folders/"+encodeURIComponent(row.id)+"/archive",

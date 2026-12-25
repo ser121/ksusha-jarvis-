@@ -1,10 +1,10 @@
 # MEMORY — подтверждённые межзаписные связи (schema v3)
 
-Это первый backend-инкремент реального графа памяти. Связь создаётся
+Это первый backend/PWA-инкремент реального графа памяти. Связь создаётся
 владельцем между двумя существующими активными записями его профиля,
 а не моделью по предполагаемому сходству. Не выводит «мысли» или
-вычисления нейросети. UI выбора/показа связей и 3D-линии по фактическим
-данным ещё не реализованы; текущие декоративные линии не меняются.
+вычисления нейросети. В PWA доступен явный выбор/просмотр связей и переход к полной записи.
+3D-линии по фактическим данным ещё не реализованы; текущие декоративные линии не меняются.
 
 ## Миграция и совместимость
 
@@ -58,6 +58,24 @@
 - POST /v2/memory/links/{id}/archive — expected_revision, confirm:true.
 - POST /v2/memory/links/{id}/restore — expected_revision, confirm:true.
 
+## PWA: связанные записи
+
+Из полного проверенного editor активной записи открой «Связанные записи».
+Сначала owner-scoped capabilities; v1/v2 показывают честную недоступность
+и не инициируют миграцию. v3 загружает 20-строчную страницу с проверкой
+точного item_id/status, canonical pair, counterpart, UUID, revision parity,
+page boundary и отсутствия повторов. Архив и активные связи раздельны.
+Выбор другой записи из bounded owner active-page (20 / 96 KiB; self исключён)
+с типом и коротким preview. Никакого произвольного ID, автоматической
+инференции или несогласованного широкого fallback. Открытие противоположной
+записи использует существующий exact editor. Для каждой мутации нужен
+отдельный подтверждённый черновик; CAS archive/restore. Результат должен
+совпадать с ожидаемыми pair/id/status/revision; неоднозначный результат
+блокирует повтор до ручного refresh. На смене view/record/scope, при
+закрытии, logout/hidden/pagehide приватный список и черновик очищаются,
+запрос отменяется локально; уже отправленный POST мог быть обработан.
+SW v21 кеширует только статический код, не API, не private data.
+
 ## Проверки
 
 Синтетические v1/v2/v3: source checksum, недоступность links на v1/v2,
@@ -67,5 +85,10 @@ graph cycle, concurrent create и CAS, archived endpoints, quota,
 pagination; private backup/restore вместе с AGENT, corrupt schema/
 FK/revision/index/downgrade rejected. Реальный loopback HTTP:
 auth before body, strict JSON duplicate/extra fields/confirmation/
-byte limit, scoped previews, no-store, archive/restore. Docker v3 и
-UI ещё не подтверждены; никаких реальных пользовательских данных.
+byte limit, scoped previews, no-store, archive/restore. Node UI regressions: exact/bounded scope, отдельное подтверждение, CAS,
+malformed result, stale read/hidden cleanup, no auto retry. Реальный
+Chromium 131 + loopback HTTP на синтетической v3 базе: 390×844, 320×568,
+844×390 (create/archive/restore, навигация, очистка при смене view,
+ровно три явных POST). v1 unavailable проверен в 390×844. Это не Safari
+на физическом iPhone, не Docker v3 и не эксплуатация; никаких реальных
+пользовательских данных.

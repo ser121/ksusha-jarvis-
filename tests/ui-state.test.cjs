@@ -14,6 +14,7 @@ const avatarFixture=require("../app/avatar-fixture.js");
 const neuralMap = require("../app/neural-map.js");
 const neuralVolume = require("../app/neural-volume.js");
 const folderBrowser=require("../app/folder-browser.js");
+const linksUI=require("../app/memory-links.js");
 const reminderUI=require("../app/reminder-ui.js");
 const source = name => fs.readFileSync(path.join(__dirname, "../app", name), "utf8");
 
@@ -43,10 +44,10 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
-  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/links?item_id=record"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
+  for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
     ["GET","https://k01.example/v2/memory/items/1/edit"],["PATCH","https://k01.example/v2/memory/items/1/edit"],["POST","https://k01.example/voice/synthesize"],["POST","https://k01.example/voice/transcribe"],["GET","https://k01.example/voice/capabilities"],["GET","https://k01.example/agent/tasks"],["POST","https://k01.example/app/app.js"],
     ["GET","https://k01.example/app/app.js?private=1"],["GET","https://other.example/app/app.js"]]) {
     let intercepted = false;
@@ -57,7 +58,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/app.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20"]);
 });
 
 class Element {
@@ -76,7 +77,7 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
   for (const extra of [".status-right",".chat-status span","#chatForm button"]) elements.set(extra,new Element());
   const folders = Object.keys(ui.FOLDERS).map(folder=>{const el=new Element();el.dataset.folder=folder;return el;});
   const nav = ["home","chat","memory","work","more"].map(view=>{const el=new Element();el.dataset.view=view;return el;});
-  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], edits=[], revoked=[], timers=new Map();
+  const windowEvents={}, documentEvents={}, requests=[], searches=[], reviews=[], decisions=[], transcriptions=[], syntheses=[], edits=[], links=[], revoked=[], timers=new Map();
   let timerId=0;
   const fakeSetTimeout=fn=>{timers.set(++timerId,fn);return timerId;};
   const fakeClearTimeout=id=>timers.delete(id);
@@ -97,6 +98,9 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     });
     if (url==="/voice/transcribe") return new Promise((resolve,reject)=>{
       transcriptions.push({url,options,resolve:(data,status=200)=>resolve(response(data,status)),reject});
+    });
+    if(url.startsWith("/v2/memory/links"))return new Promise((resolve,reject)=>{
+      links.push({url,options,resolve:(data,status=200)=>resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),reject});
     });
     if (url.startsWith("/v2/memory/items/") && url.endsWith("/edit")) return new Promise((resolve,reject)=>{
       edits.push({url,options,resolve:(data,status=200)=>resolve(new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}})),reject});
@@ -134,11 +138,11 @@ function browserFixture({memoryError=false,extraMemory=[],stt=false,decoder=null
     start(){this.state="recording";}
     stop(){this.state="inactive";this.ondataavailable?.({data:new Blob(["synthetic"],{type:"audio/mp4"})});this.onstop?.();}
   }
-  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01ReminderUI:reminderUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
+  const window={K01UI:ui,K01VoiceRecorder:recorder,K01VoicePCM:pcm,K01VoiceOutput:output,K01MemoryEdit:edit,K01MemoryLinks:linksUI,K01AvatarStage:avatarStage,K01AvatarGLB:avatarGLB,K01AvatarFixture:avatarFixture,K01NeuralMap:neuralMap,K01NeuralVolume:neuralVolume,K01FolderBrowser:folderBrowser,K01ReminderUI:reminderUI,isSecureContext:true,URL:{createObjectURL:blob=>URL.createObjectURL(blob),revokeObjectURL:url=>{revoked.push(url);URL.revokeObjectURL(url);}},
     MediaRecorder:FakeRecorder,OfflineAudioContext:decoder,
     addEventListener:(n,fn)=>windowEvents[n]=fn,scrollTo(){}};
   vm.runInNewContext(source("app.js"), {window,document,navigator:{mediaDevices:{getUserMedia:async()=>({getTracks:()=>[{stop(){}}]})}},fetch,AbortController,URL,Blob,console,setTimeout:fakeSetTimeout,clearTimeout:fakeClearTimeout,encodeURIComponent});
-  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,edits,revoked,
+  return {elements,folders,nav,windowEvents,documentEvents,document,requests,searches,reviews,decisions,transcriptions,syntheses,edits,links,revoked,
     flushTimers:()=>{const pending=[...timers.values()];timers.clear();for(const fn of pending) void fn();},
     resolveChat:()=>pendingChat()};
 }
@@ -789,4 +793,23 @@ test("GLB selection falls back on missing WebGL and preserves existing CSS stage
   assert.match(f.elements.get("#avatarModelStatus").textContent,/WebGL недоступен/);
   assert.equal(f.elements.get("#avatarGlbCanvas").hidden,true);
   assert.equal(f.elements.get("#avatarCubePanel").hidden,false);
+});
+
+
+test("links are explicit to selected editor and scrubbed on background before stale payload",async()=>{
+  const f=browserFixture();await openEdit(f);assert.equal(f.elements.get("#linksOpen").disabled,true);
+  f.edits[0].resolve(editable());await tick();await tick();
+  assert.equal(f.links.length,0);assert.equal(f.elements.get("#linksOpen").disabled,false);
+  f.elements.get("#linksOpen").handlers.click();await tick();
+  f.links[0].resolve({enabled:true,migration_required:false});await tick();await tick();
+  assert.equal(f.links[1].url,"/v2/memory/links?item_id=1&status=active&offset=0&limit=20");
+  f.document.hidden=true;f.documentEvents.visibilitychange();
+  assert.equal(f.links[1].options.signal.aborted,true);
+  f.links[1].resolve({detail:"expired"},401);await tick();await tick();
+  assert.equal(f.elements.get("#linksPanel").hidden,true);
+  assert.equal(f.elements.get("#linksSource").textContent,"");
+  assert.equal(f.elements.get("#linksList").children.length,0);
+  assert.equal(f.elements.get("#linksConfirmText").textContent,"");
+  assert.equal(f.elements.get("#mainApp").hidden,false);
+  f.elements.get("#linksConfirm").handlers.click();assert.equal(f.links.length,2);
 });

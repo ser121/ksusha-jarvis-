@@ -563,7 +563,7 @@ function clearEditConfirmation() {
   editConfirmPanel.hidden=true;editConfirm.disabled=true;editConfirmText.textContent="";
 }
 function closeMemoryEdit(refresh=false) {
-  const prior=editSelection;editSelection=null;prior?.controller?.abort();
+  const prior=editSelection;editSelection=null;prior?.controller?.abort();memoryLinks.close();$("#linksOpen").disabled=true;
   editPanel.hidden=true;editFields.hidden=true;editName.value="";editContent.value="";
   editName.disabled=true;editContent.disabled=true;editPrepare.disabled=true;editReload.disabled=true;
   editStatus.textContent="";clearEditConfirmation();
@@ -576,7 +576,7 @@ function editControls() {
   const s=editSelection;
   editName.disabled=editContent.disabled=!(s?.record&&!s.busy&&!s.blocked);
   editPrepare.disabled=editName.disabled;
-  editReload.disabled=!s||s.busy;
+  editReload.disabled=!s||s.busy;$("#linksOpen").disabled=!(s?.record&&!s.busy&&!s.blocked);
 }
 async function requestEdit(selection,method,body) {
   const controller=selection.controller=new AbortController();
@@ -625,7 +625,7 @@ async function saveMemoryEdit() {
   const prepared=s.prepared;
   try{if(editApi.draft(s.record,editName.value,editContent.value).body!==prepared.body){clearEditConfirmation();return;}}
   catch(_){clearEditConfirmation();return;}
-  clearEditConfirmation();clearNeuralSaved();renderNeuralMap();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
+  clearEditConfirmation();memoryLinks.close();clearNeuralSaved();renderNeuralMap();s.busy=true;s.saving=true;editControls();editStatus.textContent="Сохраняю выбранную версию…";
   try{
     const data=await requestEdit(s,"PATCH",prepared.body);
     if(!editCurrent(s))return;
@@ -1094,10 +1094,16 @@ for(const [mode,config] of Object.entries(graphicsModes))
   $(config.button).addEventListener("click",()=>{if(gate.active&&currentView==="more")setGraphicsMode(mode);});
 setGraphicsMode("economy");
 
+const memoryLinks=new window.K01MemoryLinks.LinksPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,
+  active:s=>editCurrent(s)&&!!s.record&&!s.busy&&!s.blocked,
+  openEdit:id=>void openMemoryEdit(id)
+});
+$("#linksOpen").addEventListener("click",()=>{if(editSelection&&!editSelection.busy&&!editSelection.blocked)void memoryLinks.open(editSelection);});
 const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
-  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder
+  openEdit:id=>void openMemoryEdit(id),selectedCategory:()=>activeFolder,onNavigate:()=>memoryLinks.close()
 });
 const reminders=new window.K01ReminderUI.ReminderPanel({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,

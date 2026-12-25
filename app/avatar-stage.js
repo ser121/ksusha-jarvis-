@@ -3,16 +3,16 @@
   "use strict";
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   class OrbitCamera {
-    constructor(){this.reset();}
+    constructor({pitchLimit=45,minZoom=.8,maxZoom=1.8}={}){this.pitchLimit=pitchLimit;this.minZoom=minZoom;this.maxZoom=maxZoom;this.reset();}
     reset(){this.yaw=0;this.pitch=0;this.zoom=1;this.pointers=new Map();}
     clearPointers(){this.pointers.clear();}
     snapshot(){return {yaw:this.yaw,pitch:this.pitch,zoom:this.zoom};}
     rotate(yaw,pitch=0){
       if(!Number.isFinite(yaw)||!Number.isFinite(pitch))return;
-      this.yaw=((this.yaw+yaw)%360+360)%360;this.pitch=clamp(this.pitch+pitch,-45,45);
+      this.yaw=((this.yaw+yaw)%360+360)%360;this.pitch=clamp(this.pitch+pitch,-this.pitchLimit,this.pitchLimit);
     }
     scale(ratio){
-      if(Number.isFinite(ratio)&&ratio>0)this.zoom=clamp(this.zoom*ratio,0.8,1.8);
+      if(Number.isFinite(ratio)&&ratio>0)this.zoom=clamp(this.zoom*ratio,this.minZoom,this.maxZoom);
     }
     down(id,x,y){
       if(!Number.isFinite(x)||!Number.isFinite(y)||this.pointers.has(id)||this.pointers.size>=2)return false;

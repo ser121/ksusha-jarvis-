@@ -528,3 +528,31 @@ Actual Chromium 131: 390×844, 320×568, 844×390, 14 synthetic records,
 rotation/zoom/no overlap/actual ranked highlight/category navigation/cleanup.
 Локально: 218 Python +57 JS (7 новых), CI отдельно. Скриншоты
 синтетической памяти; не реальный iPhone, не VPS.
+
+[PR #40](https://github.com/ser121/ksusha-jarvis-/pull/40), commit d04bfa7:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51750399953),
+218 Python +57 JS.
+
+## NEURAL — первый объёмный WebGL режим
+
+Владелец утвердил существующую карту как экономичный fallback.
+Локальная процедурная полупрозрачная 3D сетка полушарий, мозжечка
+и ствола; 6 скоплений из owner snapshot, максимум 24 points/area,
+рост радиуса по числу записей, декоративные импульсы по сегментам;
+нет новых API, внешних assets, текстов/ID в графике. Перспективная
+камера, yaw 360/pitch ±85/pinch, выбор скопления/доступной кнопки,
+плавное приближение и фактический список ниже. Статика при reduced
+motion; 720px framebuffer cap, DPR≤1.5, 45ms frame throttle,
+stop при скрытии/выходе/смене режима/offscreen, очистка GPU.
+WebGL context loss/unavailable → прежняя карта. SW v14.
+Стилизованная модель, не медицинская анатомия/вычисления нейросети;
+папки/файлы и явные связи требуют отдельной схемы.
+
+Actual Chromium 131 software WebGL: 390×844, 320×568, 844×390,
+56 synthetic records, действительный pointer touch drag/pinch в
+390px, покадровый cap 60 draw calls за 600ms (5 draw calls/frame),
+category navigation, context-loss fallback, остановка/очистка,
+zero extra orbit API requests, reduced motion: 0 continuous draws. Desktop WebKit загрузился, но запуск
+блокирован отсутствующими libgtk-4 и libgraphene; физический Safari,
+FPS/батарея/нагрев на iPhone не проверены. Скриншоты синтетические.
+Локально: 218 Python +64 JS (7 новых); syntax/docs/diff. Новый CI — отдельно по точному SHA.

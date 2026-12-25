@@ -489,10 +489,10 @@ async function loadMemory() {
     state("#memoryState", "Недоступна", "warn"); $("#memoryDetail").textContent = "Проверь сервер";
   }
 }
-function openMemoryCategory(key){
+function openMemoryCategory(key,scroll=true){
   if(!gate.active||currentView!=="memory"||document.hidden||!Object.prototype.hasOwnProperty.call(FOLDERS,key))return;
   closeMemoryEdit(true); cancelMemorySearch(); search.value="";activeFolder=key;renderMemory();
-  panel.scrollIntoView({block:"start",behavior:"auto"});
+  if(scroll)panel.scrollIntoView({block:"start",behavior:"auto"});
 }
 document.querySelectorAll(".branch").forEach(button => button.addEventListener("click",()=>openMemoryCategory(button.dataset.folder)));
 $("#folderBack").addEventListener("click", () => { closeMemoryEdit(true); cancelMemorySearch(); activeFolder = null; search.value = ""; renderMemory(); });
@@ -785,10 +785,70 @@ $("#agentRun").addEventListener("click", () => void agentAction("/agent/tasks/ru
 $("#agentRefresh").addEventListener("click", () => void loadTasks());
 
 const neuralApi=window.K01NeuralMap, neuralCamera=new window.K01AvatarStage.OrbitCamera();
-const neuralSurface=$("#neuralSurface");
-let neuralSavedId=null;
+const neuralSurface=$("#neuralSurface"),volumePanel=$("#neuralVolumePanel"),volumeCanvas=$("#neuralVolume");
+const volumeApi=window.K01NeuralVolume,volumeCamera=new window.K01AvatarStage.OrbitCamera({pitchLimit:85,minZoom:.65,maxZoom:2.4});
+let neuralSavedId=null,neuralMode="simple",volumeInView=true,volumeMap=null,volumeTap=null;
+const reducedMotion=window.matchMedia?.("(prefers-reduced-motion: reduce)");
+const volumeRenderer=volumeApi?new volumeApi.Renderer(volumeCanvas,{
+  raf:window.requestAnimationFrame?.bind(window),caf:window.cancelAnimationFrame?.bind(window),
+  reduced:()=>!!reducedMotion?.matches,
+  onFailure:()=>setNeuralMode("simple","WebGL недоступен. Использую экономичную карту.")
+}):null;
+function resetVolumeCamera(){volumeCamera.reset();volumeCamera.rotate(-38,20);}
+resetVolumeCamera();
+function volumeVisible(){return neuralVisible()&&neuralMode==="volume"&&volumeInView;}
+function syncVolume(){
+  if(!volumeVisible()||!volumeMap){volumeRenderer?.stop();return;}
+  if(!volumeRenderer){setNeuralMode("simple","WebGL недоступен. Использую экономичную карту.");return;}
+  if(!volumeRenderer.active)volumeRenderer.orbit(volumeCamera.snapshot());
+  try{volumeRenderer.set(volumeMap,{animate:true});}catch(_){volumeRenderer.fail();}
+}
+function setNeuralMode(mode,message){
+  neuralMode=mode==="volume"?"volume":"simple";
+  neuralSurface.hidden=neuralMode==="volume";volumePanel.hidden=neuralMode!=="volume";
+  $("#neuralModeBadge").textContent=neuralMode==="volume"?"3D":"2D";
+  $("#neuralVolumeMode").setAttribute("aria-pressed",String(neuralMode==="volume"));
+  $("#neuralSimpleMode").setAttribute("aria-pressed",String(neuralMode==="simple"));
+  $("#neuralModeStatus").textContent=message||(neuralMode==="volume"?"Объёмный режим · локальный WebGL":"Экономичная карта · без WebGL");
+  if(neuralMode==="simple"){volumeRenderer?.stop();volumeCamera.clearPointers();volumeTap=null;}
+  else syncVolume();
+  drawNeuralCamera();
+}
+$("#neuralVolumeMode").addEventListener("click",()=>{if(neuralVisible())setNeuralMode("volume");});
+$("#neuralSimpleMode").addEventListener("click",()=>{if(neuralVisible())setNeuralMode("simple");});
+volumeCanvas.addEventListener("webglcontextlost",event=>{event.preventDefault();volumeRenderer?.fail();});
+if(typeof window.IntersectionObserver==="function"){
+  const observer=new window.IntersectionObserver(entries=>{
+    volumeInView=!!entries[0]?.isIntersecting;syncVolume();
+  },{threshold:0.01});
+  observer.observe(volumeCanvas);
+}
+window.addEventListener("resize",()=>{if(volumeVisible())syncVolume();});
+reducedMotion?.addEventListener?.("change",()=>{if(volumeVisible())syncVolume();});
+function selectVolumeCluster(key){
+  if(neuralVisible()&&neuralMode==="volume"&&memoryLoadStatus==="loaded")openMemoryCategory(key,false);
+}
+volumeCanvas.addEventListener("pointerdown",e=>{
+  if(!volumeVisible()||!volumeCamera.down(e.pointerId,e.clientX,e.clientY))return;
+  volumeTap=volumeCamera.pointers.size===1?{id:e.pointerId,x:e.clientX,y:e.clientY}:null;
+  try{volumeCanvas.setPointerCapture?.(e.pointerId);}catch(_){}
+});
+volumeCanvas.addEventListener("pointermove",e=>{
+  if(!volumeVisible()||!volumeCamera.pointers.has(e.pointerId))return;
+  if(volumeTap&&Math.hypot(e.clientX-volumeTap.x,e.clientY-volumeTap.y)>6)volumeTap=null;
+  volumeCamera.move(e.pointerId,e.clientX,e.clientY);volumeRenderer?.orbit(volumeCamera.snapshot());drawNeuralCamera();
+});
+volumeCanvas.addEventListener("pointerup",e=>{
+  const tap=volumeTap?.id===e.pointerId;volumeCamera.up(e.pointerId);volumeTap=null;
+  if(tap&&volumeVisible()){
+    const rect=volumeCanvas.getBoundingClientRect();const key=volumeRenderer?.pick(e.clientX-rect.left,e.clientY-rect.top);
+    if(key)selectVolumeCluster(key);
+  }
+});
+for(const event of ["pointercancel","lostpointercapture"])volumeCanvas.addEventListener(event,e=>{volumeTap=null;volumeCamera.up(e.pointerId);});
+for(const {key} of neuralApi.AREAS)$("#neuralCluster-"+key).addEventListener("click",()=>selectVolumeCluster(key));
 function neuralVisible(){return gate.active&&currentView==="memory"&&!document.hidden;}
-function resetNeuralCamera(){neuralCamera.reset();drawNeuralCamera();}
+function resetNeuralCamera(){neuralCamera.reset();resetVolumeCamera();volumeTap=null;volumeRenderer?.stop();drawNeuralCamera();}
 function clearNeuralSaved(){neuralSavedId=null;}
 function markNeuralSaved(id){if(neuralVisible())neuralSavedId=id;}
 function clampNeuralZoom(){neuralCamera.zoom=Math.max(.85,Math.min(1.12,neuralCamera.zoom));}
@@ -799,7 +859,8 @@ function drawNeuralCamera(){
     node.style.left=point.x+"%";node.style.top=point.y+"%";
     line.setAttribute("x2",String(point.x));line.setAttribute("y2",String(point.y));
   }
-  $("#neuralCameraStatus").textContent="Поворот "+Math.round(yaw)%360+"° · Масштаб "+Math.round(zoom*100)+"%";
+  const current=neuralMode==="volume"?volumeCamera.snapshot():{yaw,zoom};
+  $("#neuralCameraStatus").textContent="Поворот "+Math.round(current.yaw)%360+"° · Масштаб "+Math.round(current.zoom*100)+"%";
 }
 function renderNeuralMap(){
   const visible=neuralVisible(), query=search.value.trim();
@@ -829,7 +890,13 @@ function renderNeuralMap(){
     node.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" загружено")+
       (n.matches!==null?", совпадений "+n.matches:""));
     node.setAttribute("aria-pressed",String(n.selected));
+    const cluster=$("#neuralCluster-"+n.key);
+    cluster.querySelector("span").textContent=n.count===null?"—":String(n.count);
+    cluster.disabled=node.disabled;Object.assign(cluster.dataset,node.dataset);
+    cluster.setAttribute("aria-label",FOLDERS[n.key].title+", "+(n.count===null?"не загружено":n.count+" загружено")+(n.matches!==null?", совпадений "+n.matches:""));
+    cluster.setAttribute("aria-pressed",String(n.selected));
   }
+  volumeMap=visible?map:null;syncVolume();
 }
 for(const {key} of neuralApi.AREAS)$("#neuralNode-"+key).addEventListener("click",()=>{
   if(neuralVisible()&&memoryLoadStatus==="loaded")openMemoryCategory(key);
@@ -845,9 +912,12 @@ neuralSurface.addEventListener("pointermove",event=>{
   }
 });
 for(const event of ["pointerup","pointercancel","lostpointercapture"])neuralSurface.addEventListener(event,e=>neuralCamera.up(e.pointerId));
-for(const [id,action] of Object.entries({neuralLeft:()=>neuralCamera.rotate(-30),neuralRight:()=>neuralCamera.rotate(30),
-  neuralZoomOut:()=>neuralCamera.scale(1/1.1),neuralZoomIn:()=>neuralCamera.scale(1.1),neuralReset:()=>neuralCamera.reset()}))
-  $("#"+id).addEventListener("click",()=>{if(neuralVisible()){action();drawNeuralCamera();}});
+for(const [id,action] of Object.entries({neuralLeft:c=>c.rotate(-30),neuralRight:c=>c.rotate(30),
+  neuralZoomOut:c=>c.scale(1/1.1),neuralZoomIn:c=>c.scale(1.1),neuralReset:c=>c.reset()}))
+  $("#"+id).addEventListener("click",()=>{if(neuralVisible()){
+    const camera=neuralMode==="volume"?volumeCamera:neuralCamera;action(camera);
+    if(neuralMode==="volume")volumeRenderer?.orbit(camera.snapshot());drawNeuralCamera();
+  }});
 $("#neuralList").addEventListener("click",()=>{if(neuralVisible())(activeFolder||search.value.trim()?panel:branches).scrollIntoView({block:"start",behavior:"auto"});});
 drawNeuralCamera();renderNeuralMap();
 
@@ -932,13 +1002,14 @@ drawAvatarCamera();syncAvatarStage();
 const graphicsModes={
   economy:{button:"#graphicsEconomy",label:"Экономичный · без декоративной анимации"},
   balanced:{button:"#graphicsBalanced",label:"Стандартный · обычные декоративные эффекты"},
-  quality:{button:"#graphicsQuality",label:"Максимальный · усиленное оформление, 3D ещё не подключено"}
+  quality:{button:"#graphicsQuality",label:"Максимальный · усиленное оформление, объёмная память"}
 };
 function setGraphicsMode(mode) {
   if(!Object.prototype.hasOwnProperty.call(graphicsModes,mode))return;
   mainApp.dataset.graphics=mode;
   Object.entries(graphicsModes).forEach(([key,value])=>$(value.button).setAttribute("aria-pressed",String(key===mode)));
   $("#graphicsStatus").textContent=graphicsModes[mode].label;
+  setNeuralMode(mode==="economy"?"simple":"volume");
 }
 for(const [mode,config] of Object.entries(graphicsModes))
   $(config.button).addEventListener("click",()=>{if(gate.active&&currentView==="more")setGraphicsMode(mode);});

@@ -372,3 +372,20 @@ MP3 stream reader ограничивает фактические bytes до 2 M
 Mock fixtures без реального аудио/провайдера/платежей; iPhone не проверен.
 Локально: 197/197 Python и 34/34 JS (6 новых); compileall, JS syntax,
 docs links и diff проверены. CI нового SHA отдельно.
+
+[PR #32](https://github.com/ser121/ksusha-jarvis-/pull/32), commit 022f257:
+[CI #128 success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51738451267),
+197 Python +34 JS.
+
+## SERVER — read-only offline verifier
+
+Verifier принимает независимо сверенные commit, archive/manifest SHA,
+image ID/platform; фиксированный состав, strict manifest/checks,
+deployment_authorized:false, streaming ≤1 GiB, no symlink/hardlink/FIFO
+и metadata bounds; ничего не извлекает, не запускает и не изменяет.
+Producer self-check и отдельный JSON в журнале будущего CI; это
+согласованность, не подпись и не разрешение на VPS. Синтетические
+тесты, новый Docker-кандидат ещё не собирался. Документы обновлены.
+
+Локально: 204/204 Python (7 новых), 34/34 JS; bash syntax, compileall, diff.
+CI нового SHA отдельно.

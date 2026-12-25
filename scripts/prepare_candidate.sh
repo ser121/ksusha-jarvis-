@@ -101,4 +101,11 @@ PY
     sha256sum k01-image.tar.gz manifest.json > SHA256SUMS
     sha256sum --check SHA256SUMS
 )
+# Log the verified release metadata separately from the uploaded bundle.
+# These same-run values are a consistency check, not an authenticity proof.
+archive_sha="$(sha256sum "$export_dir/k01-image.tar.gz" | cut -d ' ' -f1)"
+manifest_sha="$(sha256sum "$export_dir/manifest.json" | cut -d ' ' -f1)"
+python scripts/verify_candidate.py "$export_dir" --commit "$commit" \
+    --archive-sha256 "$archive_sha" --manifest-sha256 "$manifest_sha" \
+    --image-id "$image_id" --platform "$platform"
 echo "K-01 candidate prepared; no VPS connection or registry push."

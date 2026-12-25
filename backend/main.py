@@ -29,6 +29,7 @@ from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
 from agent.owner_status import worker_observation, queue_page, parse_page_parameters
 from agent.notifications import notifications_page, parse_notification_parameters
+from agent.plans import InvalidPlan, MAX_PLAN_BYTES, parse_plan_draft
 from agent.tools import MAX_REMINDER_CHARS
 from agent.tasks import ControlConflict, ControlUnavailable
 from agent.queue_schema import MAX_REVISION, PRIORITY_MAX
@@ -1347,6 +1348,36 @@ def agent_notifications_page(request: Request):
         return notifications_page(path, protected, scope=scope, after=after)
     except (ValueError, TypeError, OSError, sqlite3.Error, OverflowError, RecursionError):
         raise HTTPException(status_code=503, detail="AGENT observation unavailable") from None
+
+
+@app.post("/agent/plans/preview", dependencies=[Depends(require_api_token)])
+async def agent_plan_preview(request: Request):
+    # This route validates explicit owner-chosen data only; no queue/store/runner/model.
+    if request.query_params:
+        raise HTTPException(status_code=422, detail="Invalid AGENT plan query")
+    if request.headers.get("content-type","").split(";",1)[0].strip().lower()!="application/json":
+        raise HTTPException(status_code=415,detail="Expected application/json")
+    if request.headers.get("content-encoding","identity").strip().lower()!="identity":
+        raise HTTPException(status_code=415,detail="Unsupported content encoding")
+    declared=request.headers.get("content-length")
+    if declared is not None:
+        if not declared.isascii() or not declared.isdecimal() or len(declared)>10:
+            raise HTTPException(status_code=400,detail="Invalid content length")
+        if int(declared)>MAX_PLAN_BYTES:
+            raise HTTPException(status_code=413,detail="Plan draft request too large")
+    body=bytearray()
+    try:
+        async with asyncio.timeout(CONTROL_REQUEST_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body)+len(chunk)>MAX_PLAN_BYTES:
+                    raise HTTPException(status_code=413,detail="Plan draft request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408,detail="Plan draft request timed out") from None
+    try:
+        return parse_plan_draft(bytes(body))
+    except InvalidPlan as error:
+        raise HTTPException(status_code=422,detail={"code":error.code}) from None
 
 
 @app.get("/agent/task-controls/capabilities",dependencies=[Depends(require_api_token)])

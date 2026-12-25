@@ -237,7 +237,8 @@ K-01 помогает Серджо развивать собственное д�
 
 ### 9 — AVATAR (параллельное направление, 25.12.2026)
 - [x] [Архитектура, профиль модели и технические требования](AVATAR.md).
-- [ ] Offline validation GLB/glTF с синтетической геометрией, без лица.
+- [x] Узкий offline GLB preflight с синтетическим треугольником.
+- [ ] Полный Khronos validation и offline glTF/GLB intake, без лица.
 - [ ] WebGL2 adapter, доступный immersive/fullscreen диалог и 2D fallback.
 - [ ] Внешность, skeleton, morph targets, emotions и motion **после**
   материалов и утверждения Сергея.

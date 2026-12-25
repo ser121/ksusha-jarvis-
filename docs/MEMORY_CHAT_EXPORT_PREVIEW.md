@@ -91,3 +91,43 @@ tamper/confirmation/selection/unsupported-content/duplicate refusal and an
 unchanged sentinel file. It is designed for nonroot, network-none, read-only
 candidate containers with writable `/tmp`; passing does not verify actual
 history compatibility or database import, neither of which has been attempted.
+
+## Isolated create-only staging rehearsal
+
+`memory.chat_export_stage` accepts canonical **private draft bytes** from the
+preceding explicit emit mode, and an independently reviewed SHA-256 of those
+exact draft bytes (different from the selection digest). Do not use real history
+until separately approved. The preflight validates exact fields, profile,
+provenance UUIDs, unique ordered conversations and message sequences, public
+roles, canonical UTC dates, reconstructed selection digest and canonical UTF-8
+JSON. The 8 MiB draft cap, 1,000-record cap and existing MEMORY editable content
+limit (16 KiB per encoded record) apply; oversized messages are refused rather
+than truncated. The input/selection digest carried inside the draft is not proof
+of origin; this step cannot independently verify the original export.
+
+```sh
+python -m memory.chat_export_stage --preflight --expected-draft-sha256 REVIEWED_DRAFT_SHA256 < synthetic-private-draft.json
+# Only after review, explicit confirmation, and creation of a private 0700 directory:
+python -m memory.chat_export_stage --stage-new /tmp/PRIVATE_DIR/new-stage.db \
+  --expected-draft-sha256 REVIEWED_DRAFT_SHA256 --confirm-isolated-stage < synthetic-private-draft.json
+```
+
+Preflight creates no file. Stage creates a new, standalone v1 SQLite MEMORY
+copy only at a canonical absolute path outside the repository in a same-owner
+0700 directory. Existing files/symlinks, sidecars and configured ordinary
+MEMORY/legacy/SESSION/AGENT/budget/staged-runtime paths/aliases are refused.
+Records use the dedicated `chat_export_staged` profile (default owner profile
+remains empty), `conversation_note` and `chat_export_staged_reviewed_draft`,
+with stable source-ref conversation/message UUIDs and the review digests.
+The copy builds in a temporary private sibling directory, verifies exact rows,
+SQLite integrity and counts, and uses an atomic create-only link to publish its
+0600 standalone file. A handled mid-write failure cleans only that temporary
+copy; it never exposes partial target data. A process kill can leave a private
+scratch directory and sudden-power-loss durability is not verified. The file
+contains private plaintext; it is not encrypted by this module. No source path,
+text, or database content appears in the count-only receipt. No live merge,
+activation, overwrite or provider use exists. The existing schema does not
+provide a source-ref unique constraint across future merges; deduplication is
+validated only within the reviewed draft. An approved future integration must
+verify origin and design collision resolution, backup/rollback, permissions,
+retention/deletion, and explicit live admission separately.

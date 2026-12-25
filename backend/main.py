@@ -21,6 +21,7 @@ from memory.context import select_chat_memory
 from memory.folders import FolderStore, FolderUnavailable, FolderConflict
 from memory.ranked_search import MAX_QUERY_CHARS, ranked_json_bytes
 from agent.worker import open_task_store, owner_registry
+from agent.tools import MAX_REMINDER_CHARS
 from voice.service import AudioSample, VoiceService, VoiceUnavailable
 from voice.yandex_tts import YandexSpeechKitTTS, VoiceProviderError, MAX_TTS_CHARS, MAX_TTS_AUDIO_BYTES
 from voice.yandex_stt import YandexSpeechKitSTT, pcm_from_wav, MAX_WAV_BYTES, SAMPLE_RATE
@@ -912,12 +913,36 @@ def list_agent_tools():
 
 @app.post("/agent/tasks", dependencies=[Depends(require_api_token)])
 def schedule_agent_task(request: AgentTaskRequest):
+    if request.tool=="reminder.local":
+        raise HTTPException(status_code=422,detail="Use explicit reminder confirmation endpoint")
     try:
         # Validate before initializing local storage for an invalid request.
         owner_registry().validate(request.tool, request.arguments)
         return get_agent_store().schedule(request.tool, request.arguments, request.due_at)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from None
+
+
+class AgentReminderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    text: str = Field(min_length=1,max_length=MAX_REMINDER_CHARS)
+    due_at: str = Field(min_length=1,max_length=64)
+    confirm: StrictBool
+
+
+@app.post("/agent/reminders", dependencies=[Depends(require_api_token)])
+def schedule_local_reminder(request: AgentReminderRequest):
+    if request.confirm is not True:
+        raise HTTPException(status_code=422,detail="Explicit reminder confirmation required")
+    try:
+        return get_agent_store().schedule("reminder.local",{"text":request.text},request.due_at)
+    except (ValueError,OverflowError):
+        raise HTTPException(status_code=422,detail="Invalid reminder text or future time") from None
+
+
+@app.get("/agent/reminders", dependencies=[Depends(require_api_token)])
+def list_local_reminders():
+    return get_agent_store().list_reminders()
 
 
 @app.get("/agent/tasks", dependencies=[Depends(require_api_token)])

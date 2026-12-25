@@ -147,3 +147,8 @@ body{min-height:100dvh}button,textarea,input{font:inherit}button{cursor:pointer}
 .folder-confirm{border:1px solid #78c8e3;border-radius:10px;background:#153246;padding:9px;margin:6px 0;overflow-wrap:anywhere}
 
 .folder-close{border:1px solid #33576d;border-radius:8px;background:#10273b;padding:7px 12px;color:#bcecff;font:inherit;font-size:12px}
+
+#reminderPanel input{width:100%;margin:5px 0 10px;padding:10px;border:1px solid #33576d;border-radius:8px;background:#0a1a2a;color:#cbefff;font:inherit;min-height:44px;color-scheme:dark}
+#reminderPanel label{display:block;color:#b1dfea;font-size:12px}
+#reminderPanel button{min-height:44px}
+#reminderPanel b,#reminderPanel p{overflow-wrap:anywhere}

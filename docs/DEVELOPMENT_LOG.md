@@ -649,3 +649,23 @@ new v2 copy: create/rename/nested navigation, move record twice,
 move folder, archive empty, full original edit, exit cleanup; all
 mutations explicit confirm:true, no folder request before open.
 Private screenshots generated. Actual iPhone and live VPS untested.
+
+[PR #46](https://github.com/ser121/ksusha-jarvis-/pull/46), fcd830d:
+[CI success](https://github.com/ser121/ksusha-jarvis-/actions/runs/51755313165),
+241 Python +76 JS.
+
+## AGENT: внутренние напоминания и bounded local runner
+
+По разговору владельца: [напоминания](AGENT_REMINDERS.md) внутри
+K-01, старые Notes не менялись. Explicit confirmed POST, text/time
+bounds/timezone, local reminder task queues and persists, future
+не запускается, due result only in_app, cancel status; bounded read list
+и UI confirmation с локальным/UTC временем, next-due refresh only while
+Work visible, cleanup and no auto retry. Opt-in bounded --poll runner,
+one task/tick, duration/tick bounds/deadline/stop, no auto deployment,
+no external notifications. 8 new Python, 6 JS regressions, SW v18,
+15 exact runtime assets, release smoke future reminder persists.
+Actual Chromium 131 synthetic three mobile viewports: create explicit
+confirm, Moscow local→UTC, cancel preserved, no extra notification,
+actual local persistence and exit cleanup. Real iPhone push, Siri,
+voice intent and permanent worker unimplemented.

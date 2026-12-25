@@ -184,7 +184,8 @@ window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
-    resetNeuralCamera();closeAvatarMode();voice.reset();if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
+    resetNeuralCamera();closeAvatarMode();voice.reset();
+    if(currentView==="work"){reminders.close();agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
       realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
@@ -192,11 +193,12 @@ document.addEventListener("visibilitychange", () => {
     syncAvatarStage();renderNeuralMap();
     if(editRefreshOnVisible){editRefreshOnVisible=false;refreshMemoryAfterEdit();}
     else if(gate.active&&currentView==="memory"){void loadMemory();if(search.value.trim())scheduleMemorySearch();}
+    else if(gate.active&&currentView==="work"){void loadTasks();reminders.open();}
   }
 });
 
 function resetPrivate() {
-  realFolderBrowser.close();
+  reminders.close();realFolderBrowser.close();
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";
   $("#messages").replaceChildren();
@@ -300,6 +302,7 @@ function showView(name) {
     realFolderBrowser.close();cancelMemorySearch(); clearSuggestionReview(); closeMemoryEdit(); cancelMemoryPage(); memoryAttempt++; memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; clearNeuralSaved(); resetNeuralCamera();
     activeFolder = null; search.value = ""; renderMemory();
   }
+  if(currentView==="work"&&name!=="work"){reminders.close();agentAttempt++;$("#agentTaskList").replaceChildren();$("#agentStatus").textContent="";}
   currentView = name; syncAvatarStage(); renderNeuralMap();
   for (const view of views) { const el = $("#" + view + "View"); el.hidden = view !== name; el.classList.toggle("active", view === name); }
   document.querySelectorAll(".nav-item").forEach(button => {
@@ -309,7 +312,7 @@ function showView(name) {
   $("#"+name+"View").scrollTop=0;
   window.scrollTo({top:0, behavior:"auto"});
   if (gate.active && name === "memory") void loadMemory();
-  if (gate.active && name === "work") void loadTasks();
+  if (gate.active && name === "work") {void loadTasks();reminders.open();}
 }
 document.querySelectorAll("[data-view]").forEach(button => button.addEventListener("click", () => showView(button.dataset.view)));
 
@@ -796,7 +799,7 @@ function renderTasks(tasks) {
   if (!tasks.length) { const el=document.createElement("p"); el.className="muted"; el.textContent="Очередь пуста."; list.append(el); }
   for (const task of tasks) {
     const row=document.createElement("article"); row.className="task-row";
-    const title=document.createElement("b"); title.textContent=task.tool === "clock.now" ? "Текущее время" : task.tool;
+    const title=document.createElement("b"); title.textContent=task.tool === "clock.now" ? "Текущее время" : task.tool==="reminder.local"?"Локальное напоминание":task.tool;
     const status=document.createElement("small"); status.textContent=taskLabels[task.status] || "Неизвестный статус";
     row.append(title,status);
     if (task.result) { const result=document.createElement("small"); result.textContent=textValue(task.result); row.append(result); }
@@ -805,15 +808,16 @@ function renderTasks(tasks) {
   }
 }
 async function loadTasks() {
+  if(currentView!=="work"||document.hidden)return;
   const {epoch}=gate.snapshot(), attempt=++agentAttempt;
   $("#agentStatus").textContent="Загрузка…";
   try {
     const data=await api("/agent/tasks");
-    if (!gate.valid(epoch)||attempt!==agentAttempt) return;
+    if (!gate.valid(epoch)||attempt!==agentAttempt||currentView!=="work"||document.hidden) return;
     if (!Array.isArray(data)) throw new Error("Некорректный ответ очереди.");
     renderTasks(data); $("#agentStatus").textContent=russianCount(data.length,"задача","задачи","задач");
   } catch (error) {
-    if (!gate.valid(epoch)||attempt!==agentAttempt) return;
+    if (!gate.valid(epoch)||attempt!==agentAttempt||currentView!=="work"||document.hidden) return;
     $("#agentTaskList").replaceChildren(); $("#agentStatus").textContent=error.message||"Очередь недоступна";
   }
 }
@@ -821,7 +825,7 @@ async function agentAction(path, options) {
   const {epoch}=gate.snapshot();
   if (agentBusy||!gate.valid(epoch)) return;
   agentBusy=true; setAgentButtons(true);
-  try { const result=await api(path,options); if (result&&gate.valid(epoch)) await loadTasks(); }
+  try { const result=await api(path,options); if (result&&gate.valid(epoch)&&currentView==="work"&&!document.hidden) {await loadTasks();if(path==="/agent/tasks/run-one"||options.method==="DELETE")reminders.refresh();} }
   catch (error) { if (gate.valid(epoch)) $("#agentStatus").textContent=error.message; }
   finally { if (gate.valid(epoch)) { agentBusy=false; setAgentButtons(false); } }
 }
@@ -1063,6 +1067,11 @@ const realFolderBrowser=new window.K01FolderBrowser.FolderBrowser({
   get:id=>$("#"+id),element:name=>document.createElement(name),api,
   active:()=>gate.active&&currentView==="memory"&&!document.hidden,
   openEdit:id=>void openMemoryEdit(id)
+});
+const reminders=new window.K01ReminderUI.ReminderPanel({
+  get:id=>$("#"+id),element:name=>document.createElement(name),api,
+  active:()=>gate.active&&currentView==="work"&&!document.hidden,
+  timer:setTimeout,cancelTimer:clearTimeout,onChanged:()=>void loadTasks()
 });
 const installButton=$("#installButton"); let deferredInstall=null;
 window.addEventListener("beforeinstallprompt",event=>{event.preventDefault();deferredInstall=event;installButton.hidden=false;});

@@ -2,6 +2,8 @@
 from datetime import datetime, timezone
 from typing import Callable
 
+MAX_REMINDER_CHARS = 240
+
 
 class ToolRegistry:
     def __init__(self, search_count: Callable[[str], int] | None = None):
@@ -12,6 +14,9 @@ class ToolRegistry:
             {"name": "clock.now", "description": "Current UTC time", "arguments": {}, "risk": "read_only"},
             {"name": "memory.search_count", "description": "Count matching active owner-memory items (up to 100)",
              "arguments": {"query": "nonempty string (1–160 characters)"}, "risk": "read_only"},
+            {"name": "reminder.local", "description": "Return a scheduled reminder locally; no external notification",
+             "arguments": {"text": "nonempty string (1–240 characters)"}, "risk": "read_only",
+             "requires_confirmation": True},
         ]
 
     def validate(self, name: str, arguments: dict) -> dict:
@@ -28,12 +33,22 @@ class ToolRegistry:
             if not 1 <= len(query) <= 160:
                 raise ValueError("Query length must be 1–160 characters")
             return {"query": query}
+        if name == "reminder.local":
+            if set(arguments) != {"text"} or type(arguments["text"]) is not str:
+                raise ValueError("Reminder requires only text")
+            text = arguments["text"].strip()
+            if (not 1 <= len(text) <= MAX_REMINDER_CHARS or len(text.encode("utf-8")) > 960
+                    or any(ord(char) < 32 or ord(char) == 127 for char in text)):
+                raise ValueError("Invalid reminder text")
+            return {"text": text}
         raise ValueError("Tool is not permitted")
 
     def execute(self, name: str, arguments: dict) -> dict:
         args = self.validate(name, arguments)
         if name == "clock.now":
             return {"utc": datetime.now(timezone.utc).isoformat()}
+        if name == "reminder.local":
+            return {"message": args["text"], "delivery": "in_app_only"}
         if self._search_count is None:
             raise RuntimeError("Memory search is not configured")
         count = self._search_count(args["query"])

@@ -60,7 +60,7 @@ test("service worker never handles private APIs and preserves other app caches",
   const handlers = {}, deleted = [];
   const self = {registration:{scope:"https://k01.example/app/"}, addEventListener:(name,fn)=>handlers[name]=fn,
     clients:{claim(){}}, skipWaiting(){}};
-  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47","k01-shell-v48","k01-shell-v49","k01-shell-v50","k01-shell-v51","unrelated-cache"],
+  const caches = {keys:async()=>["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47","k01-shell-v48","k01-shell-v49","k01-shell-v50","k01-shell-v51","k01-shell-v52","unrelated-cache"],
     delete:async key=>deleted.push(key), open:async()=>({match:async()=>"static",addAll:async()=>{}})};
   vm.runInNewContext(source("sw.js"), {self,caches,URL,fetch:()=>{throw new Error("unexpected network");}});
   for (const [method,url] of [["GET","https://k01.example/v2/memory"],["GET","https://k01.example/v2/memory/page?folder=all&offset=0&limit=20"],["GET","https://k01.example/v2/memory/folders?category=projects"],["GET","https://k01.example/v2/memory/folders/entries?category=projects"],["GET","https://k01.example/v2/memory/attachments?item_id=record"],["GET","https://k01.example/v2/memory/attachments/capabilities"],["GET","https://k01.example/v2/memory/attachments/fixture/download"],["POST","https://k01.example/v2/memory/attachments"],["POST","https://k01.example/v2/memory/attachments/fixture/archive"],["GET","https://k01.example/v2/memory/links?item_id=record"],["GET","https://k01.example/v2/memory/links/capabilities"],["POST","https://k01.example/v2/memory/links/fixture/archive"],["POST","https://k01.example/v2/memory/links"],["GET","https://k01.example/v2/memory/search/ranked?q=secret"],["POST","https://k01.example/v2/memory/search/ranked"],["GET","https://k01.example/auth/session"],["GET","https://k01.example/v2/memory/suggestions/review?limit=20"],["POST","https://k01.example/v2/memory/suggestions/id/decision"],
@@ -82,7 +82,7 @@ test("service worker never handles private APIs and preserves other app caches",
   handlers.fetch({request:{method:"GET",url:"https://k01.example/app/text-stats.js"},respondWith:p=>response=p});
   assert.equal(await response,"static");
   let activated; handlers.activate({waitUntil:p=>activated=p}); await activated;
-  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47","k01-shell-v48","k01-shell-v49","k01-shell-v50"]);
+  assert.deepEqual(deleted,["k01-shell-v2","k01-shell-v3","k01-shell-v4","k01-shell-v5","k01-shell-v6","k01-shell-v7","k01-shell-v8","k01-shell-v9","k01-shell-v10","k01-shell-v11","k01-shell-v12","k01-shell-v13","k01-shell-v14","k01-shell-v15","k01-shell-v16","k01-shell-v17","k01-shell-v18","k01-shell-v19","k01-shell-v20","k01-shell-v21","k01-shell-v22","k01-shell-v23","k01-shell-v24","k01-shell-v25","k01-shell-v26","k01-shell-v27","k01-shell-v28","k01-shell-v29","k01-shell-v30","k01-shell-v31","k01-shell-v32","k01-shell-v33","k01-shell-v34","k01-shell-v35","k01-shell-v36","k01-shell-v37","k01-shell-v38","k01-shell-v39","k01-shell-v40","k01-shell-v41","k01-shell-v42","k01-shell-v43","k01-shell-v44","k01-shell-v45","k01-shell-v46","k01-shell-v47","k01-shell-v48","k01-shell-v49","k01-shell-v50","k01-shell-v51"]);
 });
 
 class Element {
@@ -520,6 +520,27 @@ test("stale review response, stale confirmation and decision response cannot cro
   f.decisions[0].resolve({status:"approved",memory_item_id:"created"}); await tick(); await tick();
   assert.equal(reviewRows(f).length,0); assert.equal(reviewStatus(f),"");
   assert.equal(f.reviews.length,3);
+});
+test("hidden MEMORY clears private review and stale decisions; interrupted POST requires fresh explicit review without replay",async()=>{
+  const f=browserFixture();await openedReview(f);await resolveReview(f,reviewPayload([pendingSuggestion()]));
+  const hide=()=>{f.document.hidden=true;f.documentEvents.visibilitychange();};
+  const show=()=>{f.document.hidden=false;f.documentEvents.visibilitychange();};
+  const closed=()=>{assert.equal(reviewRows(f).length,0);assert.equal(reviewStatus(f),"");assert.equal(f.elements.get("#reviewPanel").hidden,true);};
+  reviewActions(f)[0].handlers.click();const stale=reviewActions(f)[1].handlers.click;
+  hide();closed();stale();show();stale();await tick();closed();assert.equal(f.decisions.length,0);assert.equal(f.reviews.length,1);
+  f.elements.get("#reviewOpen").handlers.click();await tick();hide();closed();assert.equal(f.reviews[1].options.signal.aborted,true);
+  await resolveReview(f,reviewPayload([pendingSuggestion("stale")]));closed();show();await tick();closed();assert.equal(f.reviews.length,2);
+  f.elements.get("#reviewOpen").handlers.click();await tick();await resolveReview(f,reviewPayload([pendingSuggestion("fresh")]));
+  reviewActions(f)[0].handlers.click();reviewActions(f)[1].handlers.click();await tick();assert.equal(f.decisions.length,1);
+  hide();closed();assert.equal(f.decisions[0].options.signal.aborted,true);
+  f.decisions[0].resolve({status:"approved",memory_item_id:"created"});await tick();await tick();closed();show();await tick();closed();
+  assert.equal(f.reviews.length,3);assert.equal(f.decisions.length,1);
+  f.elements.get("#reviewOpen").handlers.click();await tick();f.reviews[3].reject(Error("network"));await tick();await tick();
+  assert.match(reviewStatus(f),/мог применить.*Не удалось получить/);
+  f.elements.get("#reviewRefresh").handlers.click();await tick();await resolveReview(f,reviewPayload());
+  assert.match(reviewStatus(f),/мог применить.*повторно не отправлен.*0 из 0/);assert.equal(f.decisions.length,1);
+  f.elements.get("#reviewRefresh").handlers.click();await tick();await resolveReview(f,reviewPayload());
+  assert.doesNotMatch(reviewStatus(f),/мог применить/);assert.equal(f.decisions.length,1);
 });
 test("pagehide clears review and current 401 signs out without mutation", async()=>{
   const f=browserFixture(); await openedReview(f);

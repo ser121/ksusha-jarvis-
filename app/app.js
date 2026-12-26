@@ -61,6 +61,8 @@ let memoryPage=null,memoryPageController=null;
 const SEARCH_LIMIT = 20, SEARCH_DELAY = 300, REVIEW_LIMIT = 20;
 let reviewOpen = false, reviewBusy = false, reviewSnapshot = null, reviewChoice = null;
 let reviewController = null, reviewRenderVersion = 0;
+let reviewDecisionInFlight=false, reviewDecisionInterrupted=false;
+const REVIEW_INTERRUPTED_NOTICE="Предыдущая отправка решения была прервана. Сервер мог применить его; запрос повторно не отправлен. Проверь актуальный список.";
 
 function state(selector, text, kind) {
   const el = $(selector);
@@ -283,7 +285,7 @@ document.addEventListener("visibilitychange", () => {
     coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
     if(currentView==="work"){taskControls.close();reminders.close();clearAgentObservation();}if(editSelection?.saving)editRefreshOnVisible=true;closeMemoryEdit();
     if(currentView==="memory"){
-      manualMemoryDraft?.close();realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
+      manualMemoryDraft?.close();clearSuggestionReview();realFolderBrowser.close();cancelMemoryPage();cancelMemorySearch();memoryAttempt++;memoryRecords=[];memoryPage=null;memoryLoaded=false;memoryLoadStatus="unloaded";clearNeuralSaved();renderMemory();
     }else renderNeuralMap();
   }else{
     syncAvatarStage();renderNeuralMap();coreReadinessPanel?.refresh();platformAuthPanel?.refresh();
@@ -301,7 +303,7 @@ function resetPrivate() {
   $("#messages").replaceChildren();
   addMessage("Канал готов. Напиши Ксюше, чтобы обратиться к серверному ядру.", "assistant", false);
   cancelMemoryPage(); memoryRecords = []; memoryLoaded = false; memoryPage=null; memoryLoadStatus="unloaded"; activeFolder = null; cancelMemorySearch(); clearNeuralSaved(); resetNeuralCamera(); renderNeuralMap(); memoryAttempt++; agentAttempt++; agentBusy = false;
-  setAgentButtons(false); manualMemoryDraft?.close();clearSuggestionReview(); closeMemoryEdit(); editRefreshOnVisible=false;
+  setAgentButtons(false); manualMemoryDraft?.close();clearSuggestionReview();reviewDecisionInterrupted=false; closeMemoryEdit(); editRefreshOnVisible=false;
   $("#memorySearch").value = ""; $("#memoryBranches").hidden = false; $("#folderPanel").hidden = true;
   $("#folderItems").replaceChildren(); $("#folderTitle").textContent = ""; $("#folderCount").textContent = "";
   $("#memoryCount").textContent = "Не загружено"; $("#memoryStatus").textContent = ""; $("#memorySearchStatus").textContent = "";
@@ -847,6 +849,9 @@ $("#editClose").addEventListener("click",()=>closeMemoryEdit(true));
 // A review snapshot is view- and session-local. No decision is sent while
 // merely loading, displaying or selecting a suggestion.
 function clearSuggestionReview() {
+  // Aborting a local wait cannot undo a confirmed POST already sent to the server.
+  if(reviewDecisionInFlight)reviewDecisionInterrupted=true;
+  reviewDecisionInFlight=false;
   reviewController?.abort(); reviewController = null; reviewOpen = false; reviewBusy = false;
   reviewSnapshot = null; reviewChoice = null; reviewRenderVersion++;
   $("#reviewPanel").hidden = true; $("#reviewOpen").hidden = false;
@@ -854,7 +859,7 @@ function clearSuggestionReview() {
   $("#reviewRefresh").disabled = false; $("#reviewStatus").textContent = "";
   $("#reviewItems").replaceChildren(); manualMemoryDraft?.refresh();
 }
-function reviewIsActive() { return gate.active && currentView === "memory" && reviewOpen; }
+function reviewIsActive() { return gate.active && currentView === "memory" && reviewOpen && !document.hidden; }
 function beginReviewRequest(message) {
   reviewController?.abort(); const controller = new AbortController();
   reviewController = controller; reviewSnapshot = null; reviewChoice = null;
@@ -935,11 +940,12 @@ function renderReview(message = "") {
 }
 async function loadReview(message = "") {
   if (!reviewIsActive() || reviewBusy) return;
+  if(reviewDecisionInterrupted)message=(message?message+" ":"")+REVIEW_INTERRUPTED_NOTICE;
   const {controller,valid} = beginReviewRequest((message ? message + " " : "") + "Загрузка предложений…");
   try {
     const data = await api("/v2/memory/suggestions/review?limit=" + REVIEW_LIMIT, {signal:controller.signal});
     if (!data || !valid()) return;
-    reviewSnapshot = validateReview(data); renderReview(message);
+    reviewSnapshot = validateReview(data); reviewDecisionInterrupted=false; renderReview(message);
   } catch (_) {
     if (valid()) renderReview((message ? message + " " : "") + "Не удалось получить предложения. Обнови список.");
   } finally {
@@ -950,6 +956,7 @@ async function submitReviewDecision(choice) {
   if (!reviewIsActive() || reviewBusy || reviewChoice !== choice || !reviewSnapshot?.items.includes(choice.item)) return;
   clearNeuralSaved();renderNeuralMap();
   const {controller,valid} = beginReviewRequest("Отправка решения…");
+  reviewDecisionInFlight=true;
   let message = "";
   try {
     const data = await api("/v2/memory/suggestions/" + encodeURIComponent(choice.item.id) + "/decision",
@@ -968,6 +975,7 @@ async function submitReviewDecision(choice) {
       "Сервер не подтвердил результат решения. Проверяю актуальный список; повторно не отправляю.";
   } finally {
     if (valid()) {
+      reviewDecisionInFlight=false;
       reviewBusy=false; $("#reviewRefresh").disabled=false;
       // Re-read after success, conflict or an uncertain network result;
       // do not retry the side-effecting request.

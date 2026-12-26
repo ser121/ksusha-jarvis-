@@ -3,6 +3,8 @@
 Обновлено: 26.12.2026. Состояние относится к коду в проверяемой
 интеграционной цепочке GitHub, а не к установленной системе на VPS.
 
+**Следующая работа после #133:** [mTLS, recovery, MEMORY и Heritage (source-only)](CHECKPOINT_2026-12-27_MTLS_REVIEW.md). Без установки, выдачи реальных сертификатов или импорта личных данных.
+
 **Замороженная точка восстановления #125:** [PR](https://github.com/ser121/ksusha-jarvis-/pull/125), exact `0d8fb3ce698ea190768bd3fb29d3a17e10adffe8`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51816100423) + [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51816100464) SUCCESS: 496 Python +192 JavaScript = 688, ещё 9 isolated worker checks, 87 exact image files и 34 public runtime assets. Артефакт скачан и независимо сверены 19 OCI blob digests, 13 layer diff_id, linux/amd64, точный source/image; не установлено на VPS. [Следующая отдельная разработка](NEXT_RELEASE_2026-12-26.md) не заменяет #125 без подтверждения. Код 70,0%; установленная система и независимость не измерены.
 
 **Отдельная проверенная разработка #126:** [PR](https://github.com/ser121/ksusha-jarvis-/pull/126), exact `52c2b70a74d21e39d03eabeeca2d18c73a5b125c`, [CI](https://github.com/ser121/ksusha-jarvis-/actions/runs/51854229982) + [Docker](https://github.com/ser121/ksusha-jarvis-/actions/runs/51854229994) SUCCESS: 508+199=707, ещё 9 отдельных worker tests, 88 exact image files и 35 public runtime assets; Compose quiet syntax validation successful on runner, no deployment. [Следующая отдельная работа](CHECKPOINT_2026-12-26_0110.md) — не установка и не замена #125.

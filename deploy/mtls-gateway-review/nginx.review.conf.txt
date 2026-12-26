@@ -1,0 +1,97 @@
+# SOURCE ONLY: NOT an installation configuration. Synthetic hostname/paths.
+# Review requires a supported nginx with ngx_http_ssl_module and TLS >= 1.2.
+# Never replace the loopback bind or literal values absent explicit approval.
+worker_processes 1;
+pid /nonexistent/k01-source-only/nginx.pid;
+error_log /dev/stderr crit;
+events { worker_connections 64; }
+http {
+    access_log off;
+    server_tokens off;
+    # TLS selection starts before SNI, so set protocols at http scope.
+    ssl_protocols TLSv1.2 TLSv1.3;
+    client_header_timeout 10s;
+    client_body_timeout 15s;
+    keepalive_timeout 10s;
+    client_max_body_size 8m;
+
+    # Match raw Host and TLS name; no alternate hostname or port.
+    map "$ssl_server_name|$http_host" $k01_origin_ok {
+        default 0;
+        "gateway.synthetic.invalid|gateway.synthetic.invalid:18443" 1;
+    }
+    # Serial must be canonical output from the dedicated CA, also verified
+    # cryptographically via ssl_verify_client and revoked via ssl_crl.
+    map $ssl_client_serial $k01_device_ok {
+        default 0;
+        "01" 1;
+    }
+
+    upstream k01_synthetic_backend {
+        server unix:/nonexistent/k01-source-only/backend.sock;
+    }
+
+    server {
+        listen 127.0.0.1:18443 ssl default_server;
+        server_name _;
+        ssl_reject_handshake on;
+        return 421;
+    }
+
+    server {
+        listen 127.0.0.1:18443 ssl;
+        server_name gateway.synthetic.invalid;
+        ssl_certificate /nonexistent/k01-source-only/server-fullchain.pem;
+        ssl_certificate_key /nonexistent/k01-source-only/server-key.pem;
+        ssl_client_certificate /nonexistent/k01-source-only/client-ca.pem;
+        ssl_verify_client on;
+        ssl_verify_depth 1;
+        ssl_crl /nonexistent/k01-source-only/client-ca.crl.pem;
+        # No session tickets/cache: require fresh TLS auth on new connection.
+        ssl_session_cache off;
+        ssl_session_tickets off;
+        ssl_early_data off;
+
+        # Safe return-only conditions; all before the single upstream.
+        if ($k01_origin_ok = 0) { return 421; }
+        if ($ssl_client_verify != SUCCESS) { return 403; }
+        if ($k01_device_ok = 0) { return 403; }
+
+        location / {
+            proxy_pass http://k01_synthetic_backend;
+            proxy_http_version 1.1;
+            proxy_connect_timeout 3s;
+            proxy_send_timeout 30s;
+            proxy_read_timeout 60s;
+            proxy_set_header Host gateway.synthetic.invalid:18443;
+            proxy_set_header Connection "";
+            # Remove received forwarding/identity headers; backend must
+            # never grant authentication based on any certificate header.
+            proxy_set_header Forwarded "";
+            proxy_set_header X-Forwarded-For "";
+            proxy_set_header X-Forwarded-Host "";
+            proxy_set_header X-Forwarded-Port "";
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Real-IP "";
+            proxy_set_header X-Client-Cert "";
+            proxy_set_header X-SSL-Client-Cert "";
+            proxy_set_header X-SSL-Client-Verify "";
+            proxy_set_header X-Client-Identity "";
+            proxy_set_header Authorization "";
+            proxy_set_header X-API-Key "";
+            proxy_set_header X-App-Token "";
+            proxy_set_header X-Auth-Token "";
+            proxy_set_header Remote-User "";
+            proxy_set_header X-Remote-User "";
+            proxy_set_header X-Authenticated-User "";
+            proxy_set_header X-Forwarded-User "";
+            proxy_set_header X-Auth-Request-User "";
+            proxy_set_header X-Auth-Request-Email "";
+            # Keep app's explicit password/session cookie and logout intact.
+            # Do not rewrite or weaken Set-Cookie or pass a trusted identity.
+            proxy_cache off;
+            proxy_no_cache 1;
+            proxy_next_upstream off;
+        }
+    }
+}

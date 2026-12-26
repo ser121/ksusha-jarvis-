@@ -1,0 +1,20 @@
+{
+  "profile_version": 1,
+  "format": "glTF 2.0",
+  "preferred_delivery": "GLB",
+  "gltf_delivery": "offline package, convert to self-contained GLB after validation",
+  "limits_are_targets_not_measured": true,
+  "mobile": {
+    "economy": {"max_download_bytes": 3145728, "max_triangles": 20000, "max_texture_edge": 1024, "max_draw_calls": 15, "target_fps": 24, "max_device_pixel_ratio": 1},
+    "balanced": {"max_download_bytes": 8388608, "max_triangles": 40000, "max_texture_edge": 2048, "max_draw_calls": 30, "target_fps": 30, "max_device_pixel_ratio": 1.5},
+    "quality": {"max_download_bytes": 15728640, "max_triangles": 80000, "max_texture_edge": 2048, "max_draw_calls": 50, "target_fps": 30, "max_device_pixel_ratio": 2}
+  },
+  "asset": {"max_joints": 80, "max_joint_weights_per_vertex": 4, "max_materials": 8, "max_animation_clips": 16, "max_morph_targets": 52},
+  "required_bones": ["hips", "spine", "chest", "neck", "head", "leftUpperArm", "leftLowerArm", "leftHand", "rightUpperArm", "rightLowerArm", "rightHand", "leftUpperLeg", "leftLowerLeg", "leftFoot", "rightUpperLeg", "rightLowerLeg", "rightFoot"],
+  "required_expression_channels": ["blinkLeft", "blinkRight", "jawOpen", "smileLeft", "smileRight", "frownLeft", "frownRight", "browUp", "browDown", "eyeLookLeft", "eyeLookRight"],
+  "required_visemes": ["rest", "A", "E", "I", "O", "U", "MBP", "FV", "L", "TDN", "SZ", "SHCH", "KG", "R"],
+  "required_clips": ["idle", "listening", "thinking", "speaking", "greeting"],
+  "optional_clips": ["agree", "disagree", "surprise", "wave", "nod", "calm"],
+  "states": ["unavailable", "idle", "listening", "thinking", "speaking", "paused", "error"],
+  "emotions": ["neutral", "happy", "concerned", "surprised", "focused"]
+}

@@ -142,3 +142,14 @@ prior behavior. This is a prompt contract, not verified real-model behavior.
 Manual MEMORY preference/event proposals remain ordinary data, with explicit
 source/provenance and separate authenticated owner approval. They never
 change the operator profile or infer emotional states automatically.
+
+## Ручная проверка текущего профиля
+
+В Управлении отдельная кнопка запрашивает только авторизованный GET
+`/core/persona`, `Cache-Control: no-store`. Сервер возвращает фиксированную
+версию/тон/детализацию/род/выразительность или фиксированный `invalid` с null
+полями; ни одно неизвестное значение, произвольный prompt, credential или
+память не выдаётся. Запрос только после явного нажатия, без мутаций, вызова
+провайдера или повторов. Результат очищается при уходе из раздела, скрытии или
+выходе. Это прозрачность настройки, не доказательство поведения модели и не
+реальное настроение. Для работы по-прежнему есть нейтральный временный режим.

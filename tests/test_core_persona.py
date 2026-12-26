@@ -180,3 +180,25 @@ class PersonaTests(TestCase):
                 self.assertEqual(request(port,'/chat',method='POST',body={'message':'fixture'})[0],200)
                 self.assertEqual(model.payloads[-1]['messages'][0]['content'],PROMPT_V2)
                 self.assertEqual(len(request(port,'/v2/memory')[2]),1)
+
+    def test_owner_only_persona_observation_fixed_labels_no_model_call(self):
+        model=ThreadingHTTPServer(('127.0.0.1',0),FakeModelHandler);model.payloads=[]
+        model.reply=(200,{'choices':[{'message':{'content':'synthetic'}}]})
+        thread=threading.Thread(target=model.serve_forever,daemon=True);thread.start()
+        self.addCleanup(model.server_close);self.addCleanup(thread.join,5);self.addCleanup(model.shutdown)
+        default={'status':'default','schema_version':0,'tone':'natural','detail':'balanced','grammar':'neutral','expression':'plain'}
+        configured1={'status':'configured','schema_version':1,'tone':'warm','detail':'brief','grammar':'feminine','expression':'plain'}
+        configured2={**configured1,'schema_version':2,'expression':'playful'}
+        invalid={k:(None if k!='status' else 'invalid') for k in default}
+        settings={'AI_API_KEY':'synthetic-key','AI_BASE_URL':f'http://127.0.0.1:{model.server_port}/v1','AI_MODEL':'fixture-model'}
+        for raw,expected in (('',default),(PROFILE,configured1),(PROFILE_V2,configured2),('{"prompt":"'+PRIVATE+'"}',invalid)):
+            with self.subTest(raw=raw),tempfile.TemporaryDirectory() as tmp:
+                with patch.object(config,'AI_PERSONA_PROFILE',raw),patch.object(config,'create_chat_provider') as make:
+                    self.assertEqual(config.describe_persona(),expected);make.assert_not_called()
+                root=Path(tmp)
+                with local_api(env_for(root,**settings,AI_PERSONA_PROFILE=raw)) as port:
+                    code,headers,_=request(port,'/core/persona',auth=False);self.assertEqual((code,headers['Cache-Control']),(401,'no-store'))
+                    code,headers,result=request(port,'/core/persona');self.assertEqual((code,headers['Cache-Control']),(200,'no-store'));self.assertEqual(result,expected)
+                    self.assertNotIn(PRIVATE,str(result));self.assertEqual(request(port,'/core/persona?unexpected=1')[0],422)
+                    self.assertEqual(request(port,'/core/persona',method='POST',body={'expression':'playful'})[0],405)
+                    self.assertEqual(model.payloads,[]);self.assertFalse((root/'memory.sqlite3').exists())

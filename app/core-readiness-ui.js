@@ -39,16 +39,58 @@ function validate(data){
   else if(["daily_limit","attempts_remaining","utc_day"].some(k=>durable[k]!==null))invalid();
   return data;
 }
+const PERSONA_LABELS={tone:{natural:"естественный",warm:"доброжелательный",formal:"деловой"},detail:{balanced:"сбалансированно",brief:"кратко",detailed:"подробно"},grammar:{neutral:"нейтральный",feminine:"женский род"},expression:{plain:"без дополнения",light_humor:"лёгкий юмор",direct:"прямой",playful:"игровой"}};
+function validatePersona(data){
+  const fields=Object.keys(PERSONA_LABELS);
+  if(!exact(data,["status","schema_version",...fields]))invalid();
+  if(data.status==="invalid"){
+    if(data.schema_version!==null||fields.some(k=>data[k]!==null))invalid();
+  }else if(data.status==="default"){
+    if(data.schema_version!==0||data.tone!=="natural"||data.detail!=="balanced"||data.grammar!=="neutral"||data.expression!=="plain")invalid();
+  }else if(data.status==="configured"){
+    if(![1,2].includes(data.schema_version)||fields.some(k=>typeof data[k]!=="string"||!Object.hasOwn(PERSONA_LABELS[k],data[k]))||(data.schema_version===1&&data.expression!=="plain"))invalid();
+  }else invalid();
+  return data;
+}
+class PersonaPanel{
+  constructor({get,api,active,setTimer,clearTimer}){
+    Object.assign(this,{get,api,active,setTimer,clearTimer});this.controller=null;this.timeout=null;
+    get("personaCheck").addEventListener("click",()=>void this.check());this.refresh();
+  }
+  refresh(){this.get("personaCheck").disabled=!this.active()||!!this.controller;}
+  clearResult(){this.get("personaResult").textContent="";this.get("personaResult").hidden=true;}
+  invalidate(){this.controller?.abort();this.controller=null;if(this.timeout!==null)this.clearTimer(this.timeout);this.timeout=null;}
+  close(){this.invalidate();this.clearResult();this.get("personaStatus").textContent="Не проверено. Запрос только вручную.";this.refresh();}
+  async check(){
+    if(!this.active()||this.controller)return;
+    this.invalidate();this.clearResult();const c=new AbortController();this.controller=c;
+    const valid=()=>this.active()&&this.controller===c&&!c.signal.aborted;
+    this.refresh();this.get("personaStatus").textContent="Проверяю локальные настройки…";
+    this.timeout=this.setTimer(()=>{if(this.controller!==c)return;if(!valid()){this.close();return;}this.invalidate();this.clearResult();this.get("personaStatus").textContent="Время проверки истекло. Автоматического повтора нет.";this.refresh();},20000);
+    try{
+      const p=validatePersona(await this.api("/core/persona",{signal:c.signal,redirect:"error"},1024));
+      if(!valid())return;
+      if(p.status==="invalid")this.get("personaStatus").textContent="Серверный профиль некорректен. Значения скрыты; проверка и изменение только оператором.";
+      else{
+        this.get("personaResult").textContent=(p.status==="default"?"Базовый профиль":"Профиль версии "+p.schema_version)+". Тон: "+PERSONA_LABELS.tone[p.tone]+" · Детали: "+PERSONA_LABELS.detail[p.detail]+" · Грамматика: "+PERSONA_LABELS.grammar[p.grammar]+" · Выразительность: "+PERSONA_LABELS.expression[p.expression]+".";
+        this.get("personaResult").hidden=false;this.get("personaStatus").textContent="Получены только локальные настройки. Провайдер не вызывался; поведение модели не проверено.";
+      }
+      this.invalidate();this.refresh();
+    }catch(_){if(valid()){this.invalidate();this.clearResult();this.get("personaStatus").textContent="Не удалось подтвердить настройки стиля. Автоматического повтора нет.";this.refresh();}}
+    finally{if(this.controller===c&&!valid())this.close();}
+  }
+}
 class CoreReadinessPanel{
   constructor({get,element,api,active,setTimer=root.setTimeout.bind(root),clearTimer=root.clearTimeout.bind(root)}){
     Object.assign(this,{get,element,api,active,setTimer,clearTimer});this.controller=null;this.timeout=null;this.generation=0;
     get("coreReadinessCheck").addEventListener("click",()=>void this.check());
+    this.persona=new PersonaPanel({get,api,active,setTimer,clearTimer});
     this.refresh();
   }
-  refresh(){this.get("coreReadinessCheck").disabled=!this.active()||!!this.controller;}
+  refresh(){this.get("coreReadinessCheck").disabled=!this.active()||!!this.controller;this.persona.refresh();}
   clearResult(){this.get("coreReadinessResult").hidden=true;this.get("coreReadinessProvider").textContent="";this.get("coreReadinessFlags").replaceChildren();this.get("coreReadinessProcess").textContent="";this.get("coreReadinessDurable").textContent="";}
   invalidate(){this.generation++;this.controller?.abort();this.controller=null;if(this.timeout!==null)this.clearTimer(this.timeout);this.timeout=null;}
-  close(){this.invalidate();this.clearResult();this.get("coreReadinessStatus").textContent="Не проверено. Запрос только вручную.";this.refresh();}
+  close(){this.invalidate();this.clearResult();this.get("coreReadinessStatus").textContent="Не проверено. Запрос только вручную.";this.persona.close();this.refresh();}
   render(data){
     const provider=this.get("coreReadinessProvider");provider.textContent=(data.provider_configured?"Локальная конфигурация модели подтверждена сервером.":"Локальная конфигурация модели не подтверждена.")+
       " Режим: "+MODES[data.provider_mode]+". Транспорт: "+TRANSPORT[data.transport]+".";
@@ -84,4 +126,4 @@ class CoreReadinessPanel{
     }}finally{if(this.controller===c&&!valid())this.close();}
   }
 }
-const api={validate,utcDay,CoreReadinessPanel};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.K01CoreReadinessUI=api;})(globalThis);
+const api={validate,utcDay,CoreReadinessPanel,validatePersona,PersonaPanel};if(typeof module!=="undefined"&&module.exports)module.exports=api;else root.K01CoreReadinessUI=api;})(globalThis);

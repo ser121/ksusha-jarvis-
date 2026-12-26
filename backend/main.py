@@ -63,7 +63,7 @@ from .config import (
     K01_LOGIN_PASSWORD,
     MEMORY_DB_PATH,
     MEMORY_LEGACY_JSON_PATH,
-    ai_is_configured, configured_persona_prompt, PersonaConfigurationError,
+    ai_is_configured, configured_persona_prompt, describe_persona, PersonaConfigurationError,
     VOICE_PROVIDER, VOICE_YANDEX_API_KEY, VOICE_YANDEX_ALLOW_PAYG, VOICE_YANDEX_VOICE,
     VOICE_YANDEX_ALLOW_STT,
 )
@@ -510,6 +510,13 @@ def core_readiness(request: Request):
         return describe_readiness()
     except ReadinessUnavailable:
         raise HTTPException(status_code=503, detail="CORE readiness unavailable") from None
+
+
+@app.get("/core/persona", dependencies=[Depends(require_api_token)])
+def core_persona(request: Request):
+    if request.query_params:
+        raise HTTPException(status_code=422, detail="Invalid CORE persona query")
+    return describe_persona()
 
 
 # ---------- AI CHAT ----------

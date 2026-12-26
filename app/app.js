@@ -26,6 +26,29 @@ function clearOwnerLoginRequired() {
   try {window.localStorage.removeItem(OWNER_LOGIN_REQUIRED_KEY);} catch (_) {}
   try {window.sessionStorage.removeItem(OWNER_LOGIN_REQUIRED_KEY);} catch (_) {}
 }
+const AUTH_REQUEST_MS = 15000, AUTH_RESPONSE_BYTES = 4096;
+let authController=null;
+const SESSION_REJECTED_NOTICE="Сервер не подтвердил сессию. Она могла истечь или браузер не передал защищённый cookie. Войди снова.";
+function browserTransportAllowed(){
+  const location=window.location;
+  return location.protocol==="https:"||(location.protocol==="http:"&&["localhost","127.0.0.1","[::1]"].includes(location.hostname));
+}
+function startAuthAttempt(){
+  authController?.abort();
+  const controller=new AbortController();authController=controller;
+  const attempt=++authAttempt;
+  const timer=setTimeout(()=>controller.abort(),AUTH_REQUEST_MS);
+  return {attempt,controller,timer};
+}
+function finishAuthAttempt({controller,timer}){clearTimeout(timer);if(authController===controller)authController=null;}
+function invalidateAuth(){++authAttempt;authController?.abort();authController=null;}
+async function sessionConfirmation(response,signal){
+  if(!response.ok)return false;
+  try {return (await boundedJson(response,AUTH_RESPONSE_BYTES,signal))?.status==="authenticated";}
+  catch(_){return false;}
+}
+const AUTH_CONNECTION_NOTICE="Нет подтверждения связи с сервером. Проверь соединение или SSH-туннель и обнови страницу. Пароль автоматически не отправляется повторно.";
+const COOKIE_NOTICE="Пароль принят, но браузер не подтвердил защищённую сессию. Возможно, он не сохранил Secure-cookie при HTTP-просмотре. Нужен доверенный HTTPS-адрес. Не отключай защиту cookie.";
 let authAttempt = 0, currentView = "home", chatBusy = false, memoryRecords = [], activeFolder = null;
 let chatRequest=null,chatRestorable=null;
 let memoryAttempt = 0, agentAttempt = 0, agentBusy = false, loggingOut = false;
@@ -139,7 +162,7 @@ speechSend.addEventListener("click", async () => {
       cache:"no-store",redirect:"error",signal:controller.signal,
       headers:{"Content-Type":"application/json",Accept:"audio/mpeg"},body});
     if (!valid()) {try {void response.body?.cancel().catch(()=>{});} catch (_) {} return;}
-    if (response.status === 401) {showLogin("Сессия истекла. Войди снова."); return;}
+    if (response.status === 401) {showLogin(SESSION_REJECTED_NOTICE); return;}
     const audio = await window.K01VoiceOutput.readMp3(response,controller.signal);
     if (!valid()) return;
     speechUrl = window.URL.createObjectURL(audio);
@@ -250,10 +273,11 @@ $("#voiceUseDraft").addEventListener("click", () => {
   voiceDraft.value = ""; voiceDraftPanel.hidden = true;
   voiceTranscribeStatus.textContent = "Добавлено в поле сообщения. Отправка только вручную.";
 });
-window.addEventListener("pagehide", () => { gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
+window.addEventListener("pagehide", () => { invalidateAuth();if(!loggingOut){const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
+    if(!gate.active&&authController&&!loggingOut){invalidateAuth();showLogin("Проверка сессии прервана. Обнови страницу или войди снова.");const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}
     if(currentView==="chat")closeChatInteraction(true);
     clearSynthesis();resetNeuralCamera();closeAvatarMode();voice.reset();
     coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
@@ -295,14 +319,25 @@ function showLogin(message = "") {
   mainApp.hidden = true; loginScreen.hidden = false;
   loginError.textContent = message; loginError.hidden = !message;
 }
+function showConnectionConfirmed(){
+  const https=window.location.protocol==="https:";
+  $("#connectionText").textContent = https?"Сессия подтверждена · HTTPS":"Сессия подтверждена · локальный HTTP";
+  $(".status-right").textContent = https?"HTTPS":"LOCAL";
+  $(".chat-status span").textContent = https?"HTTPS · сессия подтверждена":"Локальный HTTP-просмотр";
+}
+function showConnectionUnknown(){
+  $("#connectionText").textContent="Связь или сессия не перепроверена";
+  $(".status-right").textContent="CHECK";
+  $(".chat-status span").textContent="Нет подтверждения связи";
+}
 function showAuthenticated() {
   gate.start();
   loginScreen.hidden = true; mainApp.hidden = false;
-  $("#connectionText").textContent = "Защищённая сессия активна";
-  $(".status-right").textContent = "SECURE";
-  $(".chat-status span").textContent = "Защищённый канал";
+  showConnectionConfirmed();
   voice.reset(); showView("home"); void refreshStatus();
 }
+window.addEventListener("offline",()=>{if(gate.active)showConnectionUnknown();});
+window.addEventListener("online",()=>{if(gate.active)void refreshStatus();});
 function apiError(payload, fallback) { return typeof payload?.detail === "string" ? payload.detail : fallback; }
 async function api(path, options = {}, maxBytes=null) {
   const {epoch, signal: sessionSignal} = gate.snapshot();
@@ -318,7 +353,7 @@ async function api(path, options = {}, maxBytes=null) {
     throw error;
   }
   if (!valid()) return null;
-  if (response.status === 401) { showLogin("Сессия истекла. Войди снова."); return null; }
+  if (response.status === 401) { showLogin(SESSION_REJECTED_NOTICE); return null; }
   const payload = maxBytes===null?await response.json().catch(() => null):await boundedJson(response,maxBytes,signal);
   if (!valid()) return null;
   if (!response.ok) {
@@ -333,50 +368,71 @@ window.addEventListener("storage",event=>{
   manualMemoryDraft?.storageChanged(event);
   if(event.key===OWNER_LOGIN_REQUIRED_KEY&&event.newValue!==null){
     try {window.sessionStorage.setItem(OWNER_LOGIN_REQUIRED_KEY,"1");} catch (_) {}
-    ++authAttempt;showLogin(OWNER_LOGIN_REQUIRED_NOTICE);
+    invalidateAuth();showLogin(OWNER_LOGIN_REQUIRED_NOTICE);
     if(!loggingOut){const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}
   }
 });
 async function checkSession() {
-  const attempt = ++authAttempt;
+  if(loggingOut||loginForm.querySelector("button").disabled)return;
+  const transportAllowed=browserTransportAllowed();
+  if(!transportAllowed){showLogin("Вход заблокирован: открой K-01 через доверенный HTTPS или локальный SSH-просмотр.");return;}
   if(ownerLoginRequired()){showLogin(OWNER_LOGIN_REQUIRED_NOTICE);return;}
+  const operation=startAuthAttempt(), {attempt,controller}=operation;
   try {
-    const response = await fetch("/auth/session", {credentials:"same-origin", cache:"no-store", headers:{Accept:"application/json"}});
-    if (attempt !== authAttempt) return;
+    const response = await fetch("/auth/session", {credentials:"same-origin", cache:"no-store", redirect:"error", signal:controller.signal,headers:{Accept:"application/json"}});
+    if(attempt!==authAttempt)return;
     if(ownerLoginRequired()){showLogin(OWNER_LOGIN_REQUIRED_NOTICE);return;}
-    if (response.ok) { showAuthenticated(); return; }
-  } catch (_) {}
-  if (attempt === authAttempt) showLogin();
+    if(response.status===401){showLogin();return;}
+    const confirmed=await sessionConfirmation(response,controller.signal);
+    if(attempt!==authAttempt)return;
+    if(ownerLoginRequired()){showLogin(OWNER_LOGIN_REQUIRED_NOTICE);return;}
+    if(confirmed&&!controller.signal.aborted){showAuthenticated();return;}
+    showLogin(AUTH_CONNECTION_NOTICE);
+  } catch (_) {if(attempt===authAttempt)showLogin(AUTH_CONNECTION_NOTICE);}
+  finally{finishAuthAttempt(operation);}
 }
 loginForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (loggingOut) return;
-  const attempt = ++authAttempt;
   const button = loginForm.querySelector("button");
+  if(loggingOut||button.disabled)return;
+  if(!browserTransportAllowed()){showLogin("Вход заблокирован: открой K-01 через доверенный HTTPS или локальный SSH-просмотр.");return;}
+  const operation=startAuthAttempt(), {attempt,controller}=operation;
   button.disabled = true; button.textContent = "Проверка…"; loginError.hidden = true;
   try {
-    const response = await fetch("/auth/session", {method:"POST", credentials:"same-origin", cache:"no-store",
-      headers:{"Content-Type":"application/json", Accept:"application/json"}, body:JSON.stringify({password:loginPassword.value})});
-    if (attempt !== authAttempt) return;
-    if (!response.ok) { const data = await response.json().catch(() => ({})); throw new Error(response.status === 401 ? "Неверный пароль." : apiError(data, "Не удалось войти.")); }
-    const confirmation=await response.json().catch(()=>null);
-    if (attempt !== authAttempt) return;
-    if(confirmation?.status!=="authenticated")throw Error("Сервер не подтвердил вход.");
-    clearOwnerLoginRequired();loginPassword.value = ""; showAuthenticated();
-  } catch (error) { if (attempt === authAttempt) showLogin(error.message || "Сервер недоступен."); }
-  finally { if (attempt === authAttempt) { button.disabled = false; button.textContent = "Войти в K-01"; } }
+    const body=JSON.stringify({password:loginPassword.value});loginPassword.value="";
+    const response = await fetch("/auth/session", {method:"POST", credentials:"same-origin", cache:"no-store",redirect:"error",signal:controller.signal,
+      headers:{"Content-Type":"application/json", Accept:"application/json"}, body});
+    if(attempt!==authAttempt)return;
+    if(!response.ok){
+      showLogin(response.status===401?"Неверный пароль.":response.status===429?"Слишком много попыток входа. Подожди и попробуй позже.":AUTH_CONNECTION_NOTICE);return;
+    }
+    const confirmed=await sessionConfirmation(response,controller.signal);
+    if(attempt!==authAttempt)return;
+    if(!confirmed){showLogin(controller.signal.aborted?AUTH_CONNECTION_NOTICE:"Сервер не подтвердил вход.");return;}
+    // POST confirms password exchange; only a separate credentialed GET proves
+    // the browser accepted and returned the HttpOnly Secure session cookie.
+    const verification=await fetch("/auth/session",{credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,headers:{Accept:"application/json"}});
+    if(attempt!==authAttempt)return;
+    if(verification.status===401){showLogin(COOKIE_NOTICE);return;}
+    const valid=await sessionConfirmation(verification,controller.signal);
+    if(attempt!==authAttempt)return;
+    if(!valid||controller.signal.aborted){showLogin(AUTH_CONNECTION_NOTICE);return;}
+    clearOwnerLoginRequired();showAuthenticated();
+  } catch (_) {if(attempt===authAttempt)showLogin(AUTH_CONNECTION_NOTICE);}
+  finally {finishAuthAttempt(operation);if(attempt===authAttempt){button.disabled=false;button.textContent="Войти в K-01";}}
 });
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true; loggingOut = true;
   requireOwnerLogin();
-  ++authAttempt;
+  invalidateAuth();
   showLogin("Завершение сессии…");
   const button = loginForm.querySelector("button"); button.disabled = true;
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),AUTH_REQUEST_MS);
   try {
-    const response = await fetch("/auth/session", {method:"DELETE", credentials:"same-origin", cache:"no-store"});
+    const response = await fetch("/auth/session", {method:"DELETE", credentials:"same-origin", cache:"no-store",redirect:"error",signal:controller.signal});
     loginError.textContent = response.ok ? "Сессия завершена." : "Сервер не подтвердил выход. Не оставляй устройство без присмотра.";
   } catch (_) { loginError.textContent = "Нет связи: сервер не подтвердил выход."; }
-  finally { logoutButton.disabled = false; loggingOut = false; button.disabled = false; }
+  finally {clearTimeout(timer);logoutButton.disabled = false; loggingOut = false; button.disabled = false; }
 });
 
 const views = ["home","chat","memory","work","more"];
@@ -423,7 +479,7 @@ async function refreshStatus() {
   try {
     const data = await api("/voice/capabilities");
     if (data && gate.valid(epoch)) {
-      speechCapabilities = data; refreshVoiceButtons(); refreshSpeechButton();
+      showConnectionConfirmed();speechCapabilities = data; refreshVoiceButtons(); refreshSpeechButton();
       const configured = data.transcription || data.synthesis;
       state("#voiceState", configured ? "Провайдер настроен" : (voice.available ? "Локальная запись" : "Микрофон недоступен"), configured ? "ok" : "muted");
       $("#voiceDetail").textContent = configured ? "Реальная речь требует проверки" : "Серверная речь выключена";
@@ -431,7 +487,7 @@ async function refreshStatus() {
         "Запись остаётся на устройстве до отдельного согласия на распознавание." :
         "Распознавание не настроено или локальный декодер недоступен. Запись остаётся на устройстве.";
     }
-  } catch (_) { if (gate.valid(epoch)) { speechCapabilities = null; refreshVoiceButtons(); refreshSpeechButton(); state("#voiceState", "Не проверено", "warn"); } }
+  } catch (_) { if (gate.valid(epoch)) { showConnectionUnknown();speechCapabilities = null; refreshVoiceButtons(); refreshSpeechButton(); state("#voiceState", "Не проверено", "warn"); } }
 }
 
 const form = $("#chatForm"), input = $("#messageInput"), messages = $("#messages");
@@ -486,7 +542,7 @@ form.addEventListener("submit", async event => {
       signal:controller.signal,headers:{Accept:"application/json","Content-Type":"application/json"},body});
     // A real 401 still ends the same owner epoch even if this screen was left.
     // Never let an old request end a newer authenticated session.
-    if(response.status===401){discardChatResponse(response);if(gate.valid(epoch))showLogin("Сессия истекла. Войди снова.");return;}
+    if(response.status===401){discardChatResponse(response);if(gate.valid(epoch))showLogin(SESSION_REJECTED_NOTICE);return;}
     if(!valid()){discardChatResponse(response);return;}
     if(!response.ok){discardChatResponse(response);showChatNotice(window.K01UI.chatFailureText(response.status),value);return;}
     let answer=null;
@@ -718,7 +774,7 @@ async function requestEdit(selection,method,body) {
     method,credentials:"same-origin",cache:"no-store",redirect:"error",signal:controller.signal,
     headers:{Accept:"application/json",...(body!==undefined?{"Content-Type":"application/json"}:{})},...(body!==undefined?{body}:{})});
   if(!valid()){try{void response.body?.cancel().catch(()=>{});}catch(_){}return null;}
-  if(response.status===401){showLogin("Сессия истекла. Войди снова.");return null;}
+  if(response.status===401){showLogin(SESSION_REJECTED_NOTICE);return null;}
   if(!response.ok){try{void response.body?.cancel().catch(()=>{});}catch(_){}
     const error=new Error("Edit rejected");error.status=response.status;throw error;}
   const data=await editApi.boundedJson(response,controller.signal);
@@ -1458,7 +1514,7 @@ async function fetchAttachment(path,signal){
   const response=await fetch(path,{credentials:"same-origin",cache:"no-store",redirect:"error",signal,headers:{Accept:"application/octet-stream"}});
   if(!gate.valid(epoch)||signal.aborted||response.status===401){
     try{void response.body?.cancel().catch(()=>{});}catch(_){}
-    if(gate.valid(epoch)&&response.status===401)showLogin("Сессия истекла. Войди снова.");
+    if(gate.valid(epoch)&&response.status===401)showLogin(SESSION_REJECTED_NOTICE);
     return null;
   }
   return response;

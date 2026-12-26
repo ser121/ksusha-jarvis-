@@ -174,3 +174,16 @@ viewBottom=777, navTop=785, navBottom=844. Это браузерная пров�
 невалидного ответа и позднего результата после навигации/скрытия/выхода.
 Не выполнено реальное испытание на физическом iPhone, с рабочим VPS или
 платным провайдером; настройки квот и transport retries сервера не изменены.
+
+### Browser login and SSH preview
+
+Login POST confirms the password exchange; the interface opens private views only after a separate same-origin, no-store GET confirms that the browser actually returned the session cookie. Both requests share a bounded 15-second attempt; no automatic password retry is performed. Hiding or leaving the page invalidates an unfinished login; logout also waits at most 15 seconds and the local owner-login lock survives an unconfirmed server revocation. If the cookie is refused, the UI stays locked and distinguishes this from a lost connection or a rejected password. Public HTTP password entry is blocked; literal localhost/loopback HTTP remains a test-only SSH preview and is labeled accordingly. The Secure, HttpOnly, SameSite=Strict cookie is unchanged. Some browsers may reject a Secure cookie on local HTTP even when the SSH tunnel itself is encrypted: use trusted HTTPS rather than disabling the cookie flags. Browser online/offline events are hints, not proof; a reconnect only refreshes read-only status while the current session is active. The real iPhone Safari/Yandex browser and SSH forwarding path still require separate validation.
+
+Developer-only optional browser smoke: `scripts/session_browser_smoke.py`
+checks the actual local app, a simulated rejected cookie and a lost GET.
+`scripts/session_https_browser_smoke.py` checks real TLS against a disposable
+certificate trusted only in temporary test NSS state, with browser TLS error
+bypass disabled. Both require `--synthetic-only` and the path to an already
+installed Chromium, never contact the owner VPS or issue external calls.
+Physical iPhone/Safari trust, SSH forwarding and real network transitions remain
+separate owner-approved acceptance gates.

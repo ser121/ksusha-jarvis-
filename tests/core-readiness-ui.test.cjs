@@ -47,3 +47,17 @@ test("stale hidden/nav request aborted, no retry and 20s timeout clears old snap
  active=true;panel.refresh();assert.equal(calls.length,1);assert.equal(get("coreReadinessCheck").disabled,false);
  const second=panel.check();tick();assert.equal(calls[1].aborted,true);release(defaults());await second;assert.match(get("coreReadinessStatus").textContent,/Истекло время/);assert.equal(get("coreReadinessResult").hidden,true);assert.equal(calls.length,2);
 });
+
+const {validatePersona,PersonaPanel}=require("../app/core-readiness-ui.js");
+test("persona observation is strict, read-only and manual; stale results cleared",async()=>{
+ const fixture={status:"configured",schema_version:2,tone:"warm",detail:"brief",grammar:"feminine",expression:"playful"};
+ assert.deepEqual(validatePersona(fixture),fixture);
+ for(const x of [{...fixture,expression:"private marker"},{...fixture,schema_version:1},{...fixture,prompt:"private marker"},{...fixture,status:"invalid"}])assert.throws(()=>validatePersona(x));
+ const els=new Map(),calls=[];let release,tick,active=true;
+ const get=id=>{if(!els.has(id))els.set(id,new El());return els.get(id);};
+ const panel=new PersonaPanel({get,api:(path,opts,max)=>{calls.push({path,opts,max});return new Promise(r=>release=r)},active:()=>active,setTimer:f=>{tick=f;return 3},clearTimer:()=>{}});
+ assert.equal(calls.length,0);let run=panel.check();assert.equal(calls[0].path,"/core/persona");assert.equal(calls[0].opts.method,undefined);assert.equal(calls[0].opts.redirect,"error");assert.equal(calls[0].max,1024);release(fixture);await run;
+ assert.match(get("personaResult").textContent,/игровой/);assert.match(get("personaStatus").textContent,/Провайдер не вызывался/);
+ run=panel.check();active=false;panel.close();assert.equal(calls[1].opts.signal.aborted,true);release(fixture);await run;assert.equal(get("personaResult").textContent,"");assert.equal(get("personaCheck").disabled,true);
+ active=true;panel.refresh();assert.equal(calls.length,2);run=panel.check();tick();release(fixture);await run;assert.equal(calls[2].opts.signal.aborted,true);assert.equal(get("personaResult").hidden,true);assert.match(get("personaStatus").textContent,/истекло/);
+});

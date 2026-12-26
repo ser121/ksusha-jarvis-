@@ -13,7 +13,7 @@
   <title>K-01 · Ксюша</title>
 </head>
 <body>
-  <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Защищённая сессия · HTTPS</p></div></section>
+  <section class="login-screen" id="loginScreen" aria-labelledby="loginTitle"><div class="login-card"><div class="login-mark">K·01</div><p class="eyebrow">SECURE OWNER ACCESS</p><h1 id="loginTitle">Ксюша <em>K-01</em></h1><p class="muted">Вход в личную систему</p><form id="loginForm" class="login-form"><label for="loginPassword">Пароль владельца</label><input id="loginPassword" type="password" autocomplete="current-password" maxlength="1024" required placeholder="Введи пароль"><button class="login-submit" type="submit">Войти в K-01</button><p id="loginError" class="login-error" role="alert" hidden></p></form><p class="login-footnote">Доверенный HTTPS · локальный SSH-просмотр только для теста</p></div></section>
   <main class="app" id="mainApp" data-graphics="economy" hidden>
     <header class="topbar">
       <button class="brand" id="brandHome" type="button" data-view="home" aria-label="K-01, главная"><span class="brand-mark">K<span>·</span>01</span><span><b>КСЮША</b><small>PERSONAL AI SYSTEM</small></span></button>
@@ -92,7 +92,7 @@
       <div class="page-heading"><p class="eyebrow">COMMUNICATION LINK</p><h1 id="chatTitle" tabindex="-1">Диалог</h1><p class="muted">Канал общения K-01</p></div>
       <div class="control-row" id="avatarChatLaunch"><button id="avatarOpenChat" type="button">Полноэкранный AVATAR (тест)</button></div>
       <div id="avatarChatMount" hidden></div>
-      <div class="chat-status"><i></i><span>Проверка сессии</span><small>SECURE API</small></div>
+      <div class="chat-status"><i></i><span>Проверка сессии</span><small>SESSION API</small></div>
       <div class="messages" id="messages" aria-live="polite"><article class="message assistant"><small>K-01 · СИСТЕМА</small><p>Канал готов к работе. Напиши сообщение, и я отправлю его серверному ядру K-01.</p></article></div>
       <section id="chatRequestState" class="control-panel chat-request-state" aria-label="Состояние запроса" hidden>
         <p id="chatRequestStatus" role="status" aria-live="polite"></p>
@@ -505,6 +505,14 @@
           <div class="core-readiness-item"><h3>Постоянный дневной счётчик</h3><p id="coreReadinessDurable"></p></div>
           <div class="core-readiness-item"><h3>Не проверено</h3><p>Связь с моделью · тариф и денежный баланс · денежный потолок расходов.</p><small class="muted">Попытки не являются деньгами. Снимок не гарантирует следующую попытку. Здесь нет изменения лимитов или провайдера.</small></div>
         </div>
+      </section>
+      <section class="control-panel" aria-labelledby="personaTitle">
+        <h2 id="personaTitle">HUMANIZATION · стиль общения</h2>
+        <p class="muted">Только фиксированные настройки сервера. Это не эмоции, не проверка реальной модели и не изменение разрешений.</p>
+        <div class="control-row"><button id="personaCheck" type="button" disabled>Проверить настройки стиля</button></div>
+        <p id="personaStatus" class="muted" role="status" aria-live="polite">Не проверено. Запрос только вручную.</p>
+        <p id="personaResult" hidden></p>
+        <small class="muted">Для временного отключения выразительности выбери нейтральный рабочий режим в Диалоге. Изменение серверного профиля требует согласования.</small>
       </section>
       <section class="control-panel" aria-labelledby="platformAuthTitle">
         <h2 id="platformAuthTitle">SECURITY · ключи доступа (диагностика)</h2>

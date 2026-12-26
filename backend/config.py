@@ -127,6 +127,23 @@ def configured_persona_prompt(*, neutral=False):
     return persona_prompt(AI_PERSONA_PROFILE, neutral=neutral)
 
 
+def describe_persona():
+    """Fixed local profile labels; never model, secret, or prompt output."""
+    raw = AI_PERSONA_PROFILE
+    try:
+        persona_prompt(raw)
+    except PersonaConfigurationError:
+        return {"status": "invalid", "schema_version": None, "tone": None,
+                "detail": None, "grammar": None, "expression": None}
+    if raw == "":
+        return {"status": "default", "schema_version": 0, "tone": "natural",
+                "detail": "balanced", "grammar": "neutral", "expression": "plain"}
+    profile = json.loads(raw)
+    return {"status": "configured", "schema_version": profile["schema_version"],
+            "tone": profile["tone"], "detail": profile["detail"],
+            "grammar": profile["grammar"], "expression": profile.get("expression", "plain")}
+
+
 def ai_is_configured():
     # Local configuration validation only: health never calls a model.
     try:

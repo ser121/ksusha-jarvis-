@@ -456,6 +456,7 @@ function showChatNotice(text,restorable=null){
   chatRestorable=restorable;chatRequestStatus.textContent=text;chatRequestState.hidden=!text;refreshChatRestore();
 }
 function closeChatInteraction(interrupted){
+  $("#chatNeutral").checked=false;
   const pending=chatRequest;chatRequest=null;
   pending?.controller.abort();chatBusy=false;form.querySelector("button").disabled=false;
   showChatNotice(interrupted&&pending?window.K01UI.chatFailureText("interrupted"):"");
@@ -474,7 +475,7 @@ form.addEventListener("submit", async event => {
   const value = input.value.trim(), {epoch} = gate.snapshot();
   if (!value || chatBusy || !gate.valid(epoch)||currentView!=="chat"||document.hidden) return;
   showChatNotice("");
-  let body;try{body=window.K01UI.chatPayload(value,chatHistory);}catch(_){showChatNotice(window.K01UI.chatFailureText("local"));return;}
+  let body;try{body=window.K01UI.chatPayload(value,chatHistory,$("#chatNeutral").checked===true?"neutral":"configured");}catch(_){showChatNotice(window.K01UI.chatFailureText("local"));return;}
   const controller=new AbortController(),active={controller};chatRequest=active;
   const valid=()=>chatRequest===active&&gate.valid(epoch)&&currentView==="chat"&&!document.hidden&&!controller.signal.aborted;
   chatBusy=true;syncAvatarStage();addMessage(value,"user");input.value="";resizeChatInput();

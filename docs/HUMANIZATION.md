@@ -128,3 +128,17 @@ K-01. Потенциальное расширение MEMORY через суще
 эмоциональных утверждений, ложных фактов и утечек, работа при потере сети,
 физический iPhone/реальный голос и согласованная модель. Использовать
 только синтетические данные до отдельного согласия на реальную MEMORY.
+
+## Explicit neutral override
+
+The chat UI offers an explicit, view-local neutral work-mode selector. It can
+only reduce presentation expressiveness, never enable a new style beyond the
+operator profile or change permissions. A toggle sends no request and persists
+no data; it is applied to subsequent manually submitted chat messages. The
+selector clears when the view is left, the page hides, or the owner logs out.
+The backend keeps validated detail/grammar choices and replaces expressive
+style with fixed neutral work guidance; unset and configured requests retain
+prior behavior. This is a prompt contract, not verified real-model behavior.
+Manual MEMORY preference/event proposals remain ordinary data, with explicit
+source/provenance and separate authenticated owner approval. They never
+change the operator profile or infer emotional states automatically.

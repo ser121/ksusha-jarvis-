@@ -49,16 +49,17 @@ class LocalSpeech{
       this.synthesis.speak(utterance);return true;
     }catch(_){this.finish(run,"Не удалось запустить локальное озвучивание. Автоматического повтора нет.",true);return false;}
   }
+  cancelConfirmed(){try{this.synthesis.cancel();return !this.synthesis.speaking&&!this.synthesis.pending;}catch(_){return false;}}
   finish(run,notice,cancel=false){
     if(this.current!==run)return;
     this.current=null;if(run.timer!==null)this.unschedule(run.timer);
     run.utterance.onstart=run.utterance.onend=run.utterance.onerror=null;
-    if(cancel){try{this.synthesis.cancel();this.stopUnconfirmed=false;}catch(_){this.stopUnconfirmed=true;notice="Браузер не подтвердил остановку озвучивания.";}}
+    if(cancel){this.stopUnconfirmed=!this.cancelConfirmed();if(this.stopUnconfirmed)notice="Браузер не подтвердил остановку озвучивания.";}
     this.onStatus(notice);this.onChange();return !this.stopUnconfirmed;
   }
   stop(notice="Запрошена остановка локального озвучивания."){
     if(this.current)return this.finish(this.current,notice,true);
-    if(this.stopUnconfirmed){try{this.synthesis.cancel();this.stopUnconfirmed=false;}catch(_){notice="Браузер не подтвердил остановку озвучивания.";}
+    if(this.stopUnconfirmed){this.stopUnconfirmed=!this.cancelConfirmed();if(this.stopUnconfirmed)notice="Браузер не подтвердил остановку озвучивания.";
       this.onStatus(notice);this.onChange();return !this.stopUnconfirmed;}
     return true;
   }

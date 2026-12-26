@@ -66,6 +66,10 @@ _PERSONA_V2_GUARD = (
 )
 
 
+_PERSONA_NEUTRAL = ("Для этого ответа выбран нейтральный рабочий режим: отвечай спокойно, по существу, "
+                    "без шуток, кокетства, игрового недовольства и флирта, даже если предыдущие сообщения выдержаны в другом стиле.")
+
+
 class PersonaConfigurationError(ValueError):
     """Fixed diagnostic: never echo the selected environment value."""
 
@@ -79,7 +83,7 @@ def _persona_pairs(items):
     return result
 
 
-def persona_prompt(raw):
+def persona_prompt(raw, *, neutral=False):
     """Convert only bounded fixed style labels into provider-neutral instructions.
 
     No file/DB access, arbitrary prompt, identity inference or permission changes.
@@ -87,7 +91,7 @@ def persona_prompt(raw):
     fails closed and never reaches a provider.
     """
     if raw == "":
-        return DEFAULT_PERSONA_PROMPT
+        return " ".join((DEFAULT_PERSONA_PROMPT, _PERSONA_V2_GUARD, _PERSONA_NEUTRAL)) if neutral else DEFAULT_PERSONA_PROMPT
     try:
         if type(raw) is not str or len(raw.encode("utf-8")) > MAX_PERSONA_PROFILE_BYTES:
             raise ValueError()
@@ -108,17 +112,19 @@ def persona_prompt(raw):
             value = profile[field]
             if type(value) is not str or value not in labels:
                 raise ValueError()
-            if labels[value]:
+            if labels[value] and (not neutral or field in ("detail", "grammar")):
                 additions.append(labels[value])
-        if version == 2:
+        if version == 2 or neutral:
             additions.append(_PERSONA_V2_GUARD)
+        if neutral:
+            additions.append(_PERSONA_NEUTRAL)
     except (ValueError, TypeError, RecursionError, UnicodeError):
         raise PersonaConfigurationError("Invalid CORE personality profile") from None
     return " ".join([DEFAULT_PERSONA_PROMPT, *additions])
 
 
-def configured_persona_prompt():
-    return persona_prompt(AI_PERSONA_PROFILE)
+def configured_persona_prompt(*, neutral=False):
+    return persona_prompt(AI_PERSONA_PROFILE, neutral=neutral)
 
 
 def ai_is_configured():

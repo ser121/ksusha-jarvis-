@@ -163,6 +163,7 @@ class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     message: str = Field(min_length=1, max_length=10000)
     history: list[ChatMessage] = Field(default_factory=list, max_length=MAX_CHAT_HISTORY)
+    presentation_mode: Literal["configured", "neutral"] = "configured"
 
     @model_validator(mode="after")
     def check_text_budget(self):
@@ -575,7 +576,7 @@ def chat(request: ChatRequest):
         )
 
     try:
-        persona = configured_persona_prompt()
+        persona = configured_persona_prompt(neutral=request.presentation_mode == "neutral")
     except PersonaConfigurationError:
         raise HTTPException(status_code=503, detail="AI is not configured. Check API settings.") from None
     messages = [{"role": "system", "content": persona}]

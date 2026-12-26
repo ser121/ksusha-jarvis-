@@ -263,3 +263,13 @@ automatic code modification, or new runtime tool permissions are
 enabled. On a trusted device, the exported ZIP's local index.html is
 the preview; actual physical Safari/iPhone rendering and customer
 publication require separate verification/approval.
+
+The browser-only WORK business-v1 ZIP handoff is an independent,
+fresh format-1 static draft with the constant safe ID
+`k01-business-site`, verified byte-identical to this CLI's fixed
+create/export assets and archive format for that ID. It does not
+create a workspace directory or link prior revisions; format-2
+lineage, inspected project directories and precise field edit
+commands remain separately controlled CLI operations. See
+[PROJECT_DRAFT_UI.md](PROJECT_DRAFT_UI.md) for user-initiated
+browser export and device limitations.

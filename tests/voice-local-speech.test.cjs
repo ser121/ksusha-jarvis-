@@ -41,3 +41,5 @@ test('failed local stop remains explicitly stoppable, blocks new speech until ca
   const late=f.spoken[0].onend;f.synth.cancel=()=>{throw Error('stop failed')};assert.equal(f.t.stop(),false);assert.equal(f.t.stopUnconfirmed,true);assert.equal(f.t.current,null);assert.equal(f.t.canSpeak('Другой'),false);assert.deepEqual(f.t.inspect(),[]);late();assert.equal(f.t.stopUnconfirmed,true);
   f.synth.cancel=()=>{};assert.equal(f.t.stop(),true);assert.equal(f.t.stopUnconfirmed,false);assert.equal(f.t.speak('Другой'),true);
 });
+
+test('cancel without exception but with native busy flags remains unconfirmed until explicit successful retry',()=>{const f=fixture();f.t.inspect();f.t.choose(0);assert.equal(f.t.speak('Тест'),true);f.synth.speaking=true;f.synth.pending=true;assert.equal(f.t.stop(),false);assert.equal(f.t.stopUnconfirmed,true);assert.equal(f.t.canSpeak('Другой'),false);assert.equal(f.t.stop(),false);f.synth.speaking=false;assert.equal(f.t.stop(),false);f.synth.pending=false;assert.equal(f.t.stop(),true);assert.equal(f.t.stopUnconfirmed,false);assert.equal(f.t.canSpeak('Другой'),true);});

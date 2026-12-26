@@ -177,3 +177,33 @@ uncompressed image layer digests and the exact 89 allowed runtime files
 (36 static assets) from source commit `16dccaa72e33e46768d84f689b0c0f8f88c80ab1`.
 Archive verification does not authorize deployment. Stable #125 remains
 unchanged until Sergey explicitly approves a separate staging installation.
+
+## Next candidate after #130 — preflight and local handoff
+
+- WORK now locally prepares and downloads the reviewed business-v1 five-file
+  site ZIP, with a cryptographic digest and invalidation on edits or lifecycle
+  transitions. In synthetic authenticated Chromium (390×844), two downloads
+  independently matched the source CLI byte for byte; only the chosen service
+  field changed and the first archive remained unchanged. A separate local
+  recipient browser rendered the exact second ZIP's HTML/CSS. No publication,
+  client communication, payment, real customer material or external requests.
+  Physical iPhone Files/Safari and actual handoff are still unverified.
+- Optional neutral presentation downgrade is explicit for subsequent chat
+  requests, resets on hide/navigation/logout, carries no new permissions or
+  stored data, and preserves the operator profile default. The fixed prompt
+  and owner-reviewed MEMORY preference lifecycle passed synthetic loopback
+  checks; actual model behavior and real memory migration remain unverified.
+- VOICE fixed unconfirmed native cancellation: both speaking and pending flags
+  must clear, otherwise new speech and recording remain blocked pending an
+  explicit stop retry. Synthetic actual mobile-sized Chromium smoke passed;
+  no external STT/TTS or real microphone. Physical iPhone untested.
+- Source-only [preflight](FIRST_LAUNCH_PREFLIGHT.md) checks independent artifact
+  bytes and bounded reported inventory, never authorizes or executes deployment.
+  Real saved #125 and exact #130 candidate archives both returned verified
+  integrity with unknown inventory, incomplete and deployment denied. No target
+  server was contacted. The downloaded #130 archive independently matched all
+  19 OCI blobs, 13 layers and 89 exact runtime entries (36 static assets).
+
+Source readiness remains 70%; installed and independent readiness remain
+unmeasured. Stable #125, working VPS and main unchanged. The new candidate
+requires its own CI/Docker verification and separate staging approval.

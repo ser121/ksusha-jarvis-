@@ -98,6 +98,7 @@
         <p id="chatRequestStatus" role="status" aria-live="polite"></p>
         <div class="control-row"><button id="chatRestoreDraft" type="button" hidden disabled>Вернуть текст в поле</button></div>
       </section>
+      <div class="plan-deps"><label><input id="chatNeutral" type="checkbox" autocomplete="off"> Нейтральный рабочий режим</label><small class="muted">Только следующие сообщения; выключается при сворачивании, выходе или смене раздела. Не меняет права, память и голос.</small></div>
       <form class="composer" id="chatForm"><label class="sr-only" for="messageInput">Сообщение Ксюше</label><textarea id="messageInput" rows="1" maxlength="4000" placeholder="Напиши Ксюше..." required></textarea><button class="send-button" type="submit" aria-label="Отправить">↑</button></form>
       <div id="avatarBackStageRow" class="control-row" hidden><button id="avatarBackStage" type="button">Вернуться к сцене</button></div>
       <p class="fine-print">ИСТОРИЯ ДИАЛОГА ХРАНИТСЯ ТОЛЬКО В ТЕКУЩЕЙ СЕССИИ СТРАНИЦЫ</p>
@@ -331,7 +332,7 @@
       </section>
       <section class="control-panel" aria-labelledby="projectDraftSectionTitle">
         <h2 id="projectDraftSectionTitle">Локальный проект</h2>
-        <p class="muted">Подготовь локальный черновик статического сайта или структурированную страницу услуг. Не создание, публикация или запуск задачи AGENT.</p>
+        <p class="muted">Подготовь локальный черновик или ZIP статической страницы услуг. Только на устройстве, без публикации или задачи AGENT.</p>
         <div class="control-row"><button id="projectDraftOpen" type="button" aria-controls="projectDraftPanel" aria-expanded="false">Черновик проекта</button></div>
         <section id="projectDraftPanel" aria-labelledby="projectDraftHeading" hidden>
           <div class="avatar-stage-head"><h3 id="projectDraftHeading" tabindex="-1">Черновик статического проекта</h3><button id="projectDraftClose" class="folder-close" type="button">Закрыть</button></div>
@@ -367,8 +368,13 @@
                 <article id="projectDraftService3Preview" hidden><h6 id="projectDraftService3PreviewName"></h6><p id="projectDraftService3PreviewDescription"></p></article>
               </div><h5>О проекте</h5><p id="projectDraftPreviewAbout"></p><h5>Контакты</h5><p id="projectDraftPreviewContact"></p><p class="muted">Контактный канал не подключён.</p>
             </section>
-            <p class="muted">Это текстовый просмотр, не готовая страница. JSON открыт, не зашифрован и не отправлен. Создание отдельного проекта возможно позже только оператором.</p>
+            <p class="muted">Это текстовый просмотр, не готовая страница. JSON открыт, не зашифрован и не отправлен. Отдельное создание и история проекта через локальный CLI остаются ручными.</p>
             <div class="control-row"><button id="projectDraftDownload" type="button" disabled>Скачать проверенный JSON</button></div>
+            <section id="projectDraftZipArea" hidden aria-label="Локальный ZIP страницы услуг">
+              <p class="muted">ZIP содержит готовый статический макет и исходный черновик в открытом виде. Проверь содержимое до передачи. Не опубликован; контакты и оплата не подключены.</p>
+              <div class="control-row"><button id="projectDraftZipPrepare" type="button" disabled>Подготовить ZIP сайта</button><button id="projectDraftZipDownload" type="button" disabled>Скачать ZIP</button></div>
+              <p id="projectDraftZipDigest" class="muted"></p>
+            </section>
             <label for="projectDraftJson">JSON для ручного копирования</label><textarea id="projectDraftJson" rows="4" readonly autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
             <small class="muted">Если скачивание не поддерживается, выдели и скопируй этот текст вручную. K-01 не сохраняет его в буфер автоматически.</small>
           </section>

@@ -145,3 +145,38 @@ class PersonaTests(TestCase):
                     else:
                         self.assertEqual(code,200);self.assertEqual(len(model.payloads),1)
                         self.assertEqual(model.payloads[0]['messages'][0],{'role':'system','content':expected})
+
+    def test_explicit_neutral_downgrade_and_owner_memory_review_loopback(self):
+        expected = DEFAULT + ' ' + config._PERSONA_DETAIL['brief'] + ' ' + config._PERSONA_GRAMMAR['feminine'] + ' ' + V2_GUARD + ' ' + config._PERSONA_NEUTRAL
+        self.assertEqual(config.persona_prompt(PROFILE_V2, neutral=True), expected)
+        self.assertNotIn(PLAYFUL, expected)
+        self.assertEqual(config.persona_prompt(PROFILE_V2), PROMPT_V2)
+        self.assertIn(config._PERSONA_NEUTRAL, config.persona_prompt('', neutral=True))
+        with self.assertRaises(config.PersonaConfigurationError): config.persona_prompt('{"prompt":"unexpected"}', neutral=True)
+        model=ThreadingHTTPServer(('127.0.0.1',0),FakeModelHandler)
+        model.payloads=[];model.reply=(200,{'choices':[{'message':{'content':'synthetic answer'}}]})
+        thread=threading.Thread(target=model.serve_forever,daemon=True);thread.start()
+        self.addCleanup(model.server_close);self.addCleanup(thread.join,5);self.addCleanup(model.shutdown)
+        settings={'AI_API_KEY':'synthetic-key','AI_BASE_URL':f'http://127.0.0.1:{model.server_port}/v1','AI_MODEL':'fixture-model','AI_PERSONA_PROFILE':PROFILE_V2}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with local_api(env_for(root,**settings)) as port:
+                base='/v2/memory/suggestions'; note={'item_type':'preference','title':'Fixture preference','content':PRIVATE,'source_type':'user_manual'}
+                self.assertEqual(request(port,base,method='POST',body=note,auth=False)[0],401)
+                code,_,data=request(port,base,method='POST',body=note); self.assertEqual(code,200)
+                decision=base+'/'+data['id']+'/decision'
+                items=request(port,base+'/review')[2]['items']; self.assertEqual(items[0]['source_type'],'user_manual')
+                self.assertEqual(items[0]['content'],PRIVATE);self.assertEqual(request(port,'/v2/memory')[2],[])
+                self.assertEqual(request(port,'/chat',method='POST',body={'message':'fixture','presentation_mode':'neutral'},auth=False)[0],401)
+                for invalid in ('playful',PRIVATE,True,None):
+                    code,_,result=request(port,'/chat',method='POST',body={'message':'fixture','presentation_mode':invalid});self.assertEqual(code,422);self.assertNotIn(PRIVATE,str(result))
+                self.assertEqual(model.payloads,[])
+                self.assertEqual(request(port,'/chat',method='POST',body={'message':'fixture','presentation_mode':'neutral'})[0],200)
+                self.assertEqual(model.payloads[-1]['messages'][0]['content'],expected);self.assertNotIn(PRIVATE,str(model.payloads[-1]))
+                self.assertEqual(request(port,decision,method='POST',body={'approve':True},auth=False)[0],401)
+                self.assertEqual(request(port,decision,method='POST',body={'approve':True})[0],200)
+                self.assertEqual(request(port,'/chat',method='POST',body={'message':'fixture','presentation_mode':'neutral'})[0],200)
+                self.assertEqual(model.payloads[-1]['messages'][0]['content'],expected);self.assertIn(PRIVATE,str(model.payloads[-1]))
+                self.assertEqual(request(port,'/chat',method='POST',body={'message':'fixture'})[0],200)
+                self.assertEqual(model.payloads[-1]['messages'][0]['content'],PROMPT_V2)
+                self.assertEqual(len(request(port,'/v2/memory')[2]),1)

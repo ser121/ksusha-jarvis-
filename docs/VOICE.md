@@ -374,3 +374,12 @@ unknown/ambiguous/overlap/quality/replay отказ, owner-only или
 не более одного раза для данного utterance/epoch и отменять его
 при изменении актуального согласия; существующий one-shot
 `Turn.finish` пока остаётся старым синтетическим прототипом.
+
+## Confirmation of local stop
+
+A returned browser `speechSynthesis.cancel()` call alone does not confirm
+that native speech stopped. K-01 now keeps recording and any new speech
+blocked while the device reports native `speaking` or `pending`, and allows
+only an explicit stop retry. No automatic replay, fallback or provider call.
+Synthetic local UI tests cover this case. Physical iPhone/Safari and actual
+Russian voice availability remain separate acceptance checks.

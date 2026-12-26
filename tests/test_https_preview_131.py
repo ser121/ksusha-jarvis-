@@ -40,6 +40,12 @@ class SourceChecks(unittest.TestCase):
                     launch.preflight(root)
             self.assertFalse((root/"preview.env").exists())
 
+    def test_production_fingerprint_template_handles_absent_health(self):
+        source=(HERE/"K01-https-131-launch.py").read_text()
+        self.assertIn('{{$health := index .State "Health"}}{{if ne $health nil}}{{$health.Status}}{{else}}none{{end}}',source)
+        self.assertNotIn('{{if .State.Health}}',source)
+        self.assertIn('out("container","inspect","--format",PRODUCTION_FINGERPRINT,*names)',source)
+
     def test_exact_isolated_config_and_fail_closed_mutations(self):
         root=Path("/private/k01-https-preview-131-20261226")
         credentials={"K01_HTTPS_PASSWORD":"SYNTHETIC-password-only","K01_HTTPS_SESSION_SECRET":"SYNTHETIC-session-secret-only-123456"}

@@ -32,6 +32,9 @@ PORT=18132
 VOLUME=PROJECT+"_preview_data"
 URL=f"https://127.0.0.1:{PORT}"
 PATH="/usr/bin:/usr/local/bin:/bin"
+# Docker CLI templates fail on absent map keys. A container without a
+# healthcheck must still contribute its exact identity and running state.
+PRODUCTION_FINGERPRINT = '{{.Id}}|{{.Image}}|{{.State.StartedAt}}|{{.RestartCount}}|{{.State.Running}}|{{$health := index .State "Health"}}{{if ne $health nil}}{{$health.Status}}{{else}}none{{end}}'
 FALSE_FLAGS=("AI_OPENAI_ALLOW_REMOTE","AI_OPENAI_ALLOW_PAYG","AI_OPENAI_FORWARD_MEMORY",
              "AI_YANDEX_ALLOW_PAYG","AI_YANDEX_FORWARD_MEMORY","VOICE_YANDEX_ALLOW_PAYG","VOICE_YANDEX_ALLOW_STT")
 EMPTY=("AI_API_KEY","AI_BASE_URL","AI_MODEL","AI_YANDEX_FOLDER_ID","AI_YANDEX_IAM_TOKEN",
@@ -236,7 +239,7 @@ def run_stage(root,credentials):
     def prod():
         names=["ksyusha-k01","ksyusha-backend"]
         for p in STAGE_PROJECTS:names.extend(ids(p))
-        return out("container","inspect","--format","{{.Id}}|{{.Image}}|{{.State.StartedAt}}|{{.RestartCount}}|{{.State.Running}}|{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}",*names)
+        return out("container","inspect","--format",PRODUCTION_FINGERPRINT,*names)
     before=prod();require(len(before.splitlines())>=2 and all(x.endswith(("|true|healthy","|true|none")) for x in before.splitlines()[:2]),"PRODUCTION_NOT_RUNNING")
     require(not ids(PROJECT),"NEW_PROJECT_REQUIRED")
     require(d("volume","inspect",VOLUME,allow_fail=True).returncode!=0,"NEW_VOLUME_REQUIRED")

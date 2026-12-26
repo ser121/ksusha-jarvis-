@@ -51,7 +51,11 @@ installation are authorized by this document.
 
 Local fixture tests exercise refusal without approval or certificate,
 synthetic manifest/HostConfig mutation refusals, correct Docker CPU field,
-bounded byte pump, path refusal and cleanup ordering; GNU timeout test observed
+and exact production/prior-stage fingerprint template. Containers without a
+healthcheck report `none` (including stopped prior stages); a non-null
+health object missing `Status` still fails in the Docker template. The shared Go template regression runs
+only when the real Go toolchain is available; local source assertions do not
+replace that test. Bounded byte pump, path refusal and cleanup ordering; GNU timeout test observed
 exit 124. Actual #131 Uvicorn TLS over Unix socket could not execute because
 AF_UNIX socket creation is forbidden in the isolated developer executor. No
 Docker daemon is available there; full launcher, live forward, physical iPhone

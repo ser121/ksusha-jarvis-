@@ -81,6 +81,27 @@ def chat_endpoint(base_url: str) -> str:
     return urllib.parse.urlunsplit((parts.scheme, parts.netloc, path, "", ""))
 
 
+def _strict_provider_json(raw: bytes):
+    """Reject ambiguous or malformed provider JSON, including ignored fields."""
+    def unique_pairs(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON key")
+            result[key] = value
+        return result
+
+    def reject_constant(_):
+        raise ValueError("Non-finite JSON value")
+
+    value = json.loads(raw.decode("utf-8", errors="strict"),
+                       object_pairs_hook=unique_pairs, parse_constant=reject_constant)
+    # The response is already byte-bounded. This also rejects float exponent
+    # overflow and escaped unpaired surrogates, even in unused response fields.
+    json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8", errors="strict")
+    return value
+
+
 class OpenAICompatibleProvider:
     """OpenAI-compatible chat-completions transport, independent of model vendor."""
 
@@ -168,12 +189,12 @@ class OpenAICompatibleProvider:
         if len(raw) > MAX_PROVIDER_RESPONSE_BYTES:
             raise ProviderError("AI provider response exceeded the size limit")
         try:
-            result = json.loads(raw.decode("utf-8",errors="strict"))
+            result = _strict_provider_json(raw)
             answer = result["choices"][0]["message"]["content"]
             if (not isinstance(answer,str) or not answer.strip() or len(answer)>MAX_PROVIDER_ANSWER_CHARS
                     or len(answer.encode("utf-8",errors="strict"))>MAX_PROVIDER_ANSWER_BYTES):
                 raise ValueError("Empty, non-text or oversized response")
-        except (KeyError, IndexError, TypeError, ValueError, UnicodeDecodeError):
+        except (KeyError, IndexError, TypeError, ValueError, RecursionError):
             raise ProviderError("Invalid response from AI provider") from None
         return answer
 

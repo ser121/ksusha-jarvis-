@@ -85,6 +85,21 @@ class CoreProviderTests(unittest.TestCase):
             with self.subTest(result=result), self.assertRaisesRegex(ProviderError, "Invalid response"):
                 self.provider.complete([])
 
+    def test_ambiguous_nonfinite_and_recursive_provider_json_are_rejected(self):
+        for result in (
+            b'{"choices":null,"choices":[{"message":{"content":"ambiguous"}}]}',
+            b'{"choices":[{"message":{"content":"first","content":"second"}}]}',
+            b'{"choices":[{"message":{"content":"OK"}}],"usage":NaN}',
+            b'{"choices":[{"message":{"content":"OK"}}],"usage":1e9999}',
+            b'{"choices":[{"message":{"content":"OK"}}],"unused":"\\ud800"}',
+            b'{"choices":[{"message":{"content":"OK"}}],"unused":' + b'['*20000 + b']'*20000 + b'}',
+        ):
+            self.server.reply = (200, result)
+            before = len(self.server.requests)
+            with self.assertRaisesRegex(ProviderError, "^Invalid response from AI provider$"):
+                self.provider.complete([])
+            self.assertEqual(len(self.server.requests), before + 1)
+
     def test_response_size_limit(self):
         import backend.providers as providers
         with patch.object(providers, "MAX_PROVIDER_RESPONSE_BYTES", 10):

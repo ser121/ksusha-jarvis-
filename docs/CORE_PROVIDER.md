@@ -323,3 +323,5 @@ and cost consent remain independent. Actual linguistic quality, persona
 continuity across real models and the user's accepted style remain separate
 acceptance tests. No new provider, paid request or live environment is enabled
 by a profile. No actual personal prompt or history is used in the regression.
+
+Provider response JSON is byte-bounded and strict: duplicate keys, non-finite numbers (including exponent overflow), malformed UTF-8/escaped Unicode, and excessive nesting are rejected as a fixed 502 response with no provider body. Such a failure still consumes the already reserved remote attempt. It does not retry, enable another provider, or mark connectivity as verified.

@@ -143,6 +143,58 @@ class RemoteLimitTests(unittest.TestCase):
 
 
 class RemoteLimitHttpTests(unittest.TestCase):
+    def test_malformed_provider_failure_spends_attempt_and_readiness_stays_read_only(self):
+        # Actual owner HTTP endpoint; no remote transport, just a malformed fixture.
+        setup = """
+import sys, urllib.request
+from unittest.mock import MagicMock
+sys.stderr = sys.stdout
+attempts=0
+def fixture_open(self, *args, **kwargs):
+    global attempts
+    attempts += 1
+    assert attempts == 1, 'Unexpected retry after a malformed provider response'
+    response = MagicMock()
+    response.__enter__.return_value.read.return_value = b'{"choices":[{"message":{"content":"PRIVATE_PROVIDER_FIXTURE"}}],"nested":'+b'['*20000+b']'*20000+b'}'
+    return response
+urllib.request.OpenerDirector.open = fixture_open
+"""
+        from backend.core_budget import stage_new
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            ledger=root/"budget.sqlite3"
+            stage_new(ledger,1,())
+            settings=dict(AI_PROVIDER="openai_compatible",AI_BASE_URL="https://synthetic.invalid/v1",
+                          AI_API_KEY="fixture",AI_MODEL="fixture",AI_OPENAI_ALLOW_REMOTE="true",
+                          AI_OPENAI_ALLOW_PAYG="true",AI_REMOTE_MAX_ATTEMPTS="1",
+                          AI_REMOTE_WINDOW_SECONDS="60",AI_REMOTE_MAX_CONCURRENCY="1",
+                          AI_REMOTE_DURABLE_BUDGET_PATH=str(ledger))
+            with tempfile.TemporaryFile(mode="w+") as access,local_api(env_for(root,**settings),setup_code=setup,access_log=access) as port:
+                code,headers,before=request(port,"/core/readiness")
+                self.assertEqual((code,headers["Cache-Control"]),(200,"no-store"))
+                self.assertEqual(before["process_attempt_limit"]["attempts_remaining"],1)
+                self.assertEqual(before["durable_attempt_limit"]["attempts_remaining"],1)
+                code,headers,result=request(port,"/chat",method="POST",body={"message":"PRIVATE_OWNER_FIXTURE"})
+                self.assertEqual((code,headers["Cache-Control"]),(502,"no-store"))
+                self.assertEqual(result,{"detail":"Invalid response from AI provider"})
+                for _ in range(2):
+                    code,headers,after=request(port,"/core/readiness")
+                    self.assertEqual((code,headers["Cache-Control"]),(200,"no-store"))
+                    self.assertEqual(after["process_attempt_limit"]["attempts_remaining"],0)
+                    self.assertEqual(after["durable_attempt_limit"]["attempts_remaining"],0)
+                    self.assertEqual(after["process_attempt_limit"]["in_flight"],0)
+                    self.assertFalse(after["provider_connectivity_verified"])
+                code,headers,_=request(port,"/chat",method="POST",body={"message":"synthetic retry"})
+                self.assertEqual((code,headers["Cache-Control"]),(429,"no-store"))
+                for status in ("pending","approved","rejected"):
+                    code,_,proposals=request(port,"/v2/memory/suggestions?status="+status)
+                    self.assertEqual((code,proposals),(200,[]))
+                access.seek(0)
+                logs=access.read()
+                self.assertNotIn("PRIVATE_OWNER_FIXTURE",logs)
+                self.assertNotIn("PRIVATE_PROVIDER_FIXTURE",logs)
+                self.assertNotIn("Traceback",logs)
+
     def test_owner_http_429_and_503_are_no_store_without_any_remote_network(self):
         # Actual HTTP /chat and health in subprocess; every urllib open is
         # replaced by a synthetic result, no DNS/remote sockets.

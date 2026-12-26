@@ -7,11 +7,12 @@ import hashlib
 import json
 from pathlib import Path
 
-from memory.sqlite_store import DEFAULT_DB_PATH, LEGACY_JSON_PATH, MemoryStore
+from backend.config import MEMORY_DB_PATH, MEMORY_LEGACY_JSON_PATH
+from memory.sqlite_store import MemoryStore
 
 
 def inspect_source(source: Path) -> tuple[dict, str]:
-    raw = source.read_bytes() if source.exists() else b"{}"
+    raw = source.read_bytes()
     try:
         data = json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -23,8 +24,8 @@ def inspect_source(source: Path) -> tuple[dict, str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Safely migrate legacy K-01 JSON memory to SQLite.")
-    parser.add_argument("--source", type=Path, default=LEGACY_JSON_PATH)
-    parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
+    parser.add_argument("--source", type=Path, default=Path(MEMORY_LEGACY_JSON_PATH))
+    parser.add_argument("--db", type=Path, default=Path(MEMORY_DB_PATH))
     parser.add_argument("--apply", action="store_true", help="Perform the import. Without this flag, only inspect.")
     parser.add_argument("--backup", type=Path, help="Required destination for a pre-migration SQLite backup.")
     args = parser.parse_args()
@@ -55,12 +56,12 @@ def main() -> int:
 
     store = MemoryStore(args.db)
     store.backup_to(args.backup)
-    result = store.migrate_legacy_json(args.source)
+    result = store.migrate_legacy_json(args.source, expected_checksum=checksum)
     imported = result.get("imported", 0)
     if result.get("status") == "completed" and imported != len(data):
         raise RuntimeError(f"Import count mismatch: expected {len(data)}, got {imported}")
 
-    actual = store.list_items("sergio")
+    actual = store.list_items("sergio") + store.list_items("sergio", status="archived")
     legacy_items = [item for item in actual if item["source_type"] == "legacy_json" and item["source_ref"] == checksum]
     if len(legacy_items) != len(data):
         raise RuntimeError("Post-migration verification failed; preserve both source and backup for investigation")

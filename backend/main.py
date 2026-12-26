@@ -95,6 +95,8 @@ SESSION_COOKIE_NAME = "k01_session"
 SESSION_TTL_SECONDS = 12 * 60 * 60
 LOGIN_ATTEMPT_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
+MAX_LOGIN_BODY_BYTES = 16 * 1024
+LOGIN_BODY_TIMEOUT_SECONDS = 15
 _login_attempts: dict[str, deque[float]] = defaultdict(deque)
 _login_attempts_lock = threading.Lock()
 MEMORY_PROFILE_ID = "sergio"  # Server-derived identity for this single-token deployment.
@@ -142,6 +144,7 @@ def get_memory_store() -> MemoryStore:
 # ---------- MODELS ----------
 
 class SessionLoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
     password: str = Field(min_length=1, max_length=1024)
 
 
@@ -323,7 +326,45 @@ def _clear_login_failures(client_key: str) -> None:
         _login_attempts.pop(client_key, None)
 
 
-@app.post("/auth/session")
+async def read_login_request(request: Request) -> SessionLoginRequest:
+    """Bound the unauthenticated login body; never reflect credential input."""
+    if (len(request.headers.getlist("content-type")) != 1
+            or request.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json"):
+        raise HTTPException(status_code=415, detail="Expected application/json")
+    if (len(request.headers.getlist("content-encoding")) > 1
+            or request.headers.get("content-encoding", "identity").strip().lower() != "identity"):
+        raise HTTPException(status_code=415, detail="Unsupported content encoding")
+    declared = request.headers.get("content-length")
+    if declared is not None:
+        if (len(request.headers.getlist("content-length")) != 1 or not declared.isascii()
+                or not declared.isdecimal() or len(declared) > 10):
+            raise HTTPException(status_code=400, detail="Invalid content length")
+        if int(declared) > MAX_LOGIN_BODY_BYTES:
+            raise HTTPException(status_code=413, detail="Login request too large")
+    body = bytearray()
+    try:
+        async with asyncio.timeout(LOGIN_BODY_TIMEOUT_SECONDS):
+            async for chunk in request.stream():
+                if len(body) + len(chunk) > MAX_LOGIN_BODY_BYTES:
+                    raise HTTPException(status_code=413, detail="Login request too large")
+                body.extend(chunk)
+    except TimeoutError:
+        raise HTTPException(status_code=408, detail="Login request timed out") from None
+    try:
+        value = strict_json_loads(body.decode("utf-8", errors="strict"))
+        return SessionLoginRequest.model_validate(value)
+    except (ValueError, TypeError, RecursionError):
+        raise HTTPException(status_code=422, detail="Invalid login request") from None
+
+
+@app.post("/auth/session", openapi_extra={"requestBody": {"required": True, "content": {
+    "application/json": {"schema": SessionLoginRequest.model_json_schema()},
+}}})
+async def create_browser_session_http(request: Request, response: Response):
+    data = await read_login_request(request)
+    return await run_in_threadpool(create_browser_session, data, response, request)
+
+
 def create_browser_session(request: SessionLoginRequest, response: Response, http_request: Request):
     """Exchange the configured single-user password for a short-lived HttpOnly cookie."""
     if (

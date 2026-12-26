@@ -162,3 +162,18 @@ no actual-model compliance, subjective emotion or persistent personality
 claim. See [local CORE candidates](LOCAL_CORE_CANDIDATES.md) for precise
 reserve descriptor, public model metadata, indicative equipment prices
 and admission plan. No model re-download, purchase or activation.
+
+Prelaunch SECURITY: the browser login endpoint now accepts only bounded,
+strict JSON credential input with a fixed, non-reflecting rejection
+response. Normal owner authentication and logout revocation are unchanged.
+Synthetic loopback regression checks cover malformed input, ingress limits,
+login throttling, successful authentication and session revocation. This is
+application-level hardening, not proof of the actual VPS proxy, TLS,
+rate-limit configuration or physical iPhone/Safari readiness.
+
+The preceding #129 candidate archive was independently downloaded and
+verified against its published SHA-256, all 19 OCI blob digests, all 13
+uncompressed image layer digests and the exact 89 allowed runtime files
+(36 static assets) from source commit `16dccaa72e33e46768d84f689b0c0f8f88c80ab1`.
+Archive verification does not authorize deployment. Stable #125 remains
+unchanged until Sergey explicitly approves a separate staging installation.

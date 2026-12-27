@@ -1,0 +1,65 @@
+# Source-only, not an authorized launch. New project, no published Docker ports.
+name: k01-https-preview-131-20261226
+services:
+  preview:
+    image: k01:candidate-d6155a6b5603b932171c1d7fa42fb2d6cf3ae088
+    pull_policy: never
+    restart: "no"
+    user: "10001"
+    read_only: true
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: "512m"
+    memswap_limit: "512m"
+    cpus: "0.75"
+    logging:
+      driver: local
+      options: {max-size: "10m", max-file: "2"}
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m,mode=1777
+    # Only tighten the freshly created synthetic volume; TLS Unix socket
+    # sits behind its private directory. No host path or production chmod.
+    command: ["sh", "-c", "umask 077; chmod 700 /data && exec timeout --signal=TERM --kill-after=5s 600s uvicorn backend.main:app --uds /data/k01-preview.sock --ssl-certfile /tls/fullchain.pem --ssl-keyfile /tls/key.pem --workers 1 --limit-concurrency 16 --timeout-keep-alive 5 --no-access-log"]
+    environment:
+      MEMORY_DB_PATH: /data/k01.sqlite3
+      MEMORY_LEGACY_JSON_PATH: /data/data.json
+      AGENT_DB_PATH: /data/agent.sqlite3
+      SESSION_DB_PATH: /data/sessions.sqlite3
+      AGENT_PLAN_RUNTIME_MODE: disabled
+      AGENT_PLAN_RUNTIME_PATH: ""
+      AGENT_PLAN_RUNTIME_MEMORY_COPY_PATH: ""
+      AI_PROVIDER: openai_compatible
+      AI_API_KEY: ""
+      AI_BASE_URL: ""
+      AI_MODEL: ""
+      AI_OPENAI_ALLOW_REMOTE: "false"
+      AI_OPENAI_ALLOW_PAYG: "false"
+      AI_OPENAI_FORWARD_MEMORY: "false"
+      AI_YANDEX_FOLDER_ID: ""
+      AI_YANDEX_IAM_TOKEN: ""
+      AI_YANDEX_ALLOW_PAYG: "false"
+      AI_YANDEX_FORWARD_MEMORY: "false"
+      AI_REMOTE_DURABLE_BUDGET_PATH: ""
+      VOICE_PROVIDER: disabled
+      VOICE_YANDEX_API_KEY: ""
+      VOICE_YANDEX_ALLOW_PAYG: "false"
+      VOICE_YANDEX_ALLOW_STT: "false"
+      APP_API_TOKEN: ""
+      K01_LOGIN_PASSWORD: "${K01_HTTPS_PASSWORD:?existing approved preview-only password required}"
+      APP_SESSION_SECRET: "${K01_HTTPS_SESSION_SECRET:?existing approved preview-only session secret required}"
+    volumes:
+      - preview_data:/data
+      - type: bind
+        source: ./tls/fullchain.pem
+        target: /tls/fullchain.pem
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ./tls/key.pem
+        target: /tls/key.pem
+        read_only: true
+        bind: {create_host_path: false}
+volumes:
+  preview_data:

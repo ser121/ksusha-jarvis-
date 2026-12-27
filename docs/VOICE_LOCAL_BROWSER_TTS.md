@@ -1,0 +1,9 @@
+# Optional local browser speech prototype
+
+The owner can explicitly open the dialogue's speech panel, type text or select an assistant answer, inspect voices, choose one, and start or stop browser speech. This is separate from the existing server speech consent path. No new backend endpoint, external provider, upload, download, app network request, automatic fallback, auto-play or memory/queue speech is introduced.
+
+The Web Speech API voice must explicitly report `localService === true` and `lang` equal to `ru` or `ru-RU` (case-insensitive). The bounded list is inspected only on user request. Duplicate identities and invalid metadata are refused. The exact selected identity is rechecked against a fresh voice list before each explicit start, and the utterance is assigned that voice. Default/remote selection is never used. The browser's claim about local execution is not an independently verified OS/network guarantee. The OS may control voice availability/installation, and speech may be audible to people nearby.
+
+Text is limited to 500 Unicode characters. An existing speech operation prevents concurrent starts. Stop, edit, panel close, section departure, logout, page hide, visibility change and timeout cancel or clear the in-app speech operation; the timer is bounded to 45 seconds. Callbacks of stale utterances cannot affect later ones; no automatic retry. A browser error or failure to confirm cancellation is surfaced. Browser callback status does not verify audible output.
+
+Verification: pure JS tests and actual Chromium mobile-format browser controls with explicitly injected synthetic speech API voice metadata and callbacks. Native headless Chromium reported no local Russian voice. Actual Russian audible output, physical iPhone/Safari, available iOS voices, offline behavior and pronunciation remain unverified. No real private text, provider, or microphone recording is required for these tests.

@@ -3,6 +3,8 @@
   "use strict";
   const LIMIT=20,MAX_CHARS=240,MAX_COMMAND_CHARS=320,MAX_BYTES=96*1024,HORIZON=366*86400000;
   const STATUSES={queued:"Запланировано",running:"Выполняется",succeeded:"Готово в приложении",failed:"Ошибка",cancelled:"Отменено"};
+  const UNCERTAIN_NOTICE="Предыдущий результат не подтверждён: сервер мог выполнить действие, запрос повторно не отправлен. Проверь доступный список; отсутствие записи не доказывает, что действие не выполнено (список может быть неполным).";
+  const UNCERTAIN_CONFIRM="Предыдущий результат не подтверждён. Это отдельное действие; не повторяй прежнее без сверки. ";
   const int=x=>Number.isSafeInteger(x)&&x>=0;
   const validId=x=>typeof x==="string"&&x.length<=128&&/^[-a-zA-Z0-9._~]+$/.test(x)&&![".",".."].includes(x);
   const exact=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k));
@@ -74,7 +76,7 @@
   class ReminderPanel{
     constructor({get,element,api,active,now=()=>Date.now(),timer=setTimeout,cancelTimer=clearTimeout,onChanged=()=>{}}){
       this.get=get;this.element=element;this.api=api;this.active=active;this.now=now;this.timer=timer;this.cancelTimer=cancelTimer;this.onChanged=onChanged;
-      this.opened=false;this.generation=0;this.controller=null;this.clockTimer=null;this.pending=null;this.snapshot=null;this.busy=false;this.commandDraft=null;
+      this.opened=false;this.generation=0;this.controller=null;this.clockTimer=null;this.pending=null;this.snapshot=null;this.busy=false;this.commandDraft=null;this.uncertain=false;
       get("reminderPrepare").addEventListener("click",()=>this.prepare());
       get("reminderCancelConfirm").addEventListener("click",()=>this.clearPending());
       get("reminderConfirm").addEventListener("click",()=>void this.confirm());
@@ -86,7 +88,7 @@
     }
     ready(){return this.opened&&this.active()&&!this.busy&&!this.controller&&!!this.snapshot;}
     valid(c,gen){return this.opened&&this.active()&&this.controller===c&&this.generation===gen&&!c.signal.aborted;}
-    setStatus(msg){this.get("reminderStatus").textContent=msg;}
+    setStatus(msg){this.get("reminderStatus").textContent=(this.opened&&this.uncertain?UNCERTAIN_NOTICE+" ":"")+msg;}
     stopClock(){if(this.clockTimer!==null)this.cancelTimer(this.clockTimer);this.clockTimer=null;}
     clearPending(){this.pending=null;this.get("reminderConfirmPanel").hidden=true;this.get("reminderConfirmText").textContent="";this.get("reminderConfirm").disabled=true;}
     clearCommand(clearDraft){
@@ -113,7 +115,11 @@
           ". "+(draft.kind==="relative"?"Интервал округлён вверх до минуты. ":"")+"Не сохранено. Нажми «Проверить время», затем подтверди.";
       }catch(e){status.textContent=e.message;}
     }
-    close(){
+    close({resetSession=false}={}){
+      // A local abort is not cancellation of a transmitted mutation.
+      // Only a non-sensitive in-memory uncertainty flag survives hiding.
+      if(this.busy)this.uncertain=true;
+      if(resetSession===true)this.uncertain=false;
       this.controller?.abort();this.controller=null;this.stopClock();this.generation++;this.opened=false;this.busy=false;this.snapshot=null;this.clearPending();
       this.clearCommand(false);this.get("reminderText").value="";this.get("reminderDue").value="";this.get("reminderList").replaceChildren();this.setStatus("");
     }
@@ -162,14 +168,14 @@
         if(this.commandDraft&&(local!==this.commandDraft.local||value!==this.commandDraft.value||due!==this.commandDraft.due))
           throw new Error("Черновик изменился. Разбери команду заново.");
         this.pending={kind:"create",generation:this.generation,value,due,local};
-        this.get("reminderConfirmText").textContent="Напомнить «"+value+"» "+localLabel(due)+" (местное время устройства). UTC: "+due+". Только внутри K-01.";
+        this.get("reminderConfirmText").textContent=(this.uncertain?UNCERTAIN_CONFIRM:"")+"Напомнить «"+value+"» "+localLabel(due)+" (местное время устройства). UTC: "+due+". Только внутри K-01.";
         this.get("reminderConfirmPanel").hidden=false;this.get("reminderConfirm").disabled=false;
       }catch(e){this.setStatus(e.message);}
     }
     prepareCancel(row){
       if(!this.ready()||!validId(row.id)||row.status!=="queued")return;
       this.clearPending();this.pending={kind:"cancel",id:row.id,generation:this.generation};
-      this.get("reminderConfirmText").textContent="Отменить напоминание «"+row.text+"»? Запись останется в журнале.";
+      this.get("reminderConfirmText").textContent=(this.uncertain?UNCERTAIN_CONFIRM:"")+"Отменить напоминание «"+row.text+"»? Запись останется в журнале.";
       this.get("reminderConfirmPanel").hidden=false;this.get("reminderConfirm").disabled=false;
     }
     async confirm(){
@@ -193,8 +199,12 @@
         this.controller=null;this.busy=false;this.clearCommand(false);this.get("reminderText").value="";this.get("reminderDue").value="";this.onChanged();
         await this.load();
       }catch(error){
-        if(!this.valid(c,gen))return;this.controller=null;this.busy=false;this.snapshot=null;this.render();
-        this.setStatus(error.status===422?"Напоминание не принято. Проверь время и обнови список.":"Результат не подтверждён. Обнови список перед повтором.");
+        if(!this.valid(c,gen))return;this.controller=null;this.busy=false;this.snapshot=null;
+        if(error.status!==422){
+          this.uncertain=true;this.clearCommand(false);this.get("reminderText").value="";this.get("reminderDue").value="";
+        }
+        this.render();
+        this.setStatus(error.status===422?"Напоминание не принято. Проверь время и обнови список.":"Результат не подтверждён. Обнови список, прежде чем готовить новое действие.");
       }
     }
   }

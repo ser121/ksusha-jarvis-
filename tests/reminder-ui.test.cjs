@@ -145,3 +145,44 @@ test("timezone/elapsed deadline change invalidates pending before any POST; inva
     f.b.close();assert.equal(field.value,"");assert.equal(status.textContent,"");
   }finally{if(old===undefined)delete process.env.TZ;else process.env.TZ=old;}
 });
+
+test("uncertain reminder creation clears old draft, preserves warning through truncated refresh and never replays",async()=>{
+  const shown=Array.from({length:20},(_,i)=>({id:"fixture-"+i,text:"Synthetic item",due_at:future.toISOString(),status:"queued",is_due:false}));
+  let committed=0;
+  const f=fixture((path,opts)=>{
+    if(opts.method==="POST"){committed++;throw Error("synthetic response lost");}
+    return {...listing(shown),total:20+committed,upcoming:20+committed,truncated:committed>0};
+  });
+  f.b.open();await tick();f.get("reminderText").value="Exact previous draft";f.get("reminderDue").value=local(future);f.b.prepare();await f.b.confirm();
+  assert.equal(committed,1);assert.equal(f.get("reminderText").value,"");assert.equal(f.get("reminderDue").value,"");
+  f.b.refresh();await tick();assert.match(f.get("reminderStatus").textContent,/мог выполнить.*не доказывает/);
+  assert.match(f.get("reminderStatus").textContent,/показаны до 20/);
+  f.b.prepare();await f.b.confirm();assert.equal(committed,1);
+  f.b.close();assert.equal(f.get("reminderStatus").textContent,"");f.b.open();await tick();
+  assert.match(f.get("reminderStatus").textContent,/мог выполнить/);assert.equal(f.get("reminderText").value,"");assert.equal(committed,1);
+  // New independently entered draft is still possible, with an explicit warning.
+  f.get("reminderText").value="Different task";f.get("reminderDue").value=local(future);f.b.prepare();
+  assert.match(f.get("reminderConfirmText").textContent,/Предыдущий результат не подтверждён.*отдельное действие/);
+  f.b.close({resetSession:true});f.b.open();await tick();assert.doesNotMatch(f.get("reminderStatus").textContent,/мог выполнить/);
+});
+
+test("hide while explicit reminder mutation is in flight leaves only session uncertainty, ignores late response",async()=>{
+  for(const kind of ["create","cancel"]){
+    const row={id:"fixture",text:"Synthetic reminder",due_at:future.toISOString(),status:"queued",is_due:false};
+    let pending,committed=0;
+    const f=fixture((path,opts)=>{
+      if(opts.method==="POST"||opts.method==="DELETE"){committed++;return new Promise(resolve=>{pending=resolve;});}
+      return listing([row]);
+    });
+    f.b.open();await tick();
+    if(kind==="create"){f.get("reminderText").value="Synthetic creation";f.get("reminderDue").value=local(future);f.b.prepare();}
+    else f.b.prepareCancel(row);
+    const sent=f.b.confirm();assert.equal(committed,1);const signal=f.calls[1].options.signal;
+    f.b.close();assert.ok(signal.aborted);assert.equal(f.get("reminderStatus").textContent,"");
+    pending(kind==="create"?{id:"created",tool:"reminder.local",arguments:{text:"Synthetic creation"},due_at:future.toISOString(),status:"queued"}:{id:row.id,status:"cancelled"});
+    await sent;assert.equal(f.calls.length,2);f.b.open();await tick();
+    assert.match(f.get("reminderStatus").textContent,/мог выполнить.*повторно не отправлен/);
+    assert.equal(f.get("reminderText").value,"");assert.equal(f.get("reminderDue").value,"");
+    await f.b.confirm();assert.equal(committed,1);
+  }
+});

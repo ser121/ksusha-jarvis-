@@ -275,7 +275,7 @@ $("#voiceUseDraft").addEventListener("click", () => {
   voiceDraft.value = ""; voiceDraftPanel.hidden = true;
   voiceTranscribeStatus.textContent = "Добавлено в поле сообщения. Отправка только вручную.";
 });
-window.addEventListener("pagehide", () => { invalidateAuth();if(!loggingOut){const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}gate.end(); resetPrivate(); mainApp.hidden=true; loginScreen.hidden=false; });
+window.addEventListener("pagehide", event => { invalidateAuth();if(!loggingOut){const button=loginForm.querySelector("button");button.disabled=false;button.textContent="Войти в K-01";}gate.end(); resetPrivate({preserveReminderUncertainty:event?.persisted===true&&!loggingOut}); mainApp.hidden=true; loginScreen.hidden=false; });
 window.addEventListener("pageshow", event => { if (event.persisted) void checkSession(); });
 document.addEventListener("visibilitychange", () => {
   if(document.hidden){
@@ -295,8 +295,8 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-function resetPrivate() {
-  taskControls.close();reminders.close();realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
+function resetPrivate({preserveReminderUncertainty=false}={}) {
+  taskControls.close();reminders.close({resetSession:!preserveReminderUncertainty});realFolderBrowser.close();clearAgentObservation();coreReadinessPanel?.close();platformAuthPanel?.close();textStatsPanel?.close();projectDraftPanel?.close();
   closeChatInteraction(false);
   chatHistory.length = 0; chatBusy = false; loginPassword.value = "";
   $("#chatForm button").disabled = false; $("#messageInput").value = "";

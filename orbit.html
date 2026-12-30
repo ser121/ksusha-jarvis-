@@ -10,7 +10,7 @@ header>div:last-child{display:flex;gap:4px;flex-shrink:0}header button{padding:0
 <div><div class="row"><b id="planet"></b><span id="meter"></span></div><progress id="bar" max="100"></progress></div><div id="field"></div>
 <div id="msg"></div>
 <div id="pick" aria-label="Выбор фигурки"></div><nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
-<footer>K–01 GAMES · ORBIT 6.2</footer></main>
+<footer>K–01 GAMES · ORBIT 6.3</footer></main>
 <div id="veil" hidden><article id="panel"></article></div>
 <script>
 const $=i=>document.getElementById(i),g=$('sky').getContext('2d'),T=2*Math.PI,mod=x=>(x%T+T)%T,rnd=n=>Math.floor(Math.random()*n);
@@ -64,8 +64,8 @@ function syncMusic(){
  }catch{musicFailed()}
 }
 function musicFailed(){s.music=false;syncMusic();ui();msg('Музыка недоступна','Нажми ♫ ещё раз, чтобы включить.')}
-function voice(t,hz,len,amplitude,type='sine',attack=.012,endHz=0){
- const env=ctx.createGain(),v=env.gain;env.connect(bus);
+function voice(t,hz,len,amplitude,type='sine',attack=.012,endHz=0,output=bus){
+ const env=ctx.createGain(),v=env.gain;env.connect(output);
  v.setValueAtTime(.00001,t);v.linearRampToValueAtTime(amplitude,t+attack);
  v.exponentialRampToValueAtTime(.00001,t+len);
  let source;
@@ -83,6 +83,29 @@ function voice(t,hz,len,amplitude,type='sine',attack=.012,endHz=0){
 const chords=[[38,53,60,64,69],[34,53,57,62,65],[41,52,57,60,67],[36,52,55,62,67]];
 const motifs=[[76,0,72,0,69,0,0,74],[0,69,0,65,0,72,69,0],[67,0,69,72,0,0,76,0],[74,0,67,0,0,64,0,67]];
 const hz=n=>440*Math.pow(2,(n-69)/12);
+let endingBus=null,endingPlayed=false;
+function stopEnding(){
+ const tail=endingBus;if(!tail)return;
+ endingBus=null;
+ tail.gain.setTargetAtTime(0,ctx.currentTime,.009);
+ setTimeout(()=>tail.disconnect(),80)
+}
+function playEnding(){
+ if(endingPlayed||!s.music||document.hidden)return;
+ try{
+  const ac=context(),out=ac.createGain(),t=ac.currentTime+.11;
+  endingBus=out;out.gain.value=.42;out.connect(ac.destination);
+  // A soft falling phrase resolving to D minor.
+  for(const [delay,n,len] of [[0,69,1.08],[.34,65,1.05],[.69,64,1.03],[1.18,62,1.56]]){
+   voice(t+delay,hz(n),len,.18,'sine',.018,0,out);
+   voice(t+delay,hz(n+12),len*.54,.038,'sine',.009,0,out)
+  }
+  for(const [delay,n] of [[0,46],[.05,53],[.68,45],[1.18,38],[1.24,53],[1.30,57]])
+   voice(t+delay,hz(n),1.5,.068,'triangle',.07,0,out);
+  endingPlayed=true;
+  setTimeout(()=>{if(endingBus===out){out.disconnect();endingBus=null}},3100)
+ }catch{stopEnding()}
+}
 function sequence(){
  if(!bus)return;
  const now=ctx.currentTime;
@@ -106,7 +129,7 @@ function sequence(){
   nextNote+=60/(boss?126:112)/4;tick=(tick+1)%256
  }
 }
-$('music').onclick=()=>{s.music=!s.music;save();ui();if(s.music)try{context()}catch{}syncMusic();if(state!=='play')msg(s.music?'Музыка включена':'Музыка выключена',s.music?'Зазвучит при взлёте.':'Включить снова можно кнопкой ♫.')};
+$('music').onclick=()=>{s.music=!s.music;if(!s.music)stopEnding();save();ui();if(s.music)try{context()}catch{}syncMusic();if(state!=='play')msg(s.music?'Музыка включена':'Музыка выключена',s.music?'Зазвучит при взлёте.':'Включить снова можно кнопкой ♫.')};
 function beep(f){if(!s.sound)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();let o=ctx.createOscillator(),v=ctx.createGain();o.frequency.value=f;v.gain.value=.04;v.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)}catch{}}
 function msg(t,d){$('msg').innerHTML=t+'<span>'+d+'</span>'}
 function ui(){
@@ -120,9 +143,9 @@ speed=2.85+1.6*(1-Math.exp(-score/200));if(boss||hits>8&&Math.random()<.22)dir*=
 a=mod(a+.65+Math.random()*(T-1.3));b=a+green+(T-green-yellow)*(.12+Math.random()*.76);
 bonus=true;phase=shift=0;motion=boss?.44:level>=4&&Math.random()<.35?.19:0;ui()
 }
-function start(){state='play';tick=0;syncMusic();hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
-function finish(){state='end';close();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
-addEventListener('pagehide',()=>{if(state==='play'&&$('veil').hidden)$('pause').click()});
+function start(){stopEnding();endingPlayed=false;state='play';tick=0;syncMusic();hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
+function finish(){state='end';close();playEnding();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
+addEventListener('pagehide',()=>{stopEnding();if(state==='play'&&$('veil').hidden)$('pause').click()});
 document.addEventListener('pointerup',()=>{if(wanted()&&ctx&&ctx.state!=='running')try{context()}catch{}});
 function tap(){
 if(!$('veil').hidden||performance.now()<until)return;
@@ -146,7 +169,7 @@ function slots(){
 state='slots';panel('<center><small>ВТОРОЙ ШАНС</small><h2>'+score+' очков</h2><div id="reels"><i>🚀</i><i>💎</i><i>🪐</i></div><p id="result">Три одинаковых символа вернут одну жизнь. Шанс 30%. Одна бесплатная попытка.</p><button class="go" id="roll">Крутить барабан</button><br><button id="skip">Завершить смену</button></center>');
 $('skip').onclick=finish;$('roll').onclick=()=>{
 if(used)return;used=true;s.spins++;let win=Math.random()<.3,u=rnd(5),v=rnd(5),out=win?[u,u,u]:[u,v,u===v?(u+1+rnd(4))%5:rnd(5)],icons=['🚀','💎','🪐','⭐','🌙'];if(win)s.wins++;save();$('skip').hidden=true;$('roll').disabled=true;$('roll').textContent='Вращение…';
-[...$('reels').children].forEach((el,i)=>{el.className='spinning';let tm=setInterval(()=>el.textContent=icons[rnd(5)],70);setTimeout(()=>{clearInterval(tm);el.className='';el.textContent=icons[out[i]];beep(400+i*160);if(i===2){$('result').textContent=win?'Есть совпадение! +1 жизнь':'Совпадения нет';$('roll').disabled=false;$('roll').textContent=win?'Продолжить':'К итогам';$('roll').onclick=win?()=>{state='play';lives=1;next();close();msg('Второй шанс','Очки сохранены.')} : finish}},800+i*420)})
+[...$('reels').children].forEach((el,i)=>{el.className='spinning';let tm=setInterval(()=>el.textContent=icons[rnd(5)],70);setTimeout(()=>{clearInterval(tm);el.className='';el.textContent=icons[out[i]];if(i===2&&!win)playEnding();else beep(400+i*160);if(i===2){$('result').textContent=win?'Есть совпадение! +1 жизнь':'Совпадения нет';$('roll').disabled=false;$('roll').textContent=win?'Продолжить':'К итогам';$('roll').onclick=win?()=>{state='play';lives=1;next();close();msg('Второй шанс','Очки сохранены.')} : finish}},800+i*420)})
 }}
 function hangar(){
 let price=(s.upgrade+1)*40;
@@ -169,7 +192,7 @@ $('audio').onclick=()=>{s.sound=!s.sound;save();ui();beep(620)};
 $('app').onpointerdown=e=>{if(e.isPrimary&&e.button===0&&!e.target.closest('button:not(#go)')){e.preventDefault();tap()}};
 $('go').onclick=e=>{if(!e.detail)tap()};
 document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
-document.onvisibilitychange=()=>{last=0;syncMusic();if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
+document.onvisibilitychange=()=>{if(document.hidden)stopEnding();last=0;syncMusic();if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
 let W,H,X,Y,S;
 function size(){
  const c=$('sky'),box=c.getBoundingClientRect(),r=$('field').getBoundingClientRect();

@@ -2,14 +2,15 @@
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;background:#05091a;color:white;font:16px system-ui;overflow:hidden}html,body{width:100%;height:100%;overflow:hidden}#sky{position:fixed;left:0;top:0;width:100%;height:100%;height:100dvh;display:block;pointer-events:none}main{width:100%;min-width:0}header>div:last-child{display:flex;gap:4px}#pick{display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 0 7px}#pick[hidden]{display:none}#pick button{border-radius:14px;padding:4px 6px;min-width:44px;height:44px;font-size:13px}#pick button:last-child{padding:0 12px;color:#8ef7d7}button img{display:block;width:34px;height:34px;object-fit:contain;pointer-events:none;margin:auto}#hangar{padding:7px;min-width:50px}.grid button img{width:40px;height:40px}#pick .on{box-shadow:0 0 14px #61f3c732}@media(max-width:370px){main#app{padding-left:9px;padding-right:9px}.brand{font-size:13px}header b{font-size:13px;letter-spacing:1px}nav button.icon{padding:9px}.stats small{letter-spacing:.7px}#app .stats{font-size:18px}#app #msg{font-size:16px}}@media(max-height:650px){#app #msg{min-height:44px}#app #msg span{font-size:11px;margin:2px auto}#app footer{display:none}}main{position:relative;margin:auto;max-width:490px;padding:max(9px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-evenly;touch-action:manipulation}
 header,nav,.stats,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}b{letter-spacing:2px;font-weight:950}em{font-style:normal;color:#66f3c7}small,footer{display:block;color:#a6bad7;font-weight:700;font-size:10px;letter-spacing:1.6px;margin:4px 0}footer{text-align:center;opacity:.7}button,.stats,.item{background:#101b32df;border:1px solid #ffffff20;border-radius:16px;padding:12px;color:white;font:700 15px system-ui;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.96)}button:disabled{opacity:.55}.stats{cursor:default;font-size:21px;padding:9px 14px}.stats div:nth-child(2){color:#ff7495;text-align:center}.stats div:last-child{color:#70e1ff;text-align:right}.row{font-size:13px;font-weight:800}progress{width:100%;height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:#ffffff20}progress::-webkit-progress-bar{background:#ffffff14}progress::-webkit-progress-value{background:#61efc5}#field{flex:1;min-height:80px}#msg{text-align:center;min-height:65px;font-size:18px;font-weight:800}#msg span{display:block;color:#afc5e1;font-size:13px;font-weight:500;margin:5px auto;max-width:325px}nav button{font-size:20px;min-height:54px}.go{background:linear-gradient(110deg,#5cf7bd,#75dcff);color:#08261e;font-size:15px;flex:1;font-weight:900}#veil{position:fixed;inset:0;background:#030717e8;display:grid;place-items:center;backdrop-filter:blur(10px);z-index:4}#veil[hidden]{display:none}article{width:min(94%,430px);max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#172747,#0b1225);border:1px solid #ffffff24;border-radius:25px;padding:18px}h2{margin:0}p{font-size:14px;color:#c3d2e8;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.grid button{font-size:29px;padding:8px 0}.grid small{letter-spacing:0;font-size:11px}.on{border-color:#65fbd2;background:#184843}.item{margin:7px 0;font-size:14px;padding:10px}.item button{font-size:12px;padding:9px}article .go{display:block;width:100%;margin-top:14px}#reels{display:flex;gap:8px;margin:22px 0}#reels i{font-style:normal;background:#09112a;border:1px solid #7790bf66;border-radius:16px;flex:1;text-align:center;font-size:40px;padding:18px 0}.spinning{animation:roll .1s infinite alternate}@keyframes roll{to{transform:translateY(4px);filter:blur(2px)}}@media(max-height:590px){footer,header small{display:none}.stats{padding:4px 9px}#msg{min-height:48px}nav button{min-height:38px;padding:8px}}@media(orientation:landscape) and (max-height:530px){main{margin-left:50%;width:50%}#field{position:fixed;left:0;top:0;width:50vw;height:100dvh}header,.stats{font-size:14px}}
+header>div:last-child{display:flex;gap:4px;flex-shrink:0}header button{padding:0;width:40px;height:42px;font-size:17px;border-radius:13px}#music{color:#69f2ca;font-size:22px}#music[aria-pressed=false]{color:#a1acc3;text-decoration:line-through}#music[data-error=yes]{color:#ffbf77}@media(max-width:365px){header b{font-size:12px;letter-spacing:.6px}header small{letter-spacing:.5px}header button{width:36px}}
 </style>
 <canvas id="sky"></canvas><main id="app">
-<header><div><b>ЛУННАЯ <em>СМЕНА</em></b><small>НА ОРБИТЕ / 2047</small></div><div><button id="audio">♫</button> <button id="pause">Ⅱ</button></div></header>
+<header><div><b>ЛУННАЯ <em>СМЕНА</em></b><small>НА ОРБИТЕ / 2047</small></div><div><button id="music" aria-label="Музыка">♫</button><button id="audio" aria-label="Звуки игры">🔊</button> <button id="pause">Ⅱ</button></div></header>
 <div class="stats"><div><small>РЕКОРД</small><span id="best"></span></div><div><small>ЭНЕРГИЯ</small><span id="life"></span></div><div><small>КРИСТАЛЛЫ</small><span id="cash"></span></div></div>
 <div><div class="row"><b id="planet"></b><span id="meter"></span></div><progress id="bar" max="100"></progress></div><div id="field"></div>
 <div id="msg"></div>
 <div id="pick" aria-label="Выбор фигурки"></div><nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
-<footer>K–01 GAMES · ORBIT 6.1</footer></main>
+<footer>K–01 GAMES · ORBIT 6.2</footer></main>
 <div id="veil" hidden><article id="panel"></article></div>
 <script>
 const $=i=>document.getElementById(i),g=$('sky').getContext('2d'),T=2*Math.PI,mod=x=>(x%T+T)%T,rnd=n=>Math.floor(Math.random()*n);
@@ -26,17 +27,92 @@ $('pick').querySelectorAll('[data-quick]').forEach(x=>x.onclick=()=>{s.skin=+x.d
 $('all').onclick=hangar;
 const ships=['Пионер','Аврора','Феникс','Призрак','Гелиос','Ксюша K-01','Сингулярность','Гектор','Абсолют'],cost=[0,80,180,350,600,1000,3000,6000,10000],desc=['Базовый модуль','Шире зелёная зона','Одна страховка','Бонус за серию','Двойное золото','Шире точный сектор','+20% очков','Две страховки','Все способности'],colors=['#fff','#57ffe2','#ff8a70','#c296ff','#ffd775','#ff83bf','#70aaff','#b5ff92','#fff6ae'];
 const worlds='Луна Марс Европа Титан Нептун Эреб Венера Кеплер Никта Тартарус'.split(' '),tones=['#7091b4','#d45334','#53accb','#d5a750','#4d61d2','#9456c2','#db8e59','#35a698','#624caf','#ad3659'];
-let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,gift:'',claimed:[]},key='moonshift6-k01-local',memory=true;
+let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,music:true,gift:'',claimed:[]},key='moonshift6-k01-local',memory=true;
 try{for(let k of [key,'moonshift-v5','moonshift-v4','moonshift-v3']){let v=localStorage.getItem(k);if(v){Object.assign(s,JSON.parse(v));break}}}catch{memory=false}
 function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{memory=false}}
 let state='idle',score=0,hits=0,combo=0,lives=3,level=0,boss=0,nextBoss=500,shield=0,used=false,earned=0,angle=-1.57,dir=1,green=.76*T,yellow=.12*T,a=.2,b=5.4,bonus=true,speed=2.85,shift=0,motion=0,phase=0,warp=0,double=0,clock=0,last=0,flash=0,fx=[],ctx,until=0;
 const has=n=>s.ship===n||s.ship===8;
+// The score shares the game's Web Audio clock with the hit effects.
+let bus=null,musicTimer=null,tick=0,nextNote=0,noiseBuffer=null;
+function context(){
+ if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
+ if(ctx.state!=='running')ctx.resume().catch(()=>{});
+ return ctx
+}
+function wanted(){return s.music&&state==='play'&&$('veil').hidden&&!document.hidden}
+function syncMusic(){
+ if(!wanted()){
+  if(bus){
+   clearInterval(musicTimer);musicTimer=null;
+   const old=bus;bus=null;old.gain.cancelScheduledValues(ctx.currentTime);
+   old.gain.setTargetAtTime(0,ctx.currentTime,.018);
+   setTimeout(()=>old.disconnect(),160)
+  }
+  return
+ }
+ if(bus)return;
+ try{
+  context();
+  if(!noiseBuffer){
+   noiseBuffer=ctx.createBuffer(1,Math.floor(ctx.sampleRate*.2),ctx.sampleRate);
+   let data=noiseBuffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1
+  }
+  bus=ctx.createGain();bus.gain.value=0;bus.connect(ctx.destination);
+  bus.gain.setTargetAtTime(.32,ctx.currentTime,.05);
+  nextNote=ctx.currentTime+.035;
+  musicTimer=setInterval(sequence,45);sequence()
+ }catch{musicFailed()}
+}
+function musicFailed(){s.music=false;syncMusic();ui();msg('Музыка недоступна','Нажми ♫ ещё раз, чтобы включить.')}
+function voice(t,hz,len,amplitude,type='sine',attack=.012,endHz=0){
+ const env=ctx.createGain(),v=env.gain;env.connect(bus);
+ v.setValueAtTime(.00001,t);v.linearRampToValueAtTime(amplitude,t+attack);
+ v.exponentialRampToValueAtTime(.00001,t+len);
+ let source;
+ if(type==='noise'){
+  source=ctx.createBufferSource();source.buffer=noiseBuffer;
+  const filter=ctx.createBiquadFilter();filter.type='highpass';filter.frequency.value=hz;
+  source.connect(filter);filter.connect(env)
+ }else{
+  source=ctx.createOscillator();source.type=type;source.frequency.setValueAtTime(hz,t);
+  if(endHz)source.frequency.exponentialRampToValueAtTime(endHz,t+len*.48);
+  source.connect(env)
+ }
+ source.start(t);source.stop(t+len+.01)
+}
+const chords=[[38,53,60,64,69],[34,53,57,62,65],[41,52,57,60,67],[36,52,55,62,67]];
+const motifs=[[76,0,72,0,69,0,0,74],[0,69,0,65,0,72,69,0],[67,0,69,72,0,0,76,0],[74,0,67,0,0,64,0,67]];
+const hz=n=>440*Math.pow(2,(n-69)/12);
+function sequence(){
+ if(!bus)return;
+ const now=ctx.currentTime;
+ if(nextNote<now-.06)nextNote=now+.015;
+ while(nextNote<now+.22){
+  const step=tick%16,bar=Math.floor(tick/16)%16,ch=chords[bar%4],t=nextNote+(step%2?.009:0);
+  if(step===0)ch.slice(1).forEach((n,j)=>voice(t+.018*j,hz(n),3.7,.030,'sine',.34));
+  if([0,6,10,14].includes(step)){
+   let root=ch[0]+(step===14?12:0);
+   voice(t,hz(root),step===0?1.12:.59,.105,'triangle',.022);
+   voice(t,hz(root+12),.36,.035)
+  }
+  if(step===0||step===10||step===6&&bar%2||boss&&step%4===0)voice(t,142,.31,.22,'sine',.004,46);
+  if(step===4||step===12){voice(t,1400,.19,.067,'noise',.003);voice(t,207,.13,.06,'sine',.004,136)}
+  if(step%4===2||boss&&step%2===1||step===15&&bar%4===3)voice(t,6600,.075,.035,'noise',.002);
+  if(step%2===0&&(bar%8<6||boss)){
+   let n=motifs[bar%4][step/2];
+   if(n){if(bar>=8&&step===4)n+=12;voice(t,hz(n),.78,.048,'triangle',.016);voice(t+.365,hz(n),.85,.014)}
+  }
+  if(boss&&step%2===1)voice(t,hz(ch[1+(step>>1)%4]),.22,.04,'triangle');
+  nextNote+=60/(boss?126:112)/4;tick=(tick+1)%256
+ }
+}
+$('music').onclick=()=>{s.music=!s.music;save();ui();if(s.music)try{context()}catch{}syncMusic();if(state!=='play')msg(s.music?'Музыка включена':'Музыка выключена',s.music?'Зазвучит при взлёте.':'Включить снова можно кнопкой ♫.')};
 function beep(f){if(!s.sound)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();let o=ctx.createOscillator(),v=ctx.createGain();o.frequency.value=f;v.gain.value=.04;v.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)}catch{}}
 function msg(t,d){$('msg').innerHTML=t+'<span>'+d+'</span>'}
 function ui(){
 $('best').textContent=s.best;$('cash').textContent=s.coins+' ♦';$('life').textContent='♥'.repeat(lives)+'♡'.repeat(3-lives)+(shield?' ✦':'');
 $('planet').textContent=boss?'СТРАЖ • '+boss+'/5':String(level+1).padStart(2,'0')+' / '+worlds[level%10].toUpperCase();
-$('meter').textContent=score+' / '+(level+1)*100;$('bar').value=boss?boss*20:score%100;$('audio').textContent=s.sound?'♫':'×';$('pick').hidden=state==='play'||state==='slots';$('pick').querySelectorAll('[data-quick]').forEach(x=>x.className=s.skin===+x.dataset.quick?'on':'');if($('hangar').dataset.skin!==String(s.skin)){$('hangar').innerHTML=icon(s.skin);$('hangar').dataset.skin=String(s.skin)};$('go').textContent=state==='play'?'ПОЙМАТЬ':state==='end'?'ЕЩЁ РАЗ':'ВЗЛЕТАЕМ'
+$('meter').textContent=score+' / '+(level+1)*100;$('bar').value=boss?boss*20:score%100;$('audio').textContent=s.sound?'🔊':'🔇';$('audio').setAttribute('aria-pressed',String(s.sound));$('music').setAttribute('aria-pressed',String(s.music));$('pick').hidden=state==='play'||state==='slots';$('pick').querySelectorAll('[data-quick]').forEach(x=>x.className=s.skin===+x.dataset.quick?'on':'');if($('hangar').dataset.skin!==String(s.skin)){$('hangar').innerHTML=icon(s.skin);$('hangar').dataset.skin=String(s.skin)};$('go').textContent=state==='play'?'ПОЙМАТЬ':state==='end'?'ЕЩЁ РАЗ':'ВЗЛЕТАЕМ'
 }
 function next(){
 let l=Math.min(level,10);green=T*([.76,.60,.48,.38,.31,.26,.22,.19,.17,.15,.14][l]+s.upgrade*.004+(has(1)?.018:0));yellow=T*(.12-.006*l);
@@ -44,8 +120,10 @@ speed=2.85+1.6*(1-Math.exp(-score/200));if(boss||hits>8&&Math.random()<.22)dir*=
 a=mod(a+.65+Math.random()*(T-1.3));b=a+green+(T-green-yellow)*(.12+Math.random()*.76);
 bonus=true;phase=shift=0;motion=boss?.44:level>=4&&Math.random()<.35?.19:0;ui()
 }
-function start(){state='play';hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
+function start(){state='play';tick=0;syncMusic();hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
 function finish(){state='end';close();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
+addEventListener('pagehide',()=>{if(state==='play'&&$('veil').hidden)$('pause').click()});
+document.addEventListener('pointerup',()=>{if(wanted()&&ctx&&ctx.state!=='running')try{context()}catch{}});
 function tap(){
 if(!$('veil').hidden||performance.now()<until)return;
 if(state!=='play')return start();
@@ -61,8 +139,8 @@ if(Math.floor(score/100)>level){level=Math.floor(score/100);warp=1.2;if(level%3=
 if(score>=nextBoss){boss=5;nextBoss+=500;msg('Страж орбиты','Пять попаданий разрушат щит.')}
 if(combo%12===0)double=5;s.best=Math.max(s.best,score);next();save()
 }
-function panel(html){$('veil').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0}
-function close(){$('veil').hidden=true;last=0;until=performance.now()+220;ui()}
+function panel(html){$('veil').hidden=false;syncMusic();$('panel').innerHTML=html;$('panel').scrollTop=0}
+function close(){$('veil').hidden=true;syncMusic();last=0;until=performance.now()+220;ui()}
 function dialog(html){panel(html+'<button id="back" class="go">'+(state==='play'?'Продолжить':'Готово')+'</button>');$('back').onclick=close}
 function slots(){
 state='slots';panel('<center><small>ВТОРОЙ ШАНС</small><h2>'+score+' очков</h2><div id="reels"><i>🚀</i><i>💎</i><i>🪐</i></div><p id="result">Три одинаковых символа вернут одну жизнь. Шанс 30%. Одна бесплатная попытка.</p><button class="go" id="roll">Крутить барабан</button><br><button id="skip">Завершить смену</button></center>');
@@ -91,7 +169,7 @@ $('audio').onclick=()=>{s.sound=!s.sound;save();ui();beep(620)};
 $('app').onpointerdown=e=>{if(e.isPrimary&&e.button===0&&!e.target.closest('button:not(#go)')){e.preventDefault();tap()}};
 $('go').onclick=e=>{if(!e.detail)tap()};
 document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
-document.onvisibilitychange=()=>{last=0;if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
+document.onvisibilitychange=()=>{last=0;syncMusic();if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
 let W,H,X,Y,S;
 function size(){
  const c=$('sky'),box=c.getBoundingClientRect(),r=$('field').getBoundingClientRect();

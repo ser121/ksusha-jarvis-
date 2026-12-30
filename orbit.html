@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070c1e"><title>Лунная смена • На орбите</title>
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;background:#05091a;color:white;font:16px system-ui;overflow:hidden}canvas{position:fixed;inset:0;pointer-events:none}main{position:relative;margin:auto;max-width:490px;padding:max(9px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-evenly;touch-action:manipulation}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;background:#05091a;color:white;font:16px system-ui;overflow:hidden}html,body{width:100%;height:100%;overflow:hidden}#sky{position:fixed;left:0;top:0;width:100%;height:100%;height:100dvh;display:block;pointer-events:none}main{width:100%;min-width:0}header>div:last-child{display:flex;gap:4px}#pick{display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 0 7px}#pick[hidden]{display:none}#pick button{border-radius:14px;padding:4px 6px;min-width:44px;height:44px;font-size:13px}#pick button:last-child{padding:0 12px;color:#8ef7d7}button img{display:block;width:34px;height:34px;object-fit:contain;pointer-events:none;margin:auto}#hangar{padding:7px;min-width:50px}.grid button img{width:40px;height:40px}#pick .on{box-shadow:0 0 14px #61f3c732}@media(max-width:370px){main#app{padding-left:9px;padding-right:9px}.brand{font-size:13px}header b{font-size:13px;letter-spacing:1px}nav button.icon{padding:9px}.stats small{letter-spacing:.7px}#app .stats{font-size:18px}#app #msg{font-size:16px}}@media(max-height:650px){#app #msg{min-height:44px}#app #msg span{font-size:11px;margin:2px auto}#app footer{display:none}}main{position:relative;margin:auto;max-width:490px;padding:max(9px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-evenly;touch-action:manipulation}
 header,nav,.stats,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}b{letter-spacing:2px;font-weight:950}em{font-style:normal;color:#66f3c7}small,footer{display:block;color:#a6bad7;font-weight:700;font-size:10px;letter-spacing:1.6px;margin:4px 0}footer{text-align:center;opacity:.7}button,.stats,.item{background:#101b32df;border:1px solid #ffffff20;border-radius:16px;padding:12px;color:white;font:700 15px system-ui;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.96)}button:disabled{opacity:.55}.stats{cursor:default;font-size:21px;padding:9px 14px}.stats div:nth-child(2){color:#ff7495;text-align:center}.stats div:last-child{color:#70e1ff;text-align:right}.row{font-size:13px;font-weight:800}progress{width:100%;height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:#ffffff20}progress::-webkit-progress-bar{background:#ffffff14}progress::-webkit-progress-value{background:#61efc5}#field{flex:1;min-height:80px}#msg{text-align:center;min-height:65px;font-size:18px;font-weight:800}#msg span{display:block;color:#afc5e1;font-size:13px;font-weight:500;margin:5px auto;max-width:325px}nav button{font-size:20px;min-height:54px}.go{background:linear-gradient(110deg,#5cf7bd,#75dcff);color:#08261e;font-size:15px;flex:1;font-weight:900}#veil{position:fixed;inset:0;background:#030717e8;display:grid;place-items:center;backdrop-filter:blur(10px);z-index:4}#veil[hidden]{display:none}article{width:min(94%,430px);max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#172747,#0b1225);border:1px solid #ffffff24;border-radius:25px;padding:18px}h2{margin:0}p{font-size:14px;color:#c3d2e8;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.grid button{font-size:29px;padding:8px 0}.grid small{letter-spacing:0;font-size:11px}.on{border-color:#65fbd2;background:#184843}.item{margin:7px 0;font-size:14px;padding:10px}.item button{font-size:12px;padding:9px}article .go{display:block;width:100%;margin-top:14px}#reels{display:flex;gap:8px;margin:22px 0}#reels i{font-style:normal;background:#09112a;border:1px solid #7790bf66;border-radius:16px;flex:1;text-align:center;font-size:40px;padding:18px 0}.spinning{animation:roll .1s infinite alternate}@keyframes roll{to{transform:translateY(4px);filter:blur(2px)}}@media(max-height:590px){footer,header small{display:none}.stats{padding:4px 9px}#msg{min-height:48px}nav button{min-height:38px;padding:8px}}@media(orientation:landscape) and (max-height:530px){main{margin-left:50%;width:50%}#field{position:fixed;left:0;top:0;width:50vw;height:100dvh}header,.stats{font-size:14px}}
 </style>
 <canvas id="sky"></canvas><main id="app">
@@ -8,12 +8,22 @@ header,nav,.stats,.row{display:flex;align-items:center;justify-content:space-bet
 <div class="stats"><div><small>РЕКОРД</small><span id="best"></span></div><div><small>ЭНЕРГИЯ</small><span id="life"></span></div><div><small>КРИСТАЛЛЫ</small><span id="cash"></span></div></div>
 <div><div class="row"><b id="planet"></b><span id="meter"></span></div><progress id="bar" max="100"></progress></div><div id="field"></div>
 <div id="msg"></div>
-<nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
-<footer>K–01 GAMES · ORBIT 6.0</footer></main>
+<div id="pick" aria-label="Выбор фигурки"></div><nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
+<footer>K–01 GAMES · ORBIT 6.1</footer></main>
 <div id="veil" hidden><article id="panel"></article></div>
 <script>
 const $=i=>document.getElementById(i),g=$('sky').getContext('2d'),T=2*Math.PI,mod=x=>(x%T+T)%T,rnd=n=>Math.floor(Math.random()*n);
 const forms=['🚀','🏎️','🐶','🐱','🛸','🚗','🐕','🐈','🦊','🐼','🦄','🐸','🪐','🛰️','🛩️','⚪'],names='Ракета Болид Щенок Котик НЛО Авто Пёс Кошка Лиса Панда Единорог Лягушонок Сатурн Спутник Самолёт Шар'.split(' ');
+const art=[
+'<g transform="rotate(35 32 32)"><path fill="#ff8346" d="M24 45Q24 55 32 63Q41 52 40 45"/><path fill="#ffdf73" d="M28 46L32 57L36 46"/><path fill="#ff4f67" d="M21 27Q6 35 10 54L26 45H38L54 54Q58 35 43 27"/><path fill="#ebf6ff" d="M32 2Q12 17 22 47H42Q52 17 32 2"/><path fill="#ff526d" d="M21 17Q24 9 32 2Q40 9 43 17"/><circle cx="32" cy="29" r="9" fill="#192953"/><circle cx="32" cy="29" r="6" fill="#51e5ff"/><circle cx="30" cy="27" r="2" fill="white"/></g>',
+'<path fill="#ff5369" d="M3 42L7 29L15 27L23 14H40L51 28L60 32L62 46H3Z"/><path fill="#14294b" d="M19 28L26 17H38L47 28Z"/><path stroke="#64daff" stroke-width="3" d="M23 26L28 19H37"/><path fill="#ffe473" d="M48 33H60V38H53Z"/><path stroke="white" stroke-width="4" d="M23 36H42"/><circle cx="16" cy="46" r="10" fill="#101426"/><circle cx="49" cy="46" r="10" fill="#101426"/><circle cx="16" cy="46" r="5" fill="#b9daf7"/><circle cx="49" cy="46" r="5" fill="#b9daf7"/>',
+'<ellipse cx="32" cy="33" rx="25" ry="24" fill="#ffce88"/><path fill="#ac582d" d="M21 9C-1 0-5 52 11 42Q22 34 21 9M43 9C65 0 69 52 53 42Q42 34 43 9"/><ellipse cx="32" cy="42" rx="15" ry="12" fill="#fff1d2"/><path fill="#ff6883" d="M26 45V52Q32 61 38 52V45"/><g fill="#25182b"><circle cx="22" cy="28" r="3.7"/><circle cx="42" cy="28" r="3.7"/><ellipse cx="32" cy="38" rx="6" ry="4.5"/></g><path stroke="#25182b" stroke-width="2.5" fill="none" d="M22 44Q27 48 32 42Q37 48 42 44"/>',
+'<path fill="#ffac55" d="M7 29L5 4L24 15Q32 12 40 15L59 4L57 29C74 67-10 67 7 29"/><path fill="#ff7187" d="M11 13L12 25L19 19M53 13L52 25L45 19"/><path fill="#cb672f" d="M22 15L26 23L28 14M36 14L38 23L42 15"/><ellipse cx="32" cy="43" rx="15" ry="10" fill="#fff0d6"/><g fill="#222039"><ellipse cx="21" cy="32" rx="3.5" ry="5"/><ellipse cx="43" cy="32" rx="3.5" ry="5"/><path d="M27 37H37L32 42Z"/></g><path fill="none" stroke="#432235" stroke-width="2.3" d="M24 44Q28 48 32 42Q36 48 40 44M2 37L15 40M2 46L15 44M62 37L49 40M62 46L49 44"/>'
+].map(body=>{let img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">'+body+'</svg>');return img});
+function icon(i){return art[i]?'<img alt="'+names[i]+'" src="'+art[i].src+'">':forms[i]}
+$('pick').innerHTML=art.map((_,i)=>'<button data-quick="'+i+'" aria-label="'+names[i]+'">'+icon(i)+'</button>').join('')+'<button id="all">Все 16</button>';
+$('pick').querySelectorAll('[data-quick]').forEach(x=>x.onclick=()=>{s.skin=+x.dataset.quick;save();ui();beep(680)});
+$('all').onclick=hangar;
 const ships=['Пионер','Аврора','Феникс','Призрак','Гелиос','Ксюша K-01','Сингулярность','Гектор','Абсолют'],cost=[0,80,180,350,600,1000,3000,6000,10000],desc=['Базовый модуль','Шире зелёная зона','Одна страховка','Бонус за серию','Двойное золото','Шире точный сектор','+20% очков','Две страховки','Все способности'],colors=['#fff','#57ffe2','#ff8a70','#c296ff','#ffd775','#ff83bf','#70aaff','#b5ff92','#fff6ae'];
 const worlds='Луна Марс Европа Титан Нептун Эреб Венера Кеплер Никта Тартарус'.split(' '),tones=['#7091b4','#d45334','#53accb','#d5a750','#4d61d2','#9456c2','#db8e59','#35a698','#624caf','#ad3659'];
 let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,gift:'',claimed:[]},key='moonshift6-k01-local',memory=true;
@@ -26,7 +36,7 @@ function msg(t,d){$('msg').innerHTML=t+'<span>'+d+'</span>'}
 function ui(){
 $('best').textContent=s.best;$('cash').textContent=s.coins+' ♦';$('life').textContent='♥'.repeat(lives)+'♡'.repeat(3-lives)+(shield?' ✦':'');
 $('planet').textContent=boss?'СТРАЖ • '+boss+'/5':String(level+1).padStart(2,'0')+' / '+worlds[level%10].toUpperCase();
-$('meter').textContent=score+' / '+(level+1)*100;$('bar').value=boss?boss*20:score%100;$('audio').textContent=s.sound?'♫':'×';$('hangar').textContent=forms[s.skin];$('go').textContent=state==='play'?'ПОЙМАТЬ':state==='end'?'ЕЩЁ РАЗ':'ВЗЛЕТАЕМ'
+$('meter').textContent=score+' / '+(level+1)*100;$('bar').value=boss?boss*20:score%100;$('audio').textContent=s.sound?'♫':'×';$('pick').hidden=state==='play'||state==='slots';$('pick').querySelectorAll('[data-quick]').forEach(x=>x.className=s.skin===+x.dataset.quick?'on':'');if($('hangar').dataset.skin!==String(s.skin)){$('hangar').innerHTML=icon(s.skin);$('hangar').dataset.skin=String(s.skin)};$('go').textContent=state==='play'?'ПОЙМАТЬ':state==='end'?'ЕЩЁ РАЗ':'ВЗЛЕТАЕМ'
 }
 function next(){
 let l=Math.min(level,10);green=T*([.76,.60,.48,.38,.31,.26,.22,.19,.17,.15,.14][l]+s.upgrade*.004+(has(1)?.018:0));yellow=T*(.12-.006*l);
@@ -62,7 +72,7 @@ if(used)return;used=true;s.spins++;let win=Math.random()<.3,u=rnd(5),v=rnd(5),ou
 }}
 function hangar(){
 let price=(s.upgrade+1)*40;
-dialog('<div class="row"><h2>Ангар</h2><em>'+s.coins+' ♦</em></div><p>Все фигурки бесплатны. Способность выбирается отдельно.</p><div class="grid">'+forms.map((x,i)=>'<button data-form="'+i+'" class="'+(s.skin===i?'on':'')+'">'+x+'<small>'+names[i]+'</small></button>').join('')+'</div><div class="row item">Зелёная зона '+s.upgrade+'/5<button id="up" '+(s.upgrade>=5||s.coins<price?'disabled':'')+'>'+(s.upgrade>=5?'Максимум':price+' ♦')+'</button></div><small>МОДУЛИ</small>'+ships.map((x,i)=>'<div class="row item"><div>'+x+'<br><em>'+desc[i]+'</em></div><button data-ship="'+i+'" '+(!s.owned.includes(i)&&s.coins<cost[i]?'disabled':'')+'>'+(s.ship===i?'Выбран':s.owned.includes(i)?'Выбрать':cost[i]+' ♦')+'</button></div>').join(''));
+dialog('<div class="row"><h2>Ангар</h2><em>'+s.coins+' ♦</em></div><p>Все фигурки бесплатны. Способность выбирается отдельно.</p><div class="grid">'+forms.map((x,i)=>'<button data-form="'+i+'" class="'+(s.skin===i?'on':'')+'">'+icon(i)+'<small>'+names[i]+'</small></button>').join('')+'</div><div class="row item">Зелёная зона '+s.upgrade+'/5<button id="up" '+(s.upgrade>=5||s.coins<price?'disabled':'')+'>'+(s.upgrade>=5?'Максимум':price+' ♦')+'</button></div><small>МОДУЛИ</small>'+ships.map((x,i)=>'<div class="row item"><div>'+x+'<br><em>'+desc[i]+'</em></div><button data-ship="'+i+'" '+(!s.owned.includes(i)&&s.coins<cost[i]?'disabled':'')+'>'+(s.ship===i?'Выбран':s.owned.includes(i)?'Выбрать':cost[i]+' ♦')+'</button></div>').join(''));
 function refresh(){let top=$('panel').scrollTop;save();ui();hangar();$('panel').scrollTop=top;beep(740)}
 $('panel').querySelectorAll('[data-form]').forEach(x=>x.onclick=()=>{s.skin=+x.dataset.form;refresh()});
 $('panel').querySelectorAll('[data-ship]').forEach(x=>x.onclick=()=>{let i=+x.dataset.ship;if(!s.owned.includes(i)){if(s.coins<cost[i])return;s.coins-=cost[i];s.owned.push(i)}s.ship=i;refresh()});
@@ -83,8 +93,18 @@ $('go').onclick=e=>{if(!e.detail)tap()};
 document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
 document.onvisibilitychange=()=>{last=0;if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
 let W,H,X,Y,S;
-function size(){W=innerWidth;H=innerHeight;let d=Math.min(2,devicePixelRatio||1),c=$('sky'),r=$('field').getBoundingClientRect();c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=r.x+r.width/2;Y=r.y+r.height/2;S=Math.min(r.width,r.height)/400}
+function size(){
+ const c=$('sky'),box=c.getBoundingClientRect(),r=$('field').getBoundingClientRect();
+ W=box.width;H=box.height;if(!W||!H)return;
+ const d=Math.min(2,window.devicePixelRatio||1),w=Math.round(W*d),h=Math.round(H*d);
+ if(c.width!==w)c.width=w;if(c.height!==h)c.height=h;
+ g.setTransform(w/W,0,0,h/H,0,0);
+ X=r.left-box.left+r.width/2;Y=r.top-box.top+r.height/2;S=Math.min(r.width,r.height)/380
+}
 addEventListener('resize',size);
+addEventListener('pageshow',size);
+if(window.visualViewport)window.visualViewport.addEventListener('resize',size);
+if(window.ResizeObserver){const obs=new ResizeObserver(size);for(const id of ['field','app','sky','msg','pick'])obs.observe($(id))}
 let stars=Array.from({length:220},()=>[Math.random()-.5,Math.random()-.5,Math.random()]),rocks=Array.from({length:42},()=>[Math.random()*T,Math.random()*1.9-.95,2+Math.random()*10]);
 function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
 function arc(r,x,len,c,w){g.beginPath();g.arc(0,0,r,x,x+len);g.strokeStyle=c;g.lineWidth=w;g.stroke()}
@@ -108,12 +128,12 @@ g.shadowBlur=10;g.shadowColor='#40ffc3';arc(155,a+shift,green,'#3be9ac',15);g.sh
 let width=has(5)?.23:.14;arc(155,a+shift+green*(.5-width),green*2*width,'#d8fff8',5);
 for(let j of [a,a+green,b,b+yellow])arc(155,j+shift-.007,.014,'#081225',16);
 for(let i=16;i>0;i--){let q=angle-i*.024*dir;g.globalAlpha=(17-i)/25;dot(155*Math.cos(q),155*Math.sin(q),8-i*.44,colors[s.ship])}g.globalAlpha=1;
-g.save();g.rotate(angle);g.translate(155,0);dot(0,0,6,'#08122a');dot(0,0,4,'white');g.translate(-21,0);g.rotate(-angle);g.shadowColor='#000';g.shadowBlur=5;label(forms[s.skin],10,29,colors[s.ship]);g.restore();
+g.save();g.rotate(angle);g.translate(155,0);dot(0,0,6,'#08122a');dot(0,0,4,'white');g.translate(-22,0);g.rotate(-angle);g.shadowColor='#000';g.shadowBlur=5;let img=art[s.skin];if(img&&img.complete&&img.naturalWidth)g.drawImage(img,-18,-18,36,36);else label(forms[s.skin],10,29,colors[s.ship]);g.restore();
 label(state==='end'?'ИТОГ':boss?'СТРАЖ':'ОЧКИ',-40,12,'#e1eaff');label(score,17,51,'white');label(state==='play'?(dir===1?'↻':'↺')+' ×'+Math.min(5,1+Math.floor(combo/5)):'K–01',49,18,'#c7ffed');label(double>0?'ДОБЫЧА ×2':'ЗОНА '+Math.round(green*100/T)+'%',71,10,'#98f8df');
 fx=fx.filter(f=>f[2]>0);for(let f of fx){f[2]-=dt;let d=(.5-f[2])*100;dot(155*Math.cos(f[0])+d*Math.cos(f[1]),155*Math.sin(f[0])+d*Math.sin(f[1]),Math.max(0,f[2]*4),'#bcffeb')}
 if(flash>0){arc(155,0,T,'#ffb3c4',4);flash-=dt}g.restore();requestAnimationFrame(draw)
 }
-msg('Выбирай, на чём лететь','Открой ангар левой кнопкой или сразу жми «Взлетаем».');ui();size();requestAnimationFrame(draw);
+msg('Кто летит?','Выбери фигурку и нажми «Взлетаем».');ui();size();requestAnimationFrame(draw);
 let restore=location.hash.match(/^#pilot-(\d{1,8})-(\d{1,7})-([0-5])$/);
 if(restore&&!s.migrated){
 dialog('<h2>Перенос прогресса</h2><p>Рекорд '+restore[1]+' · '+restore[2]+' ♦ · Зона '+restore[3]+'/5. Более высокие значения сохранятся.</p><button class="go" id="importSave">Восстановить</button>');

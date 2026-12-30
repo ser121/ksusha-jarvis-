@@ -1,0 +1,31 @@
+name: Moon Shift release check
+on:
+  push:
+    branches: [moon-release-1-rc1]
+    paths: ['play.html', 'assets.html', 'index.html', 'capture.mjs', '.github/workflows/moon-rc.yml']
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          unzip -t moonshift-1.0-rc1.zip
+          unzip -p moonshift-1.0-rc1.zip index.html | cmp - index.html
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          node node_modules/playwright/cli.js install ffmpeg
+          node capture.mjs
+      - name: Encode gameplay
+        run: |
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
+          ffmpeg -loglevel error -i flight.webm -t 27 -c:v libx264 -pix_fmt yuv420p -movflags +faststart promo/flight.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: moonshift-promo
+          path: promo/
+          retention-days: 30

@@ -1,0 +1,28 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Лунная смена • Оформление</title>
+<style>body{background:#071026;color:white;font:16px system-ui;margin:28px auto;width:min(92%,800px)}img{display:block;max-width:100%;margin:12px auto}a{color:#60ffce}section{margin:26px 0;padding:16px;background:#121d36;border-radius:20px}</style>
+<h1>Лунная смена</h1><a href="moonshift-1.0-rc1.zip" download>Сборка для Яндекс Игр · ZIP</a>　<a href="play.html">Играть</a>
+<p>Коснись картинки, чтобы сохранить PNG. На iPhone можно удержать её и выбрать «Сохранить в Фото».</p>
+<section><b>Обложка · 800 × 470</b><a download="cover.png" id="cover"><img alt="Обложка"></a></section>
+<section><b>Иконка · 512 × 512</b><a download="icon.png" id="icon"><img alt="Иконка"></a></section>
+<script>
+const ship=new Image();
+function exportCard(cover){
+ const c=document.createElement('canvas'),g=c.getContext('2d'),w=c.width=cover?800:512,h=c.height=cover?470:512;
+ const x=cover?586:280,y=cover?253:271,r=cover?148:171,T=2*Math.PI;
+ function circle(a,b,r,color){g.fillStyle=color;g.beginPath();g.arc(a,b,r,0,T);g.fill()}
+ let z=g.createRadialGradient(x,y,0,x,y,490);z.addColorStop(0,'#2c5786');z.addColorStop(.52,'#172256');z.addColorStop(1,'#060b22');g.fillStyle=z;g.fillRect(0,0,w,h);
+ let seed=488;function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+ for(let i=0;i<470;i++){let a=rand()*w,b=rand()*h;g.globalAlpha=.12+rand()*.63;circle(a,b,rand()**3*1.6+.3,'#c7eaff')}g.globalAlpha=1;
+ let p=g.createRadialGradient(x-r*.5,y-r*.65,0,x+r*.2,y+r*.25,r*1.35);
+ ['#fff8dd','#9fd3e9','#4d78ae','#233b78','#101633'].forEach((col,i)=>p.addColorStop(i/4,col));
+ g.shadowBlur=42;g.shadowColor='#69d3ff';circle(x,y,r*.84,p);g.shadowBlur=0;g.save();g.clip();
+ for(let i=0;i<28;i++){let a=x+(rand()*2-1)*r,b=y+(rand()*2-1)*r,d=r*(.02+.14*rand()**2);circle(a,b+3,d,'#e4faff44');circle(a,b,d,'#12235438')}g.restore();
+ for(let [a,b,col] of [[.85,3.98,'#56ffcd'],[4.04,4.52,'#ffcb51'],[4.58,7.07,'#ff426a']]){
+ g.lineWidth=cover?18:23;g.strokeStyle=g.shadowColor=col;g.shadowBlur=16;g.beginPath();g.arc(x,y,r*1.12,a,b);g.stroke()}
+ g.shadowBlur=0;g.save();g.translate(x-r*.42,y-r*.28);g.rotate(.15);g.shadowBlur=14;g.shadowColor='#021035';g.drawImage(ship,-r,-r,r*2,r*2);g.restore();
+ if(cover){g.font='1000 82px Arial,sans-serif';g.lineWidth=7;g.strokeStyle='#060b22';for(let [txt,b,col] of [['ЛУННАЯ',218,'#ffffff'],['СМЕНА',307,'#65ffcb']]){g.strokeText(txt,36,b,367);g.fillStyle=col;g.fillText(txt,36,b,367)}}
+ const link=document.getElementById(cover?'cover':'icon');link.href=link.firstChild.src=c.toDataURL('image/png')
+}
+ship.onload=()=>{exportCard(true);exportCard(false)};
+ship.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 64 64"><g transform="rotate(35 32 32)"><path fill="#ff8346" d="M24 45Q24 55 32 63Q41 52 40 45"/><path fill="#ffdf73" d="M28 46L32 57L36 46"/><path fill="#ff4f67" d="M21 27Q6 35 10 54L26 45H38L54 54Q58 35 43 27"/><path fill="#ebf6ff" d="M32 2Q12 17 22 47H42Q52 17 32 2"/><path fill="#ff526d" d="M21 17Q24 9 32 2Q40 9 43 17"/><circle cx="32" cy="29" r="9" fill="#192953"/><circle cx="32" cy="29" r="6" fill="#51e5ff"/><circle cx="30" cy="27" r="2" fill="white"/></g></svg>');
+</script></html>

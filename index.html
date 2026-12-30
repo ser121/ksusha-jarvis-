@@ -1,4 +1,4 @@
-<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070c1e"><title>Лунная смена • На орбите</title>
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070c1e"><title>Лунная смена</title>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;background:#05091a;color:white;font:16px system-ui;overflow:hidden}html,body{width:100%;height:100%;overflow:hidden}#sky{position:fixed;left:0;top:0;width:100%;height:100%;height:100dvh;display:block;pointer-events:none}main{width:100%;min-width:0}header>div:last-child{display:flex;gap:4px}#pick{display:flex;align-items:center;justify-content:center;gap:6px;padding:3px 0 7px}#pick[hidden]{display:none}#pick button{border-radius:14px;padding:4px 6px;min-width:44px;height:44px;font-size:13px}#pick button:last-child{padding:0 12px;color:#8ef7d7}button img{display:block;width:34px;height:34px;object-fit:contain;pointer-events:none;margin:auto}#hangar{padding:7px;min-width:50px}.grid button img{width:40px;height:40px}#pick .on{box-shadow:0 0 14px #61f3c732}@media(max-width:370px){main#app{padding-left:9px;padding-right:9px}.brand{font-size:13px}header b{font-size:13px;letter-spacing:1px}nav button.icon{padding:9px}.stats small{letter-spacing:.7px}#app .stats{font-size:18px}#app #msg{font-size:16px}}@media(max-height:650px){#app #msg{min-height:44px}#app #msg span{font-size:11px;margin:2px auto}#app footer{display:none}}main{position:relative;margin:auto;max-width:490px;padding:max(9px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-evenly;touch-action:manipulation}
 header,nav,.stats,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}b{letter-spacing:2px;font-weight:950}em{font-style:normal;color:#66f3c7}small,footer{display:block;color:#a6bad7;font-weight:700;font-size:10px;letter-spacing:1.6px;margin:4px 0}footer{text-align:center;opacity:.7}button,.stats,.item{background:#101b32df;border:1px solid #ffffff20;border-radius:16px;padding:12px;color:white;font:700 15px system-ui;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.96)}button:disabled{opacity:.55}.stats{cursor:default;font-size:21px;padding:9px 14px}.stats div:nth-child(2){color:#ff7495;text-align:center}.stats div:last-child{color:#70e1ff;text-align:right}.row{font-size:13px;font-weight:800}progress{width:100%;height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:#ffffff20}progress::-webkit-progress-bar{background:#ffffff14}progress::-webkit-progress-value{background:#61efc5}#field{flex:1;min-height:80px}#msg{text-align:center;min-height:65px;font-size:18px;font-weight:800}#msg span{display:block;color:#afc5e1;font-size:13px;font-weight:500;margin:5px auto;max-width:325px}nav button{font-size:20px;min-height:54px}.go{background:linear-gradient(110deg,#5cf7bd,#75dcff);color:#08261e;font-size:15px;flex:1;font-weight:900}#veil{position:fixed;inset:0;background:#030717e8;display:grid;place-items:center;backdrop-filter:blur(10px);z-index:4}#veil[hidden]{display:none}article{width:min(94%,430px);max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#172747,#0b1225);border:1px solid #ffffff24;border-radius:25px;padding:18px}h2{margin:0}p{font-size:14px;color:#c3d2e8;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.grid button{font-size:29px;padding:8px 0}.grid small{letter-spacing:0;font-size:11px}.on{border-color:#65fbd2;background:#184843}.item{margin:7px 0;font-size:14px;padding:10px}.item button{font-size:12px;padding:9px}article .go{display:block;width:100%;margin-top:14px}#reels{display:flex;gap:8px;margin:22px 0}#reels i{font-style:normal;background:#09112a;border:1px solid #7790bf66;border-radius:16px;flex:1;text-align:center;font-size:40px;padding:18px 0}.spinning{animation:roll .1s infinite alternate}@keyframes roll{to{transform:translateY(4px);filter:blur(2px)}}@media(max-height:590px){footer,header small{display:none}.stats{padding:4px 9px}#msg{min-height:48px}nav button{min-height:38px;padding:8px}}@media(orientation:landscape) and (max-height:530px){main{margin-left:50%;width:50%}#field{position:fixed;left:0;top:0;width:50vw;height:100dvh}header,.stats{font-size:14px}}
@@ -17,16 +17,95 @@ header>div:last-child{display:flex;gap:4px;flex-shrink:0}header button{padding:0
 #danger[data-hp="1"]+main #life{color:#ff4867;text-shadow:0 0 12px #ff204c}
 #danger[data-hp="1"]+main #lifeTitle{color:#fff}
 @media(prefers-reduced-motion:reduce){#danger[data-hp="1"],#sky[data-shake="yes"]{animation:none}}
-</style>
+body{-webkit-touch-callout:none;overscroll-behavior:none}#loader:not([hidden]){display:grid;place-items:center;position:fixed;inset:0;background:#061328;z-index:9;font-weight:800}#ranking{overflow-wrap:anywhere}button:focus-visible{outline:2px solid #65f9ce}article{touch-action:pan-y}#panel{min-width:0}#app{touch-action:none}@media(max-height:500px) and (orientation:landscape){#app{padding:5px 8px;gap:2px}#app header small,#app footer,#app #msg span{display:none}#app #msg{min-height:22px;font-size:14px}#app .stats{padding:3px 8px}#app nav button{min-height:36px;padding:5px}#app #pick{padding:0}#app #pick button{height:36px;min-width:34px;padding:0 3px}#app header b{font-size:11px;letter-spacing:1px}#app header button{height:34px;width:32px;padding:3px}#app nav{gap:4px}#app #go{font-size:12px}}</style>
 <canvas id="sky"></canvas><div id="danger" aria-hidden="true"></div><main id="app">
-<header><div><b>ЛУННАЯ <em>СМЕНА</em></b><small>НА ОРБИТЕ / 2047</small></div><div><button id="music" aria-label="Музыка">♫</button><button id="audio" aria-label="Звуки игры">🔊</button> <button id="pause">Ⅱ</button></div></header>
+<header><div><b>ЛУННАЯ <em>СМЕНА</em></b><small>ОРБИТА / 2047</small></div><div><button id="music" aria-label="Музыка">♫</button><button id="audio" aria-label="Звуки игры">🔊</button> <button id="pause">Ⅱ</button></div></header>
 <div class="stats"><div><small>РЕКОРД</small><span id="best"></span></div><div><small id="lifeTitle">ЖИЗНИ</small><span aria-live="polite" id="life"></span></div><div><small>КРИСТАЛЛЫ</small><span id="cash"></span></div></div>
 <div><div class="row"><b id="planet"></b><span id="meter"></span></div><progress id="bar" max="100"></progress></div><div id="field"></div>
 <div id="msg"></div>
 <div id="pick" aria-label="Выбор фигурки"></div><nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
-<footer>K–01 GAMES · ORBIT 6.5</footer></main>
+<footer>К–01 · ЛУННАЯ СМЕНА · 1.0</footer></main>
 <div id="veil" hidden><article id="panel"></article></div>
-<script>
+<div id="loader">Лунная смена · Загрузка…</div><script src="/sdk.js"></script><script>
+const platformBuild=true,board='moonbest';
+let sdk=null,booting=platformBuild,platformPause=false,active=false,blurred=false,cache=null,pendingScore=0,pushing=false,lastPush=0;
+function blocked(){return booting||platformPause||document.hidden||blurred}
+function statusChanged(){
+ const now=!blocked()&&state==='play'&&$('veil').hidden;
+ if(now!==active){
+  active=now;
+  try{if(now)sdk?.features.GameplayAPI?.start();else sdk?.features.GameplayAPI?.stop()}catch{}
+ }
+}
+function reconcile(){
+ last=0;
+ if(blocked()){
+  stopEnding();if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});
+ }else if(ctx?.state==='suspended')ctx.resume().catch(()=>{});
+ syncMusic();statusChanged()
+}
+function blurGame(){
+ blurred=true;
+ if(state==='play'&&$('veil').hidden)$('pause').click();
+ reconcile()
+}
+addEventListener('blur',blurGame);
+document.addEventListener('click',event=>{if(blocked()){event.preventDefault();event.stopImmediatePropagation()}},true);
+addEventListener('focus',()=>{blurred=false;reconcile()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)blurGame();else{blurred=false;reconcile()}});
+addEventListener('pageshow',()=>{blurred=false;reconcile()});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('dragstart',e=>e.preventDefault());
+async function postScore(value){
+ if(!sdk||!value||!Number.isSafeInteger(value))return;
+ pendingScore=Math.max(pendingScore,value);
+ if(pushing)return;if(Date.now()-lastPush<1100){setTimeout(()=>postScore(pendingScore),1150);return}
+ pushing=true;
+ try{
+  if(!await sdk.isAvailableMethod('leaderboards.setScore')||!await sdk.isAvailableMethod('leaderboards.getPlayerEntry'))return;
+  let previous=0;
+  try{previous=(await sdk.leaderboards.getPlayerEntry(board)).score}
+  catch(e){if(e.code!=='LEADERBOARD_PLAYER_NOT_PRESENT')return}
+  if(pendingScore>previous){
+   const points=pendingScore;lastPush=Date.now();
+   await sdk.leaderboards.setScore(board,points);if(pendingScore>points)setTimeout(()=>postScore(pendingScore),1150);cache=null;readAt=0
+  }
+ }catch{}finally{pushing=false}
+}
+let readAt=0;
+async function rankings(){
+ const box=$('ranking');if(!box)return;
+ if(!sdk){box.textContent='Общий рейтинг доступен в Яндекс Играх.';return}
+ box.textContent='Загружаем рейтинг…';
+ try{
+  if(Date.now()-readAt>17000){
+   readAt=Date.now();
+   cache=(await sdk.leaderboards.getEntries(board,{quantityTop:10,includeUser:false})).entries
+  }
+  if(!cache)throw Error();
+  box.textContent=cache.length?'Лучшие пилоты':'Пока нет результатов.';
+  for(const entry of cache){
+   let row=document.createElement('div');row.className='item';
+   row.textContent=entry.rank+'. '+(entry.player?.publicName||'Пилот').slice(0,22)+' · '+entry.score;
+   box.appendChild(row)
+  }
+ }catch{box.textContent='Рейтинг временно недоступен. Личный рекорд хранится на устройстве.'}
+}
+async function boot(){
+ if(platformBuild){
+  const guard=$('loader');
+  try{
+   sdk=await Promise.race([YaGames.init(),new Promise((_,reject)=>setTimeout(reject,12000))]);
+   sdk.on('game_api_pause',()=>{platformPause=true;reconcile()});
+   sdk.on('game_api_resume',()=>{platformPause=false;reconcile()});
+   document.documentElement.lang='ru';
+  }catch{sdk=null}
+  booting=false;guard.hidden=true;
+ }
+ msg('Кто летит?','Нажми на экран, когда точка попадёт на зелёный участок.');
+ ui();size();requestAnimationFrame(t=>{draw(t);requestAnimationFrame(()=>{try{sdk?.features.LoadingAPI?.ready()}catch{}})})
+}
+
 const $=i=>document.getElementById(i),g=$('sky').getContext('2d'),T=2*Math.PI,mod=x=>(x%T+T)%T,rnd=n=>Math.floor(Math.random()*n);
 const forms=['🚀','🏎️','🐶','🐱','🛸','🚗','🐕','🐈','🦊','🐼','🦄','🐸','🪐','🛰️','🛩️','⚪'],names='Ракета Болид Щенок Котик НЛО Авто Пёс Кошка Лиса Панда Единорог Лягушонок Сатурн Спутник Самолёт Шар'.split(' ');
 const art=[
@@ -41,8 +120,8 @@ $('pick').querySelectorAll('[data-quick]').forEach(x=>x.onclick=()=>{s.skin=+x.d
 $('all').onclick=hangar;
 const ships=['Пионер','Аврора','Феникс','Призрак','Гелиос','Ксюша K-01','Сингулярность','Гектор','Абсолют'],cost=[0,80,180,350,600,1000,3000,6000,10000],desc=['Базовый модуль','Шире зелёная зона','Одна страховка','Бонус за серию','Двойное золото','Шире точный сектор','+20% очков','Две страховки','Все способности'],colors=['#fff','#57ffe2','#ff8a70','#c296ff','#ffd775','#ff83bf','#70aaff','#b5ff92','#fff6ae'];
 const worlds='Луна Марс Европа Титан Нептун Эреб Венера Кеплер Никта Тартарус'.split(' '),tones=['#7091b4','#d45334','#53accb','#d5a750','#4d61d2','#9456c2','#db8e59','#35a698','#624caf','#ad3659'];
-let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,music:true,gift:'',claimed:[]},key='moonshift6-k01-local',memory=true;
-try{for(let k of [key,'moonshift-v5','moonshift-v4','moonshift-v3']){let v=localStorage.getItem(k);if(v){Object.assign(s,JSON.parse(v));break}}}catch{memory=false}
+let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,music:true,gift:'',claimed:[]},key=platformBuild?'moon-release-1':'moonshift6-k01-local',memory=true;
+try{for(let k of [key]){let v=localStorage.getItem(k);if(v){Object.assign(s,JSON.parse(v));break}}}catch{memory=false}
 function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{memory=false}}
 let state='idle',score=0,hits=0,combo=0,lives=3,level=0,boss=0,nextBoss=500,shield=0,used=false,earned=0,angle=-1.57,dir=1,green=.76*T,yellow=.12*T,a=.2,b=5.4,bonus=true,speed=2.85,shift=0,motion=0,phase=0,warp=0,double=0,clock=0,last=0,flash=0,fx=[],ctx,until=0;
 const has=n=>s.ship===n||s.ship===8;
@@ -50,10 +129,10 @@ const has=n=>s.ship===n||s.ship===8;
 let bus=null,musicTimer=null,tick=0,nextNote=0,noiseBuffer=null;
 function context(){
  if(!ctx)ctx=new(window.AudioContext||window.webkitAudioContext)();
- if(ctx.state!=='running')ctx.resume().catch(()=>{});
+ if(!blocked()&&ctx.state!=='running')ctx.resume().catch(()=>{});
  return ctx
 }
-function wanted(){return s.music&&state==='play'&&$('veil').hidden&&!document.hidden}
+function wanted(){return !blocked()&&s.music&&state==='play'&&$('veil').hidden&&!document.hidden}
 function syncMusic(){
  if(!wanted()){
   if(bus){
@@ -105,7 +184,7 @@ function stopEnding(){
  setTimeout(()=>tail.disconnect(),80)
 }
 function playEnding(){
- if(endingPlayed||!s.music||document.hidden)return;
+ if(blocked()||endingPlayed||!s.music||document.hidden)return;
  try{
   const ac=context(),out=ac.createGain(),t=ac.currentTime+.11;
   endingBus=out;out.gain.value=.42;out.connect(ac.destination);
@@ -144,7 +223,7 @@ function sequence(){
  }
 }
 $('music').onclick=()=>{s.music=!s.music;if(!s.music)stopEnding();save();ui();if(s.music)try{context()}catch{}syncMusic();if(state!=='play')msg(s.music?'Музыка включена':'Музыка выключена',s.music?'Зазвучит при взлёте.':'Включить снова можно кнопкой ♫.')};
-function beep(f){if(!s.sound)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();let o=ctx.createOscillator(),v=ctx.createGain();o.frequency.value=f;v.gain.value=.04;v.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)}catch{}}
+function beep(f){if(blocked()||!s.sound)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();let o=ctx.createOscillator(),v=ctx.createGain();o.frequency.value=f;v.gain.value=.04;v.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)}catch{}}
 function msg(t,d){$('msg').innerHTML=t+'<span>'+d+'</span>'}
 let notice='',noticeTime=0;
 function impact(loss){
@@ -180,12 +259,12 @@ speed=2.85+1.6*(1-Math.exp(-score/200));if(boss||hits>8&&Math.random()<.22)dir*=
 a=mod(a+.65+Math.random()*(T-1.3));b=a+green+(T-green-yellow)*(.12+Math.random()*.76);
 bonus=true;phase=shift=0;motion=boss?.44:level>=4&&Math.random()<.35?.19:0;ui()
 }
-function start(){impact(false);noticeTime=flash=0;stopEnding();endingPlayed=false;state='play';tick=0;syncMusic();hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
-function finish(){state='end';close();playEnding();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Жизней нет · Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
+function start(){if(blocked())return;impact(false);noticeTime=flash=0;stopEnding();endingPlayed=false;state='play';tick=0;syncMusic();hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();statusChanged();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
+function finish(){state='end';postScore(score);close();playEnding();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Жизней нет · Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
 addEventListener('pagehide',()=>{stopEnding();if(state==='play'&&$('veil').hidden)$('pause').click()});
 document.addEventListener('pointerup',()=>{if(wanted()&&ctx&&ctx.state!=='running')try{context()}catch{}});
 function tap(){
-if(!$('veil').hidden||performance.now()<until)return;
+if(blocked()||!$('veil').hidden||performance.now()<until)return;
 if(state!=='play')return start();
 let p=mod(angle-a-shift),y=mod(angle-b-shift);
 if(y<yellow){if(!bonus)return;bonus=false;let r=has(4)?6:3;earned+=r;s.coins+=r;msg('+'+r+' ♦','Теперь лови зелёную зону.');beep(1000);save();ui();return}
@@ -199,8 +278,8 @@ if(Math.floor(score/100)>level){level=Math.floor(score/100);warp=1.2;if(level%3=
 if(score>=nextBoss){boss=5;nextBoss+=500;msg('Страж орбиты','Пять попаданий разрушат щит.')}
 if(combo%12===0)double=5;s.best=Math.max(s.best,score);next();save()
 }
-function panel(html){$('veil').hidden=false;syncMusic();$('panel').innerHTML=html;$('panel').scrollTop=0}
-function close(){$('veil').hidden=true;syncMusic();last=0;until=performance.now()+220;ui()}
+function panel(html){$('veil').hidden=false;statusChanged();syncMusic();$('panel').innerHTML=html;$('panel').scrollTop=0}
+function close(){$('veil').hidden=true;statusChanged();syncMusic();last=0;until=performance.now()+220;ui()}
 function dialog(html){panel(html+'<button id="back" class="go">'+(state==='play'?'Продолжить':'Готово')+'</button>');$('back').onclick=close}
 function slots(){
 state='slots';panel('<center><b style="color:#ff8194">♡ ♡ ♡ · Жизней нет</b><small>ВТОРОЙ ШАНС</small><h2>'+score+' очков</h2><div id="reels"><i>🚀</i><i>💎</i><i>🪐</i></div><p id="result">Три одинаковых символа вернут одну жизнь. Шанс 30%. Одна бесплатная попытка.</p><button class="go" id="roll">Крутить барабан</button><br><button id="skip">Завершить смену</button></center>');
@@ -223,13 +302,12 @@ dialog('<h2>Награды</h2><div class="row item">Подарок дня<butto
 $('today').onclick=()=>{if(s.gift!==day){s.gift=day;s.coins+=20;save();ui();rewards()}};
 $('panel').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{let i=+b.dataset.id;if(!s.claimed.includes(i)&&list[i][1]){s.coins+=list[i][2];s.claimed.push(i);save();ui();rewards()}})
 };
-$('cup').onclick=()=>dialog('<h2>Рекорд • '+s.best+'</h2><p>Грузы '+s.total+' · Точные '+s.perfect+'<br>Стражи '+s.bosses+' · Возрождения '+s.wins+'/'+s.spins+'</p>'+s.records.map((n,i)=>'<div class="row item">'+(i+1)+' место <em>'+n+'</em></div>').join('')+'<p>'+(memory?'Прогресс хранится в этом браузере.':'Сохранение недоступно в этом браузере.')+'</p>');
+$('cup').onclick=()=>{dialog('<h2>Рекорд • '+s.best+'</h2><p>Грузы '+s.total+' · Точные '+s.perfect+'<br>Стражи '+s.bosses+' · Возрождения '+s.wins+'/'+s.spins+'</p>'+s.records.map((n,i)=>'<div class="row item">'+(i+1)+' место <em>'+n+'</em></div>').join('')+'<p>'+(memory?'Прогресс хранится в этом браузере.':'Сохранение недоступно в этом браузере.')+'</p><div id="ranking"></div>');rankings()};
 $('pause').onclick=()=>dialog('<h2>Правила полёта</h2><p>Нажми в любой точке экрана, когда точка под фигуркой окажется на зелёном. Светлый центр удваивает очки.</p><p>Жёлтый даёт кристаллы один раз за захват. Красный отнимает жизнь. Пропускай круги без штрафа.</p><p>Каждые 100 очков меняется планета, каждые 500 появляется страж. После поражения есть одна бесплатная попытка вернуть жизнь.</p><p>Первая кнопка внизу открывает ангар.</p>');
 $('audio').onclick=()=>{s.sound=!s.sound;save();ui();beep(620)};
-$('app').onpointerdown=e=>{if(e.isPrimary&&e.button===0&&!e.target.closest('button:not(#go)')){e.preventDefault();tap()}};
+$('app').onpointerdown=e=>{if(!blocked()&&e.isPrimary&&e.button===0&&!e.target.closest('button:not(#go)')){e.preventDefault();tap()}};
 $('go').onclick=e=>{if(!e.detail)tap()};
-document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
-document.onvisibilitychange=()=>{if(document.hidden)stopEnding();last=0;syncMusic();if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
+document.onkeydown=e=>{if(blocked())return;if(e.code==='Space'&&e.target?.tagName==='BUTTON'&&state!=='play')return;if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
 let W,H,X,Y,S;
 function size(){
  const c=$('sky'),box={left:0,top:0,width:c.clientWidth,height:c.clientHeight},r=$('field').getBoundingClientRect();
@@ -248,7 +326,7 @@ function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
 function arc(r,x,len,c,w){g.beginPath();g.arc(0,0,r,x,x+len);g.strokeStyle=c;g.lineWidth=w;g.stroke()}
 function label(v,y,n,c){g.fillStyle=c;g.font='800 '+n+'px system-ui';g.textAlign='center';g.fillText(v,0,y)}
 function draw(t){
-let dt=last&&$('veil').hidden?Math.min(.045,(t-last)/1000):0;last=t;clock+=dt;warp=Math.max(0,warp-dt);
+let dt=!blocked()&&last&&$('veil').hidden?Math.min(.045,(t-last)/1000):0;last=t;clock+=dt;warp=Math.max(0,warp-dt);
 if(state==='play'){phase+=dt;angle=mod(angle+dt*speed*dir);shift=motion*Math.sin(phase*2.5);double=Math.max(0,double-dt)}else if(state==='idle')angle=mod(angle+dt*.85);
 let boost=Math.sin(warp*T/2.4),c=tones[level%10],z=g.createRadialGradient(X,Y,0,X,Y,Math.max(W,H)*.8);
 z.addColorStop(0,'#1c3556');z.addColorStop(.52,'#101735');z.addColorStop(1,'#030612');g.fillStyle=z;g.fillRect(0,0,W,H);
@@ -282,10 +360,5 @@ label(state==='end'?'ИТОГ':boss?'СТРАЖ':'ОЧКИ',-40,12,'#e1eaff');la
 fx=fx.filter(f=>f[2]>0);for(let f of fx){f[2]-=dt;let d=(.5-f[2])*100;dot(155*Math.cos(f[0])+d*Math.cos(f[1]),155*Math.sin(f[0])+d*Math.sin(f[1]),Math.max(0,f[2]*4),'#bcffeb')}
 if(flash>0){arc(155,0,T,'#ffb3c4',4);flash-=dt}g.restore();requestAnimationFrame(draw)
 }
-msg('Кто летит?','Выбери фигурку и нажми «Взлетаем».');ui();size();requestAnimationFrame(draw);
-let restore=location.hash.match(/^#pilot-(\d{1,8})-(\d{1,7})-([0-5])$/);
-if(restore&&!s.migrated){
-dialog('<h2>Перенос прогресса</h2><p>Рекорд '+restore[1]+' · '+restore[2]+' ♦ · Зона '+restore[3]+'/5. Более высокие значения сохранятся.</p><button class="go" id="importSave">Восстановить</button>');
-$('importSave').onclick=()=>{s.best=Math.max(s.best,+restore[1]);s.coins=Math.max(s.coins,+restore[2]);s.upgrade=Math.max(s.upgrade,+restore[3]);s.migrated=true;save();close();history.replaceState(null,'',location.pathname);msg('Прогресс перенесён','Расширение зоны '+s.upgrade+'/5')}
-}
+boot();
 </script></html>

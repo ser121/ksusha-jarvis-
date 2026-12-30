@@ -1,0 +1,122 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070c1e"><title>Лунная смена • На орбите</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}body{margin:0;background:#05091a;color:white;font:16px system-ui;overflow:hidden}canvas{position:fixed;inset:0;pointer-events:none}main{position:relative;margin:auto;max-width:490px;padding:max(9px,env(safe-area-inset-top)) 16px max(8px,env(safe-area-inset-bottom));height:100vh;height:100dvh;display:flex;flex-direction:column;justify-content:space-evenly;touch-action:manipulation}
+header,nav,.stats,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}b{letter-spacing:2px;font-weight:950}em{font-style:normal;color:#66f3c7}small,footer{display:block;color:#a6bad7;font-weight:700;font-size:10px;letter-spacing:1.6px;margin:4px 0}footer{text-align:center;opacity:.7}button,.stats,.item{background:#101b32df;border:1px solid #ffffff20;border-radius:16px;padding:12px;color:white;font:700 15px system-ui;cursor:pointer;touch-action:manipulation}button:active{transform:scale(.96)}button:disabled{opacity:.55}.stats{cursor:default;font-size:21px;padding:9px 14px}.stats div:nth-child(2){color:#ff7495;text-align:center}.stats div:last-child{color:#70e1ff;text-align:right}.row{font-size:13px;font-weight:800}progress{width:100%;height:6px;appearance:none;border:0;border-radius:10px;overflow:hidden;background:#ffffff20}progress::-webkit-progress-bar{background:#ffffff14}progress::-webkit-progress-value{background:#61efc5}#field{flex:1;min-height:80px}#msg{text-align:center;min-height:65px;font-size:18px;font-weight:800}#msg span{display:block;color:#afc5e1;font-size:13px;font-weight:500;margin:5px auto;max-width:325px}nav button{font-size:20px;min-height:54px}.go{background:linear-gradient(110deg,#5cf7bd,#75dcff);color:#08261e;font-size:15px;flex:1;font-weight:900}#veil{position:fixed;inset:0;background:#030717e8;display:grid;place-items:center;backdrop-filter:blur(10px);z-index:4}#veil[hidden]{display:none}article{width:min(94%,430px);max-height:88dvh;overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#172747,#0b1225);border:1px solid #ffffff24;border-radius:25px;padding:18px}h2{margin:0}p{font-size:14px;color:#c3d2e8;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.grid button{font-size:29px;padding:8px 0}.grid small{letter-spacing:0;font-size:11px}.on{border-color:#65fbd2;background:#184843}.item{margin:7px 0;font-size:14px;padding:10px}.item button{font-size:12px;padding:9px}article .go{display:block;width:100%;margin-top:14px}#reels{display:flex;gap:8px;margin:22px 0}#reels i{font-style:normal;background:#09112a;border:1px solid #7790bf66;border-radius:16px;flex:1;text-align:center;font-size:40px;padding:18px 0}.spinning{animation:roll .1s infinite alternate}@keyframes roll{to{transform:translateY(4px);filter:blur(2px)}}@media(max-height:590px){footer,header small{display:none}.stats{padding:4px 9px}#msg{min-height:48px}nav button{min-height:38px;padding:8px}}@media(orientation:landscape) and (max-height:530px){main{margin-left:50%;width:50%}#field{position:fixed;left:0;top:0;width:50vw;height:100dvh}header,.stats{font-size:14px}}
+</style>
+<canvas id="sky"></canvas><main id="app">
+<header><div><b>ЛУННАЯ <em>СМЕНА</em></b><small>НА ОРБИТЕ / 2047</small></div><div><button id="audio">♫</button> <button id="pause">Ⅱ</button></div></header>
+<div class="stats"><div><small>РЕКОРД</small><span id="best"></span></div><div><small>ЭНЕРГИЯ</small><span id="life"></span></div><div><small>КРИСТАЛЛЫ</small><span id="cash"></span></div></div>
+<div><div class="row"><b id="planet"></b><span id="meter"></span></div><progress id="bar" max="100"></progress></div><div id="field"></div>
+<div id="msg"></div>
+<nav><button id="hangar" aria-label="Ангар">🚀</button><button id="gift">🎁</button><button id="go" class="go">ВЗЛЕТАЕМ</button><button id="cup">🏆</button></nav>
+<footer>K–01 GAMES · ORBIT 6.0</footer></main>
+<div id="veil" hidden><article id="panel"></article></div>
+<script>
+const $=i=>document.getElementById(i),g=$('sky').getContext('2d'),T=2*Math.PI,mod=x=>(x%T+T)%T,rnd=n=>Math.floor(Math.random()*n);
+const forms=['🚀','🏎️','🐶','🐱','🛸','🚗','🐕','🐈','🦊','🐼','🦄','🐸','🪐','🛰️','🛩️','⚪'],names='Ракета Болид Щенок Котик НЛО Авто Пёс Кошка Лиса Панда Единорог Лягушонок Сатурн Спутник Самолёт Шар'.split(' ');
+const ships=['Пионер','Аврора','Феникс','Призрак','Гелиос','Ксюша K-01','Сингулярность','Гектор','Абсолют'],cost=[0,80,180,350,600,1000,3000,6000,10000],desc=['Базовый модуль','Шире зелёная зона','Одна страховка','Бонус за серию','Двойное золото','Шире точный сектор','+20% очков','Две страховки','Все способности'],colors=['#fff','#57ffe2','#ff8a70','#c296ff','#ffd775','#ff83bf','#70aaff','#b5ff92','#fff6ae'];
+const worlds='Луна Марс Европа Титан Нептун Эреб Венера Кеплер Никта Тартарус'.split(' '),tones=['#7091b4','#d45334','#53accb','#d5a750','#4d61d2','#9456c2','#db8e59','#35a698','#624caf','#ad3659'];
+let s={best:0,coins:0,ship:0,owned:[0],skin:0,upgrade:0,records:[],total:0,perfect:0,bosses:0,spins:0,wins:0,sound:true,gift:'',claimed:[]},key='moonshift6-k01-local',memory=true;
+try{for(let k of [key,'moonshift-v5','moonshift-v4','moonshift-v3']){let v=localStorage.getItem(k);if(v){Object.assign(s,JSON.parse(v));break}}}catch{memory=false}
+function save(){try{localStorage.setItem(key,JSON.stringify(s))}catch{memory=false}}
+let state='idle',score=0,hits=0,combo=0,lives=3,level=0,boss=0,nextBoss=500,shield=0,used=false,earned=0,angle=-1.57,dir=1,green=.76*T,yellow=.12*T,a=.2,b=5.4,bonus=true,speed=2.85,shift=0,motion=0,phase=0,warp=0,double=0,clock=0,last=0,flash=0,fx=[],ctx,until=0;
+const has=n=>s.ship===n||s.ship===8;
+function beep(f){if(!s.sound)return;try{ctx=ctx||new(window.AudioContext||window.webkitAudioContext)();ctx.resume();let o=ctx.createOscillator(),v=ctx.createGain();o.frequency.value=f;v.gain.value=.04;v.gain.exponentialRampToValueAtTime(.0001,ctx.currentTime+.14);o.connect(v);v.connect(ctx.destination);o.start();o.stop(ctx.currentTime+.15)}catch{}}
+function msg(t,d){$('msg').innerHTML=t+'<span>'+d+'</span>'}
+function ui(){
+$('best').textContent=s.best;$('cash').textContent=s.coins+' ♦';$('life').textContent='♥'.repeat(lives)+'♡'.repeat(3-lives)+(shield?' ✦':'');
+$('planet').textContent=boss?'СТРАЖ • '+boss+'/5':String(level+1).padStart(2,'0')+' / '+worlds[level%10].toUpperCase();
+$('meter').textContent=score+' / '+(level+1)*100;$('bar').value=boss?boss*20:score%100;$('audio').textContent=s.sound?'♫':'×';$('hangar').textContent=forms[s.skin];$('go').textContent=state==='play'?'ПОЙМАТЬ':state==='end'?'ЕЩЁ РАЗ':'ВЗЛЕТАЕМ'
+}
+function next(){
+let l=Math.min(level,10);green=T*([.76,.60,.48,.38,.31,.26,.22,.19,.17,.15,.14][l]+s.upgrade*.004+(has(1)?.018:0));yellow=T*(.12-.006*l);
+speed=2.85+1.6*(1-Math.exp(-score/200));if(boss||hits>8&&Math.random()<.22)dir*=-1;
+a=mod(a+.65+Math.random()*(T-1.3));b=a+green+(T-green-yellow)*(.12+Math.random()*.76);
+bonus=true;phase=shift=0;motion=boss?.44:level>=4&&Math.random()<.35?.19:0;ui()
+}
+function start(){state='play';hits=combo=score=earned=level=boss=double=0;nextBoss=500;lives=3;used=false;shield=has(7)?2:has(2)?1:0;angle=-1.57;dir=1;warp=1.2;next();msg('Поехали!','Центр фигурки отмечен точкой на кольце.');beep(540)}
+function finish(){state='end';close();s.records.push(score);s.records.sort((a,b)=>b-a);s.records=s.records.slice(0,5);save();msg('Смена окончена','Грузов '+hits+' · Добыто '+earned+' ♦');ui()}
+function tap(){
+if(!$('veil').hidden||performance.now()<until)return;
+if(state!=='play')return start();
+let p=mod(angle-a-shift),y=mod(angle-b-shift);
+if(y<yellow){if(!bonus)return;bonus=false;let r=has(4)?6:3;earned+=r;s.coins+=r;msg('+'+r+' ♦','Теперь лови зелёную зону.');beep(1000);save();ui();return}
+if(p>=green){let safe=shield>0;if(safe)shield--;else lives--;combo=0;flash=.25;beep(130);ui();if(!lives)return used?finish():slots();msg(safe?'Щит сработал':'Мимо!','Можно пропустить сколько угодно кругов.');next();return}
+let perfect=Math.abs(p/green-.5)<(has(5)?.23:.14);hits++;combo++;s.total++;if(perfect)s.perfect++;
+let add=Math.round((perfect?4:2)*Math.min(5,1+Math.floor(combo/5))*(has(6)?1.2:1)),r=(perfect?2:1)*(double>0?2:1)+(has(3)&&combo%5===0?3:0);
+score+=add;s.coins+=r;earned+=r;beep(perfect?910:640);msg((perfect?'Идеально! ':'Захват! ')+'+'+add,'Серия '+combo+' · +'+r+' ♦');
+for(let i=0;i<24;i++)fx.push([angle,Math.random()*T,.5]);
+if(boss&&!--boss){s.bosses++;s.coins+=25;earned+=25;score+=50;msg('Страж побеждён!','+50 очков и 25 ♦')}
+if(Math.floor(score/100)>level){level=Math.floor(score/100);warp=1.2;if(level%3===0)lives=Math.min(3,lives+1);s.coins+=5;earned+=5;msg('Гиперпрыжок!',worlds[level%10]+' · +5 ♦')}
+if(score>=nextBoss){boss=5;nextBoss+=500;msg('Страж орбиты','Пять попаданий разрушат щит.')}
+if(combo%12===0)double=5;s.best=Math.max(s.best,score);next();save()
+}
+function panel(html){$('veil').hidden=false;$('panel').innerHTML=html;$('panel').scrollTop=0}
+function close(){$('veil').hidden=true;last=0;until=performance.now()+220;ui()}
+function dialog(html){panel(html+'<button id="back" class="go">'+(state==='play'?'Продолжить':'Готово')+'</button>');$('back').onclick=close}
+function slots(){
+state='slots';panel('<center><small>ВТОРОЙ ШАНС</small><h2>'+score+' очков</h2><div id="reels"><i>🚀</i><i>💎</i><i>🪐</i></div><p id="result">Три одинаковых символа вернут одну жизнь. Шанс 30%. Одна бесплатная попытка.</p><button class="go" id="roll">Крутить барабан</button><br><button id="skip">Завершить смену</button></center>');
+$('skip').onclick=finish;$('roll').onclick=()=>{
+if(used)return;used=true;s.spins++;let win=Math.random()<.3,u=rnd(5),v=rnd(5),out=win?[u,u,u]:[u,v,u===v?(u+1+rnd(4))%5:rnd(5)],icons=['🚀','💎','🪐','⭐','🌙'];if(win)s.wins++;save();$('skip').hidden=true;$('roll').disabled=true;$('roll').textContent='Вращение…';
+[...$('reels').children].forEach((el,i)=>{el.className='spinning';let tm=setInterval(()=>el.textContent=icons[rnd(5)],70);setTimeout(()=>{clearInterval(tm);el.className='';el.textContent=icons[out[i]];beep(400+i*160);if(i===2){$('result').textContent=win?'Есть совпадение! +1 жизнь':'Совпадения нет';$('roll').disabled=false;$('roll').textContent=win?'Продолжить':'К итогам';$('roll').onclick=win?()=>{state='play';lives=1;next();close();msg('Второй шанс','Очки сохранены.')} : finish}},800+i*420)})
+}}
+function hangar(){
+let price=(s.upgrade+1)*40;
+dialog('<div class="row"><h2>Ангар</h2><em>'+s.coins+' ♦</em></div><p>Все фигурки бесплатны. Способность выбирается отдельно.</p><div class="grid">'+forms.map((x,i)=>'<button data-form="'+i+'" class="'+(s.skin===i?'on':'')+'">'+x+'<small>'+names[i]+'</small></button>').join('')+'</div><div class="row item">Зелёная зона '+s.upgrade+'/5<button id="up" '+(s.upgrade>=5||s.coins<price?'disabled':'')+'>'+(s.upgrade>=5?'Максимум':price+' ♦')+'</button></div><small>МОДУЛИ</small>'+ships.map((x,i)=>'<div class="row item"><div>'+x+'<br><em>'+desc[i]+'</em></div><button data-ship="'+i+'" '+(!s.owned.includes(i)&&s.coins<cost[i]?'disabled':'')+'>'+(s.ship===i?'Выбран':s.owned.includes(i)?'Выбрать':cost[i]+' ♦')+'</button></div>').join(''));
+function refresh(){let top=$('panel').scrollTop;save();ui();hangar();$('panel').scrollTop=top;beep(740)}
+$('panel').querySelectorAll('[data-form]').forEach(x=>x.onclick=()=>{s.skin=+x.dataset.form;refresh()});
+$('panel').querySelectorAll('[data-ship]').forEach(x=>x.onclick=()=>{let i=+x.dataset.ship;if(!s.owned.includes(i)){if(s.coins<cost[i])return;s.coins-=cost[i];s.owned.push(i)}s.ship=i;refresh()});
+$('up').onclick=()=>{if(s.upgrade<5&&s.coins>=price){s.coins-=price;s.upgrade++;refresh()}}
+}
+$('hangar').onclick=hangar;
+$('gift').onclick=function rewards(){
+let day=new Date().toDateString(),list=[['10 грузов',s.total>=10,10],['100 очков',s.best>=100,20],['50 точных',s.perfect>=50,40],['500 очков',s.best>=500,60],['Первый страж',s.bosses>0,100],['1500 очков',s.best>=1500,250],['6 модулей',s.owned.length>=6,200],['Второй шанс',s.wins>0,30]];
+dialog('<h2>Награды</h2><div class="row item">Подарок дня<button id="today" '+(s.gift===day?'disabled>Получено':'>20 ♦')+'</button></div>'+list.map(([name,ok,n],i)=>'<div class="row item">'+name+'<button data-id="'+i+'" '+(!ok||s.claimed.includes(i)?'disabled':'')+'>'+(s.claimed.includes(i)?'✓':n+' ♦')+'</button></div>').join(''));
+$('today').onclick=()=>{if(s.gift!==day){s.gift=day;s.coins+=20;save();ui();rewards()}};
+$('panel').querySelectorAll('[data-id]').forEach(b=>b.onclick=()=>{let i=+b.dataset.id;if(!s.claimed.includes(i)&&list[i][1]){s.coins+=list[i][2];s.claimed.push(i);save();ui();rewards()}})
+};
+$('cup').onclick=()=>dialog('<h2>Рекорд • '+s.best+'</h2><p>Грузы '+s.total+' · Точные '+s.perfect+'<br>Стражи '+s.bosses+' · Возрождения '+s.wins+'/'+s.spins+'</p>'+s.records.map((n,i)=>'<div class="row item">'+(i+1)+' место <em>'+n+'</em></div>').join('')+'<p>'+(memory?'Прогресс хранится в этом браузере.':'Сохранение недоступно в этом браузере.')+'</p>');
+$('pause').onclick=()=>dialog('<h2>Правила полёта</h2><p>Нажми в любой точке экрана, когда точка под фигуркой окажется на зелёном. Светлый центр удваивает очки.</p><p>Жёлтый даёт кристаллы один раз за захват. Красный отнимает жизнь. Пропускай круги без штрафа.</p><p>Каждые 100 очков меняется планета, каждые 500 появляется страж. После поражения есть одна бесплатная попытка вернуть жизнь.</p><p>Первая кнопка внизу открывает ангар.</p>');
+$('audio').onclick=()=>{s.sound=!s.sound;save();ui();beep(620)};
+$('app').onpointerdown=e=>{if(e.isPrimary&&e.button===0&&!e.target.closest('button:not(#go)')){e.preventDefault();tap()}};
+$('go').onclick=e=>{if(!e.detail)tap()};
+document.onkeydown=e=>{if(e.code==='Space'&&!e.repeat&&$('veil').hidden){e.preventDefault();tap()}if(e.code==='Escape'&&$('back')&&!$('veil').hidden)close()};
+document.onvisibilitychange=()=>{last=0;if(document.hidden&&state==='play'&&$('veil').hidden)$('pause').click()};
+let W,H,X,Y,S;
+function size(){W=innerWidth;H=innerHeight;let d=Math.min(2,devicePixelRatio||1),c=$('sky'),r=$('field').getBoundingClientRect();c.width=W*d;c.height=H*d;g.setTransform(d,0,0,d,0,0);X=r.x+r.width/2;Y=r.y+r.height/2;S=Math.min(r.width,r.height)/400}
+addEventListener('resize',size);
+let stars=Array.from({length:220},()=>[Math.random()-.5,Math.random()-.5,Math.random()]),rocks=Array.from({length:42},()=>[Math.random()*T,Math.random()*1.9-.95,2+Math.random()*10]);
+function dot(x,y,r,c){g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,T);g.fill()}
+function arc(r,x,len,c,w){g.beginPath();g.arc(0,0,r,x,x+len);g.strokeStyle=c;g.lineWidth=w;g.stroke()}
+function label(v,y,n,c){g.fillStyle=c;g.font='800 '+n+'px system-ui';g.textAlign='center';g.fillText(v,0,y)}
+function draw(t){
+let dt=last&&$('veil').hidden?Math.min(.045,(t-last)/1000):0;last=t;clock+=dt;warp=Math.max(0,warp-dt);
+if(state==='play'){phase+=dt;angle=mod(angle+dt*speed*dir);shift=motion*Math.sin(phase*2.5);double=Math.max(0,double-dt)}else if(state==='idle')angle=mod(angle+dt*.85);
+let boost=Math.sin(warp*T/2.4),c=tones[level%10],z=g.createRadialGradient(X,Y,0,X,Y,Math.max(W,H)*.8);
+z.addColorStop(0,'#1c3556');z.addColorStop(.52,'#101735');z.addColorStop(1,'#030612');g.fillStyle=z;g.fillRect(0,0,W,H);
+for(let f of stars){f[2]-=dt*(.18+boost*1.6);if(f[2]<.02){f[0]=Math.random()-.5;f[1]=Math.random()-.5;f[2]=1}let q=f[2],u=f[0]*W,v=f[1]*H;g.globalAlpha=.9-q*.8;g.beginPath();g.moveTo(X+u/q,Y+v/q);g.lineTo(X+u/(q+.01+boost*.16),Y+v/(q+.01+boost*.16));g.strokeStyle='#c2e6ff';g.lineWidth=1.6-q;g.stroke()}
+g.globalAlpha=1;g.save();g.translate(X,Y);g.scale(S,S);
+let p=g.createRadialGradient(-49,-65,0,15,12,135);p.addColorStop(0,'#dbe9ff');p.addColorStop(.44,c);p.addColorStop(1,'#060c22');
+g.shadowBlur=34;g.shadowColor=c;dot(0,0,101,p);g.shadowBlur=0;g.save();g.clip();
+if([2,3,4,6,8].includes(level%10)){g.rotate(-.27);for(let i=-9;i<10;i++){g.beginPath();g.moveTo(-120,i*13);g.quadraticCurveTo(10,i*13+22*Math.sin(i+clock*.4),120,i*13);g.lineWidth=7;g.strokeStyle=i%2?'#ffffff23':'#030d2825';g.stroke()}}
+else for(let [lon,y,r] of rocks){let l=lon+clock*.17;if(Math.cos(l)>0){g.save();g.translate(100*Math.sin(l)*Math.sqrt(1-y*y),y*100);g.scale(Math.cos(l),1);dot(0,2,r,'#ffffff25');dot(0,0,r,'#07152e40');g.restore()}}
+g.restore();dot(0,0,101,'#04112c55');
+if(boss)for(let i=0;i<boss;i++)arc(114,clock*.7+i*T/5,1.08,'#ff577b',5);
+for(let i=0;i<60;i++)arc(174,i*T/60,.006,'#9cc8ff77',i%5?3:7);
+g.shadowBlur=11;g.shadowColor='#ff315d';arc(155,0,T,'#fa4165',14);g.shadowBlur=0;arc(155,b+shift,yellow,bonus?'#ffd053':'#65532e',15);
+g.shadowBlur=10;g.shadowColor='#40ffc3';arc(155,a+shift,green,'#3be9ac',15);g.shadowBlur=0;
+let width=has(5)?.23:.14;arc(155,a+shift+green*(.5-width),green*2*width,'#d8fff8',5);
+for(let j of [a,a+green,b,b+yellow])arc(155,j+shift-.007,.014,'#081225',16);
+for(let i=16;i>0;i--){let q=angle-i*.024*dir;g.globalAlpha=(17-i)/25;dot(155*Math.cos(q),155*Math.sin(q),8-i*.44,colors[s.ship])}g.globalAlpha=1;
+g.save();g.rotate(angle);g.translate(155,0);dot(0,0,6,'#08122a');dot(0,0,4,'white');g.translate(-21,0);g.rotate(-angle);g.shadowColor='#000';g.shadowBlur=5;label(forms[s.skin],10,29,colors[s.ship]);g.restore();
+label(state==='end'?'ИТОГ':boss?'СТРАЖ':'ОЧКИ',-40,12,'#e1eaff');label(score,17,51,'white');label(state==='play'?(dir===1?'↻':'↺')+' ×'+Math.min(5,1+Math.floor(combo/5)):'K–01',49,18,'#c7ffed');label(double>0?'ДОБЫЧА ×2':'ЗОНА '+Math.round(green*100/T)+'%',71,10,'#98f8df');
+fx=fx.filter(f=>f[2]>0);for(let f of fx){f[2]-=dt;let d=(.5-f[2])*100;dot(155*Math.cos(f[0])+d*Math.cos(f[1]),155*Math.sin(f[0])+d*Math.sin(f[1]),Math.max(0,f[2]*4),'#bcffeb')}
+if(flash>0){arc(155,0,T,'#ffb3c4',4);flash-=dt}g.restore();requestAnimationFrame(draw)
+}
+msg('Выбирай, на чём лететь','Открой ангар левой кнопкой или сразу жми «Взлетаем».');ui();size();requestAnimationFrame(draw);
+let restore=location.hash.match(/^#pilot-(\d{1,8})-(\d{1,7})-([0-5])$/);
+if(restore&&!s.migrated){
+dialog('<h2>Перенос прогресса</h2><p>Рекорд '+restore[1]+' · '+restore[2]+' ♦ · Зона '+restore[3]+'/5. Более высокие значения сохранятся.</p><button class="go" id="importSave">Восстановить</button>');
+$('importSave').onclick=()=>{s.best=Math.max(s.best,+restore[1]);s.coins=Math.max(s.coins,+restore[2]);s.upgrade=Math.max(s.upgrade,+restore[3]);s.migrated=true;save();close();history.replaceState(null,'',location.pathname);msg('Прогресс перенесён','Расширение зоны '+s.upgrade+'/5')}
+}
+</script></html>
